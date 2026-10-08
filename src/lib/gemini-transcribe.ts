@@ -1,8 +1,6 @@
 import axios from "axios";
 import {
-  getAvailableKey,
   waitForAvailableKey,
-  parseGoogleRetryDelay,
   reportKeySuccess,
   reportKeyRateLimit,
   reportKeyExhausted,
@@ -712,93 +710,142 @@ export async function startGeminiTranscriptionJob(
       },
     });
 
-    // Process chunks in controlled batches of 2 with key pool rotation across 5 keys
-    const CONCURRENCY = 2;
+    // Discover all available Gemini keys (both active Database keys and .env keys)
+    const { getAllActiveKeys } = await import("./key-pool");
+    const activeKeys = await getAllActiveKeys("GEMINI");
+    const activeKeyCount = activeKeys.length;
+
+    // Dynamic concurrency: scales up to slices.length if user provides matching API keys
+    // e.g. If user provides 30 keys in .env, CONCURRENCY = 30 and all slices run simultaneously!
+    const CONCURRENCY = Math.max(1, Math.min(slices.length, activeKeyCount > 0 ? activeKeyCount : 2));
+
+    console.log(
+      `[GEMINI 3.5] Active Gemini keys detected: ${activeKeyCount}. Launching Parallel Engine with concurrency = ${CONCURRENCY}...`
+    );
+    addMeetingLog(
+      meetingId,
+      "ai",
+      "PARALLEL_ENGINE",
+      `Launching Gemini Parallel Engine with Concurrency = ${CONCURRENCY} (${activeKeyCount} total keys active in pool).`
+    );
+
+    await prisma.meeting.update({
+      where: { id: meetingId },
+      data: {
+        progressMessage: `Transcribing audio in parallel with Gemini Engine (${slices.length} chunks across ${CONCURRENCY} concurrent workers)...`,
+      },
+    }).catch(() => {});
+
+    // Asynchronous worker queue
     const results: Array<{ entries: GeminiTranscriptEntry[] }> = new Array(slices.length);
+    let nextSliceIndex = 0;
+    let completedChunks = 0;
 
-    for (let i = 0; i < slices.length; i += CONCURRENCY) {
-      // Loop cancellation checkpoint
-      if (isMeetingJobAborted(meetingId)) {
-        console.log(`[GEMINI TRANSCRIBE] Meeting ${meetingId} cancelled by user. Halting loop.`);
-        addMeetingLog(meetingId, "warning", "CANCELLATION", "Transcription halted by user cancellation.");
-        return { jobId: `gemini_cancelled_${meetingId}` };
+    const runWorker = async (workerId: number) => {
+      while (true) {
+        if (isMeetingJobAborted(meetingId)) {
+          console.log(`[GEMINI PARALLEL] Worker ${workerId + 1} stopped by user cancellation.`);
+          break;
+        }
+
+        const currentIndex = nextSliceIndex++;
+        if (currentIndex >= slices.length) {
+          break;
+        }
+
+        const slice = slices[currentIndex];
+        console.log(
+          `[GEMINI PARALLEL] Worker ${workerId + 1} -> Starting Chunk ${slice.partIndex}/${slices.length} (${Math.round(slice.durationSeconds)}s)...`
+        );
+
+        const sliceRes = await transcribeSingleAudioSlice(
+          slice.buffer,
+          slice,
+          languageCode,
+          numSpeakers,
+          [],
+          meetingId
+        );
+
+        results[currentIndex] = sliceRes;
+        completedChunks++;
+
+        const percent = Math.round((completedChunks / slices.length) * 100);
+        addMeetingLog(
+          meetingId,
+          "audio",
+          "PARALLEL_PROGRESS",
+          `Part ${slice.partIndex}/${slices.length} complete (${completedChunks}/${slices.length} total, ${percent}%).`
+        );
+
+        await prisma.meeting.update({
+          where: { id: meetingId },
+          data: {
+            progressMessage: `Transcribing audio in parallel (${completedChunks}/${slices.length} chunks complete - ${percent}%)...`,
+          },
+        }).catch(() => {});
       }
+    };
 
-      const freshM = await prisma.meeting.findUnique({
-        where: { id: meetingId },
-        select: { status: true },
-      });
-      if (freshM?.status === "CANCELLED") {
-        console.log(`[GEMINI TRANSCRIBE] Meeting ${meetingId} status is CANCELLED. Halting loop.`);
-        return { jobId: `gemini_cancelled_${meetingId}` };
-      }
+    // Spawn concurrent workers
+    const workers: Promise<void>[] = [];
+    for (let w = 0; w < CONCURRENCY; w++) {
+      workers.push(runWorker(w));
+    }
 
-      const batch = slices.slice(i, i + CONCURRENCY);
-      if (slices.length > 1) {
-        console.log(`[GEMINI TRANSCRIBE] Processing batch ${Math.floor(i / CONCURRENCY) + 1}/${Math.ceil(slices.length / CONCURRENCY)} (chunks ${i + 1} to ${i + batch.length})...`);
-        addMeetingLog(meetingId, "ai", "BATCH", `Transcribing batch ${Math.floor(i / CONCURRENCY) + 1}/${Math.ceil(slices.length / CONCURRENCY)} (chunks ${i + 1} to ${i + batch.length})...`);
-      }
+    await Promise.all(workers);
 
-      const batchResults = await Promise.all(
-        batch.map((slice) =>
-          transcribeSingleAudioSlice(slice.buffer, slice, languageCode, numSpeakers, [], meetingId)
-        )
-      );
+    // Check cancellation before stitching
+    if (isMeetingJobAborted(meetingId)) {
+      console.log(`[GEMINI TRANSCRIBE] Meeting ${meetingId} cancelled. Halting before stitching.`);
+      return { jobId: `gemini_cancelled_${meetingId}` };
+    }
 
-      for (let j = 0; j < batch.length; j++) {
-        results[i + j] = batchResults[j];
-      }
+    // Combine entries across slices with exact global start offsets
+    const allEntries: GeminiTranscriptEntry[] = [];
 
-      if (i + CONCURRENCY < slices.length) {
-        await new Promise((r) => setTimeout(r, 400));
+    for (let i = 0; i < slices.length; i++) {
+      const slice = slices[i];
+      const partEntries = results[i]?.entries || [];
+
+      for (const entry of partEntries) {
+        const globalStart = Math.round((entry.start_time_seconds + slice.startOffsetSeconds) * 100) / 100;
+        const globalEnd = Math.round((entry.end_time_seconds + slice.startOffsetSeconds) * 100) / 100;
+        const text = String(entry.transcript || "").trim();
+
+        if (!text) continue;
+
+        allEntries.push({
+          speaker_id: entry.speaker_id || "Speaker 1",
+          start_time_seconds: globalStart,
+          end_time_seconds: globalEnd,
+          transcript: text,
+        });
       }
     }
 
-  // Combine entries across slices with exact global start offsets
-  const allEntries: GeminiTranscriptEntry[] = [];
+    // Sort chronologically to guarantee 100% monotonic audio timeline
+    allEntries.sort((a, b) => a.start_time_seconds - b.start_time_seconds);
 
-  for (let i = 0; i < slices.length; i++) {
-    const slice = slices[i];
-    const partEntries = results[i]?.entries || [];
-
-    for (const entry of partEntries) {
-      const globalStart = Math.round((entry.start_time_seconds + slice.startOffsetSeconds) * 100) / 100;
-      const globalEnd = Math.round((entry.end_time_seconds + slice.startOffsetSeconds) * 100) / 100;
-      const text = String(entry.transcript || "").trim();
-
-      if (!text) continue;
-
-      allEntries.push({
-        speaker_id: entry.speaker_id || "Speaker 1",
-        start_time_seconds: globalStart,
-        end_time_seconds: globalEnd,
-        transcript: text,
-      });
-    }
-  }
-
-  // Sort chronologically to guarantee 100% monotonic audio timeline
-  allEntries.sort((a, b) => a.start_time_seconds - b.start_time_seconds);
-
-  // Calibrate & clamp timestamps to the physical audio duration
-  const totalAudioDuration = slices.reduce((max, s) => Math.max(max, s.startOffsetSeconds + s.durationSeconds), 0);
-  if (totalAudioDuration > 0 && allEntries.length > 0) {
-    const lastEntry = allEntries[allEntries.length - 1];
-    if (lastEntry && lastEntry.end_time_seconds > totalAudioDuration + 2) {
-      const scale = (totalAudioDuration - 1) / lastEntry.end_time_seconds;
-      console.log(`[GEMINI TRANSCRIBE] Linear calibration applied (drift: ${lastEntry.end_time_seconds}s -> ${totalAudioDuration}s, scale: ${scale.toFixed(4)})`);
-      for (const e of allEntries) {
-        e.start_time_seconds = Math.round((e.start_time_seconds * scale) * 100) / 100;
-        e.end_time_seconds = Math.min(totalAudioDuration, Math.round((e.end_time_seconds * scale) * 100) / 100);
+    // Calibrate & clamp timestamps to the physical audio duration
+    const totalAudioDuration = slices.reduce((max, s) => Math.max(max, s.startOffsetSeconds + s.durationSeconds), 0);
+    if (totalAudioDuration > 0 && allEntries.length > 0) {
+      const lastEntry = allEntries[allEntries.length - 1];
+      if (lastEntry && lastEntry.end_time_seconds > totalAudioDuration + 2) {
+        const scale = (totalAudioDuration - 1) / lastEntry.end_time_seconds;
+        console.log(`[GEMINI TRANSCRIBE] Linear calibration applied (drift: ${lastEntry.end_time_seconds}s -> ${totalAudioDuration}s, scale: ${scale.toFixed(4)})`);
+        for (const e of allEntries) {
+          e.start_time_seconds = Math.round((e.start_time_seconds * scale) * 100) / 100;
+          e.end_time_seconds = Math.min(totalAudioDuration, Math.round((e.end_time_seconds * scale) * 100) / 100);
+        }
       }
     }
-  }
 
-  // Consolidate speakers and eliminate phantom speaker artifacts
-  const { consolidateSpeakerDiarization } = await import("./speaker-id");
-  const cleanedEntries = consolidateSpeakerDiarization(allEntries, numSpeakers);
+    // Consolidate global speaker diarization and eliminate cross-chunk drift
+    const { reconcileGlobalSpeakerDiarization } = await import("./speaker-id");
+    const cleanedEntries = reconcileGlobalSpeakerDiarization(allEntries, numSpeakers);
 
-  addMeetingLog(meetingId, "success", "STITCHER", `Finalized ${cleanedEntries.length} total dialogue segments with 100% acoustic playback sync.`);
+    addMeetingLog(meetingId, "success", "STITCHER", `Finalized ${cleanedEntries.length} total dialogue segments with unified cross-chunk diarization.`);
 
     const jobId = `gemini_${meetingId}_${Date.now()}`;
     (globalThis as any)[`gemini_transcription_${jobId}`] = cleanedEntries;

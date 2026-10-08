@@ -417,6 +417,92 @@ export async function resetAllRateLimitsAction(workspaceSlug: string) {
   }
 }
 
+export async function bulkAddPoolKeysAction(
+  workspaceSlug: string,
+  data: { provider: ApiProvider; rawKeysText: string }
+) {
+  try {
+    const user = await requireUser();
+    await verifyWorkspaceAccess(workspaceSlug, user.id);
+
+    if (!data.rawKeysText || !data.rawKeysText.trim()) {
+      return { success: false, error: "Please provide at least one API key." };
+    }
+
+    // Split by comma, newline, or semicolon
+    const parsedKeys = data.rawKeysText
+      .split(/[,\n;]+/)
+      .map((k) => k.trim())
+      .filter((k) => k.length >= 8 && !k.toLowerCase().includes("placeholder"));
+
+    const uniqueKeys = Array.from(new Set(parsedKeys));
+
+    if (uniqueKeys.length === 0) {
+      return { success: false, error: "No valid API keys found in the input." };
+    }
+
+    let addedCount = 0;
+    const existingKeys = await prisma.apiKeyPool.findMany({
+      where: { provider: data.provider },
+      select: { key: true },
+    });
+    const existingSet = new Set(existingKeys.map((k) => k.key));
+
+    const currentTotal = await prisma.apiKeyPool.count({
+      where: { provider: data.provider },
+    });
+
+    for (let i = 0; i < uniqueKeys.length; i++) {
+      const keyStr = uniqueKeys[i];
+      if (!existingSet.has(keyStr)) {
+        await addPoolKey({
+          provider: data.provider,
+          key: keyStr,
+          label: `${data.provider} Parallel Key #${currentTotal + addedCount + 1}`,
+        });
+        existingSet.add(keyStr);
+        addedCount++;
+      }
+    }
+
+    return {
+      success: true,
+      addedCount,
+      totalSubmitted: uniqueKeys.length,
+      skippedCount: uniqueKeys.length - addedCount,
+    };
+  } catch (error: any) {
+    console.error("[BULK ADD POOL KEYS ERROR]", error);
+    return { success: false, error: error.message || "Failed to bulk add keys." };
+  }
+}
+
+export async function getParallelEngineStatsAction(workspaceSlug: string) {
+  try {
+    const user = await requireUser();
+    await verifyWorkspaceAccess(workspaceSlug, user.id);
+
+    const { getTotalAvailableKeyCount, getAllActiveKeys } = await import("@/lib/key-pool");
+    const counts = await getTotalAvailableKeyCount("GEMINI");
+    const activeKeys = await getAllActiveKeys("GEMINI");
+
+    return {
+      success: true,
+      stats: {
+        dbCount: counts.dbCount,
+        envCount: counts.envCount,
+        totalCount: counts.totalCount,
+        activeUsableCount: activeKeys.length,
+        maxConcurrency: Math.max(1, activeKeys.length),
+        estimatedOneHourDurationSecs: Math.round(Math.max(15, 3600 / Math.max(1, activeKeys.length * 15))),
+      },
+    };
+  } catch (error: any) {
+    console.error("[GET PARALLEL ENGINE STATS ERROR]", error);
+    return { success: false, error: error.message };
+  }
+}
+
 function maskApiKey(key: string): string {
   if (!key || key.length <= 8) return "••••••••";
   const start = key.slice(0, 4);

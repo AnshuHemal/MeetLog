@@ -6,7 +6,10 @@ import {
   Download,
   Sparkles,
   Loader2,
+  Copy,
+  Check,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -622,6 +625,53 @@ export function MeetingExportModal({
     onClose();
   };
 
+  const [isCopied, setIsCopied] = useState(false);
+
+  const handleCopyToClipboard = async () => {
+    try {
+      const markdownText = buildMarkdown();
+
+      if (selectedFormat === "md") {
+        await navigator.clipboard.writeText(markdownText);
+      } else {
+        const richHtml = buildWordDocument();
+        if (typeof window !== "undefined" && navigator.clipboard && window.ClipboardItem) {
+          const htmlBlob = new Blob([richHtml], { type: "text/html" });
+          const textBlob = new Blob([markdownText], { type: "text/plain" });
+          await navigator.clipboard.write([
+            new ClipboardItem({
+              "text/html": htmlBlob,
+              "text/plain": textBlob,
+            }),
+          ]);
+        } else {
+          await navigator.clipboard.writeText(markdownText);
+        }
+      }
+
+      setIsCopied(true);
+      toast.success("Meeting content copied to clipboard!");
+      setTimeout(() => setIsCopied(false), 2000);
+    } catch (err) {
+      console.error("Failed to copy content to clipboard", err);
+      try {
+        const textarea = document.createElement("textarea");
+        textarea.value = buildMarkdown();
+        textarea.style.position = "fixed";
+        textarea.style.left = "-9999px";
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+        setIsCopied(true);
+        toast.success("Meeting content copied to clipboard!");
+        setTimeout(() => setIsCopied(false), 2000);
+      } catch {
+        toast.error("Could not copy content to clipboard.");
+      }
+    }
+  };
+
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent
@@ -721,35 +771,61 @@ export function MeetingExportModal({
           </div>
         </div>
 
-        <DialogFooter className="px-6 py-4 border-t border-border/70 bg-muted/20 flex items-center justify-end gap-2">
+        <DialogFooter className="px-6 py-4 border-t border-border/70 bg-muted/20 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-2.5">
           <Button
             type="button"
             variant="outline"
             size="sm"
-            onClick={onClose}
-            className="text-xs cursor-pointer border-border"
+            onClick={handleCopyToClipboard}
+            className={`text-xs font-semibold gap-1.5 cursor-pointer border-border transition-all ${
+              isCopied
+                ? "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800"
+                : "bg-background text-foreground hover:bg-muted/80 shadow-xs"
+            }`}
           >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={handleDownload}
-            disabled={isFileNameEmpty || isGenerating}
-            className="text-xs font-semibold gap-1.5 cursor-pointer shadow-sm bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isGenerating ? (
+            {isCopied ? (
               <>
-                <Loader2 className="size-3.5 animate-spin" />
-                <span>Generating PDF...</span>
+                <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span>Copied to Clipboard!</span>
               </>
             ) : (
               <>
-                <Download className="size-3.5" />
-                <span>Download .{selectedFormat.toUpperCase()}</span>
+                <Copy className="size-3.5 text-muted-foreground" />
+                <span>Copy to Clipboard</span>
               </>
             )}
           </Button>
+
+          <div className="flex items-center gap-2 self-end sm:self-auto">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onClose}
+              className="text-xs cursor-pointer border-border"
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleDownload}
+              disabled={isFileNameEmpty || isGenerating}
+              className="text-xs font-semibold gap-1.5 cursor-pointer shadow-sm bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isGenerating ? (
+                <>
+                  <Loader2 className="size-3.5 animate-spin" />
+                  <span>Generating PDF...</span>
+                </>
+              ) : (
+                <>
+                  <Download className="size-3.5" />
+                  <span>Download .{selectedFormat.toUpperCase()}</span>
+                </>
+              )}
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>

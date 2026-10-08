@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   KeyRound,
   Plus,
@@ -20,12 +20,19 @@ import {
   List,
   LayoutGrid,
   Calendar,
+  Cpu,
+  FastForward,
+  Layers,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   addPoolKeyAction,
+  bulkAddPoolKeysAction,
+  getParallelEngineStatsAction,
   deletePoolKeyAction,
   togglePoolKeyStatusAction,
   testPoolKeyAction,
@@ -112,6 +119,34 @@ export function KeysPageClient({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  const [addModalTab, setAddModalTab] = useState<"single" | "bulk">("single");
+  const [bulkProvider, setBulkProvider] = useState<ApiProvider>("GEMINI");
+  const [bulkKeysText, setBulkKeysText] = useState("");
+  const [isBulkSubmitting, setIsBulkSubmitting] = useState(false);
+  const [bulkSuccessMsg, setBulkSuccessMsg] = useState<string | null>(null);
+
+  const [parallelStats, setParallelStats] = useState<{
+    dbCount: number;
+    envCount: number;
+    totalCount: number;
+    activeUsableCount: number;
+    maxConcurrency: number;
+    estimatedOneHourDurationSecs: number;
+  } | null>(null);
+
+  const fetchParallelStats = async () => {
+    try {
+      const res = await getParallelEngineStatsAction(workspaceSlug);
+      if (res.success && res.stats) {
+        setParallelStats(res.stats);
+      }
+    } catch (e) {}
+  };
+
+  useEffect(() => {
+    fetchParallelStats();
+  }, [keys]);
+
   const [testingKeyId, setTestingKeyId] = useState<string | null>(null);
   const [isScanningAll, setIsScanningAll] = useState(false);
   const [isDeletingExpired, setIsDeletingExpired] = useState(false);
@@ -169,6 +204,38 @@ export function KeysPageClient({
       setNewLabel("");
     } else {
       setFormError(res.error || "Failed to add API key.");
+    }
+  };
+
+  const handleBulkAddKeys = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bulkKeysText.trim()) {
+      setFormError("Please paste at least one API key.");
+      return;
+    }
+
+    setIsBulkSubmitting(true);
+    setFormError(null);
+    setBulkSuccessMsg(null);
+
+    const res = await bulkAddPoolKeysAction(workspaceSlug, {
+      provider: bulkProvider,
+      rawKeysText: bulkKeysText,
+    });
+
+    setIsBulkSubmitting(false);
+
+    if (res.success) {
+      setBulkSuccessMsg(`Successfully imported ${res.addedCount} new keys to the pool!`);
+      setBulkKeysText("");
+      await refreshKeysList();
+      await fetchParallelStats();
+      setTimeout(() => {
+        setIsAddModalOpen(false);
+        setBulkSuccessMsg(null);
+      }, 1400);
+    } else {
+      setFormError(res.error || "Failed to bulk add keys.");
     }
   };
 
@@ -345,6 +412,70 @@ export function KeysPageClient({
             <Plus className="size-3.5" />
             <span>Add API Key</span>
           </Button>
+        </div>
+      </div>
+
+      {/* GEMINI PARALLEL AUDIO ENGINE BANNER */}
+      <div className="relative overflow-hidden rounded-2xl border border-primary/30 bg-gradient-to-r from-blue-500/10 via-purple-500/10 to-emerald-500/10 p-5 md:p-6 shadow-sm backdrop-blur-md animate-in fade-in duration-300">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="space-y-1.5 max-w-2xl">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-primary/15 text-primary border border-primary/30 tracking-wide uppercase">
+                <span className="size-1.5 rounded-full bg-primary animate-ping" />
+                Gemini Multi-Key Parallel Engine
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                <FastForward className="size-3" />
+                {parallelStats?.maxConcurrency ?? 2}x Parallel Concurrency
+              </span>
+            </div>
+            <h2 className="text-lg md:text-xl font-bold text-foreground tracking-tight flex items-center gap-2">
+              <span>High-Throughput Parallel Audio Intelligence</span>
+              <Sparkles className="size-4 text-purple-500 animate-pulse" />
+            </h2>
+            <p className="text-xs md:text-sm text-muted-foreground leading-relaxed">
+              When transcribing 1-hour recordings, MeetLog slices the audio into sample-accurate 2-minute chunks and processes all chunks <strong>simultaneously across your active key pool</strong> with unified cross-chunk diarization in ~20–30s.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0 flex-wrap">
+            <div className="flex items-center gap-2.5 bg-card/80 border border-border px-3.5 py-2.5 rounded-xl shadow-2xs">
+              <div className="p-2 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                <Cpu className="size-4" />
+              </div>
+              <div>
+                <span className="block text-[10px] font-semibold uppercase text-muted-foreground">Active Gemini Keys</span>
+                <span className="font-bold text-sm text-foreground">
+                  {parallelStats?.totalCount ?? 0} Keys ({parallelStats?.envCount ?? 0} in .env)
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5 bg-card/80 border border-border px-3.5 py-2.5 rounded-xl shadow-2xs">
+              <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                <Clock className="size-4" />
+              </div>
+              <div>
+                <span className="block text-[10px] font-semibold uppercase text-muted-foreground">1-Hr Estimated Speed</span>
+                <span className="font-bold text-sm text-emerald-600 dark:text-emerald-400">
+                  ~{parallelStats?.estimatedOneHourDurationSecs ?? 25}s
+                </span>
+              </div>
+            </div>
+
+            <Button
+              onClick={() => {
+                setAddModalTab("bulk");
+                setBulkProvider("GEMINI");
+                setIsAddModalOpen(true);
+              }}
+              size="sm"
+              className="gap-1.5 h-10 px-4 text-xs font-semibold cursor-pointer shadow-sm bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              <Plus className="size-3.5" />
+              <span>Bulk Add 10–30 Keys</span>
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -748,15 +879,19 @@ export function KeysPageClient({
       )}
 
       {}
+      {/* ADD API KEY MODAL (SINGLE & BULK IMPORT) */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-card border border-border rounded-xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
+          <div className="w-full max-w-lg bg-card border border-border rounded-xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
             <div className="px-6 py-4 border-b border-border bg-muted/20 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="p-2 rounded-lg bg-primary/10 text-primary">
                   <Plus className="size-4" />
                 </div>
-                <h3 className="font-semibold text-base text-foreground">Add API Key to Pool</h3>
+                <div>
+                  <h3 className="font-semibold text-base text-foreground">Add API Keys to Pool</h3>
+                  <p className="text-xs text-muted-foreground">Add individual keys or bulk-paste 10–30 keys for parallel processing</p>
+                </div>
               </div>
               <button
                 onClick={() => setIsAddModalOpen(false)}
@@ -766,76 +901,206 @@ export function KeysPageClient({
               </button>
             </div>
 
-            <form onSubmit={handleAddKey}>
-              <div className="p-6 space-y-4">
-                {formError && (
-                  <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
-                    <AlertCircle className="size-4 shrink-0" />
-                    <span>{formError}</span>
-                  </div>
-                )}
-
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-bold text-foreground">Provider</Label>
-                  <select
-                    value={newProvider}
-                    onChange={(e) => setNewProvider(e.target.value as ApiProvider)}
-                    className="w-full h-9 rounded-md border border-input bg-card px-3 text-xs focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+            {/* TAB SELECTOR: SINGLE VS BULK IMPORT */}
+            <div className="px-6 pt-4">
+              <Tabs
+                value={addModalTab}
+                onValueChange={(val) => {
+                  setAddModalTab(val as "single" | "bulk");
+                  setFormError(null);
+                  setBulkSuccessMsg(null);
+                }}
+                className="w-full"
+              >
+                <TabsList className="grid grid-cols-2 h-9 w-full bg-muted/50 p-1 rounded-lg border border-border/50">
+                  <TabsTrigger
+                    value="single"
+                    className="text-xs font-semibold cursor-pointer data-[state=active]:bg-card data-[state=active]:shadow-xs"
                   >
-                    <option value="SARVAM">Sarvam AI (Speech-to-Text & Diarization)</option>
-                    <option value="GROQ">Groq (Whisper Large v3 Fallback)</option>
-                    <option value="OPENAI">OpenAI (Whisper)</option>
-                    <option value="GEMINI">Google Gemini</option>
-                  </select>
+                    Single Key
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="bulk"
+                    className="text-xs font-semibold cursor-pointer data-[state=active]:bg-card data-[state=active]:shadow-xs flex items-center gap-1.5"
+                  >
+                    <Layers className="size-3.5 text-primary" />
+                    <span>Bulk Import (10–30 Keys)</span>
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
+
+            {/* SINGLE KEY FORM */}
+            {addModalTab === "single" ? (
+              <form onSubmit={handleAddKey}>
+                <div className="p-6 space-y-4">
+                  {formError && (
+                    <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
+                      <AlertCircle className="size-4 shrink-0" />
+                      <span>{formError}</span>
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-bold text-foreground">Provider</Label>
+                    <select
+                      value={newProvider}
+                      onChange={(e) => setNewProvider(e.target.value as ApiProvider)}
+                      className="w-full h-9 rounded-md border border-input bg-card px-3 text-xs focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+                    >
+                      <option value="GEMINI">Google Gemini (Recommended for Parallel Audio)</option>
+                      <option value="SARVAM">Sarvam AI (Speech-to-Text & Diarization)</option>
+                      <option value="GROQ">Groq (Whisper Large v3 Fallback)</option>
+                      <option value="OPENAI">OpenAI (Whisper)</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-bold text-foreground">API Secret Key</Label>
+                    <Input
+                      type="password"
+                      placeholder="Paste secret API key..."
+                      value={newKey}
+                      onChange={(e) => setNewKey(e.target.value)}
+                      className="text-xs font-mono"
+                      required
+                    />
+                    <p className="text-[10px] text-muted-foreground">
+                      Stored securely in your database pool and rotated automatically.
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-bold text-foreground">Label (Optional)</Label>
+                    <Input
+                      placeholder="e.g. Gemini Team Key #1"
+                      value={newLabel}
+                      onChange={(e) => setNewLabel(e.target.value)}
+                      className="text-xs"
+                    />
+                  </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-bold text-foreground">API Secret Key</Label>
-                  <Input
-                    type="password"
-                    placeholder="Paste secret API key..."
-                    value={newKey}
-                    onChange={(e) => setNewKey(e.target.value)}
-                    className="text-xs font-mono"
-                    required
-                  />
-                  <p className="text-[10px] text-muted-foreground">
-                    Stored securely in your database pool and rotated automatically.
-                  </p>
+                <div className="px-6 py-3.5 bg-muted/20 border-t border-border flex items-center justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setIsAddModalOpen(false)}
+                    className="text-xs cursor-pointer"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={isSubmitting}
+                    size="sm"
+                    className="text-xs cursor-pointer shadow-xs"
+                  >
+                    {isSubmitting ? <Loader2 className="size-3.5 animate-spin mr-1.5" /> : null}
+                    Save to Pool
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              /* BULK IMPORT FORM */
+              <form onSubmit={handleBulkAddKeys}>
+                <div className="p-6 space-y-4">
+                  {formError && (
+                    <div className="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-xs flex items-center gap-2">
+                      <AlertCircle className="size-4 shrink-0" />
+                      <span>{formError}</span>
+                    </div>
+                  )}
+
+                  {bulkSuccessMsg && (
+                    <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs flex items-center gap-2">
+                      <Check className="size-4 shrink-0" />
+                      <span>{bulkSuccessMsg}</span>
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-bold text-foreground">Target Provider</Label>
+                    <select
+                      value={bulkProvider}
+                      onChange={(e) => setBulkProvider(e.target.value as ApiProvider)}
+                      className="w-full h-9 rounded-md border border-input bg-card px-3 text-xs focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+                    >
+                      <option value="GEMINI">Google Gemini (Recommended for Parallel Audio)</option>
+                      <option value="SARVAM">Sarvam AI</option>
+                      <option value="GROQ">Groq</option>
+                      <option value="OPENAI">OpenAI</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <Label className="text-xs font-bold text-foreground">
+                        Paste API Keys (10–30 keys)
+                      </Label>
+                      {(() => {
+                        const count = bulkKeysText
+                          .split(/[,\n;]+/)
+                          .map((k) => k.trim())
+                          .filter((k) => k.length >= 8 && !k.toLowerCase().includes("placeholder")).length;
+                        return count > 0 ? (
+                          <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
+                            {count} valid keys detected
+                          </span>
+                        ) : null;
+                      })()}
+                    </div>
+                    <Textarea
+                      rows={6}
+                      placeholder={`Paste multiple keys separated by newlines or commas. Example:
+AIzaSyD-first-key-here
+AIzaSyD-second-key-here
+AIzaSyD-third-key-here`}
+                      value={bulkKeysText}
+                      onChange={(e) => setBulkKeysText(e.target.value)}
+                      className="text-xs font-mono resize-y min-h-[120px]"
+                      required
+                    />
+                    <p className="text-[10px] text-muted-foreground leading-relaxed">
+                      Keys will be automatically deduplicated, labeled, and rotated across concurrent transcription workers.
+                    </p>
+                  </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <Label className="text-xs font-bold text-foreground">Label (Optional)</Label>
-                  <Input
-                    placeholder="e.g. Primary Team Key #1"
-                    value={newLabel}
-                    onChange={(e) => setNewLabel(e.target.value)}
-                    className="text-xs"
-                  />
+                <div className="px-6 py-3.5 bg-muted/20 border-t border-border flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-muted-foreground">
+                    Tip: You can also place keys in your <code className="font-mono text-primary font-bold">.env</code> file.
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setIsAddModalOpen(false)}
+                      className="text-xs cursor-pointer"
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      disabled={isBulkSubmitting || !bulkKeysText.trim()}
+                      size="sm"
+                      className="text-xs cursor-pointer shadow-xs bg-primary text-primary-foreground hover:bg-primary/90"
+                    >
+                      {isBulkSubmitting ? (
+                        <>
+                          <Loader2 className="size-3.5 animate-spin mr-1.5" />
+                          <span>Importing...</span>
+                        </>
+                      ) : (
+                        <span>Import Keys to Pool</span>
+                      )}
+                    </Button>
+                  </div>
                 </div>
-              </div>
-
-              <div className="px-6 py-3.5 bg-muted/20 border-t border-border flex items-center justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="text-xs cursor-pointer"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  disabled={isSubmitting}
-                  size="sm"
-                  className="text-xs cursor-pointer shadow-xs"
-                >
-                  {isSubmitting ? <Loader2 className="size-3.5 animate-spin mr-1.5" /> : null}
-                  Save to Pool
-                </Button>
-              </div>
-            </form>
+              </form>
+            )}
           </div>
         </div>
       )}

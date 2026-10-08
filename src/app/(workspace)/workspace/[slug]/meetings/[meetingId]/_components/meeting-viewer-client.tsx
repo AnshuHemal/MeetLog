@@ -154,6 +154,7 @@ interface MeetingViewerClientProps {
     chaptersJson?: string | null;
     isPublic?: boolean;
     shareToken?: string | null;
+    createdAt?: Date | string;
   };
   segments: Segment[];
   speakerMap: Record<string, string>;
@@ -1686,7 +1687,7 @@ export function MeetingViewerClient({
                   variant="outline"
                   size="sm"
                   className="h-8 text-xs flex items-center gap-1.5 cursor-pointer bg-card px-2.5 rounded-lg border-border hover:border-primary/50 hover:bg-primary/5 transition-all text-foreground shadow-xs"
-                  title="Export Meeting Document (.doc, .txt, .md) for MoM & AI Analysis"
+                  title="Export Meeting Document (.doc, .pdf, .md) for MoM & AI Analysis"
                 >
                   <Download className="size-3.5 text-primary" />
                   <span className="hidden sm:inline font-semibold">Export</span>

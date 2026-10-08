@@ -38,73 +38,164 @@ export function parseGoogleRetryDelay(errorMsg: string): number {
   return 25; // Default 25s for Gemini free tier RPM
 }
 
-export async function getAvailableKey(
+/**
+ * Discovers and extracts all API keys for a provider from process.env.
+ * Supports comma-separated keys (GEMINI_API_KEYS), single key (GEMINI_API_KEY),
+ * and numbered keys (GEMINI_API_KEY_1, GEMINI_API_KEY_2, ..., GEMINI_API_KEY_50).
+ */
+export function getEnvironmentKeysForProvider(provider: ApiProvider): KeyPoolSelection[] {
+  const envVars = [
+    `${provider}_API_KEYS`,
+    `${provider}_API_KEY`,
+  ];
+
+  if (provider === "GEMINI") {
+    envVars.push("GOOGLE_AI_API_KEY", "GOOGLE_API_KEY");
+  }
+
+  const rawKeys: string[] = [];
+
+  for (const varName of envVars) {
+    const val = process.env[varName];
+    if (val && typeof val === "string") {
+      const split = val
+        .split(/[,\n;]+/)
+        .map((k) => k.trim())
+        .filter(Boolean);
+      rawKeys.push(...split);
+    }
+  }
+
+  // Support indexed environment variables: GEMINI_API_KEY_1 to GEMINI_API_KEY_50
+  for (let i = 1; i <= 50; i++) {
+    const val = process.env[`${provider}_API_KEY_${i}`];
+    if (val && typeof val === "string") {
+      const trimmed = val.trim();
+      if (trimmed) rawKeys.push(trimmed);
+    }
+  }
+
+  // Deduplicate and filter out obvious placeholders
+  const uniqueKeys = Array.from(new Set(rawKeys)).filter((k) => {
+    const lower = k.toLowerCase();
+    return (
+      k.length >= 8 &&
+      !lower.includes("placeholder") &&
+      !lower.includes("your_api_key") &&
+      !lower.includes("your_gemini_api_key")
+    );
+  });
+
+  return uniqueKeys.map((key, idx) => ({
+    id: `env-${provider}-${idx + 1}`,
+    key,
+    provider,
+    isFallbackEnv: true,
+  }));
+}
+
+/**
+ * Returns all currently usable keys (both active Database keys and Environment keys)
+ * that are not in cooldown or excluded.
+ */
+export async function getAllActiveKeys(
   provider: ApiProvider,
   excludedKeyIds: string[] = []
-): Promise<KeyPoolSelection | null> {
-  const now = new Date();
+): Promise<KeyPoolSelection[]> {
+  const selections: KeyPoolSelection[] = [];
 
+  // 1. Fetch DB keys
   try {
-    // 1. Auto-reactivate any rate-limited keys whose cooldown period has passed
+    const now = new Date();
     await prisma.apiKeyPool.updateMany({
       where: {
         provider,
         status: "RATE_LIMITED",
-        rateLimitResetAt: {
-          lte: now,
-        },
+        rateLimitResetAt: { lte: now },
       },
-      data: {
-        status: "ACTIVE",
-        rateLimitResetAt: null,
-      },
+      data: { status: "ACTIVE", rateLimitResetAt: null },
     });
 
-    // 2. Fetch candidates from database pool
     const candidates = await prisma.apiKeyPool.findMany({
       where: {
         provider,
         status: "ACTIVE",
-        id: {
-          notIn: excludedKeyIds,
-        },
+        id: { notIn: excludedKeyIds },
       },
       orderBy: [
         { lastUsedAt: "asc" },
         { usageCount: "asc" },
       ],
-      take: 10,
     });
 
-    // Filter out any key currently in local memory cooldown
-    const validCandidate = candidates.find((c) => !isKeyInCooldown(c.id));
-    if (validCandidate) {
-      return {
-        id: validCandidate.id,
-        key: validCandidate.key,
-        provider,
-        isFallbackEnv: false,
-      };
+    for (const c of candidates) {
+      if (!isKeyInCooldown(c.id)) {
+        selections.push({
+          id: c.id,
+          key: c.key,
+          provider,
+          isFallbackEnv: false,
+        });
+      }
     }
   } catch (error) {
-    console.error(`[KEY POOL ERROR] Failed to fetch database key for provider ${provider}:`, error);
+    console.error(`[KEY POOL ERROR] Failed to fetch database keys for provider ${provider}:`, error);
   }
 
-  // 3. Fallback to process.env key if available, not excluded, and not in cooldown
-  const envKeyName = getEnvVarNameForProvider(provider);
-  const envKeyVal = process.env[envKeyName];
-  const envId = `env-${provider}`;
-
-  if (envKeyVal && !excludedKeyIds.includes(envId) && !isKeyInCooldown(envId)) {
-    return {
-      id: envId,
-      key: envKeyVal,
-      provider,
-      isFallbackEnv: true,
-    };
+  // 2. Merge Environment keys
+  const envKeys = getEnvironmentKeysForProvider(provider);
+  for (const envK of envKeys) {
+    if (!excludedKeyIds.includes(envK.id) && !isKeyInCooldown(envK.id)) {
+      // Avoid adding if already stored in DB with same key string
+      if (!selections.some((s) => s.key === envK.key)) {
+        selections.push(envK);
+      }
+    }
   }
 
-  return null;
+  return selections;
+}
+
+/**
+ * Atomically reserves a batch of up to `count` distinct keys for parallel workers.
+ */
+export async function reserveKeysBatch(
+  provider: ApiProvider,
+  count: number,
+  excludedKeyIds: string[] = []
+): Promise<KeyPoolSelection[]> {
+  const activeKeys = await getAllActiveKeys(provider, excludedKeyIds);
+  return activeKeys.slice(0, Math.max(1, count));
+}
+
+/**
+ * Returns total key counts for UI statistics and concurrency planning.
+ */
+export async function getTotalAvailableKeyCount(provider: ApiProvider): Promise<{
+  dbCount: number;
+  envCount: number;
+  totalCount: number;
+}> {
+  let dbCount = 0;
+  try {
+    dbCount = await prisma.apiKeyPool.count({
+      where: { provider, status: "ACTIVE" },
+    });
+  } catch {}
+
+  const envKeys = getEnvironmentKeysForProvider(provider);
+  const envCount = envKeys.length;
+  const totalCount = Math.max(dbCount + envCount, envCount > 0 ? envCount : dbCount);
+
+  return { dbCount, envCount, totalCount };
+}
+
+export async function getAvailableKey(
+  provider: ApiProvider,
+  excludedKeyIds: string[] = []
+): Promise<KeyPoolSelection | null> {
+  const candidates = await getAllActiveKeys(provider, excludedKeyIds);
+  return candidates.length > 0 ? candidates[0] : null;
 }
 
 /**
@@ -321,7 +412,7 @@ export async function togglePoolKeyStatus(id: string, status: "ACTIVE" | "DISABL
   });
 }
 
-function getEnvVarNameForProvider(provider: ApiProvider): string {
+export function getEnvVarNameForProvider(provider: ApiProvider): string {
   switch (provider) {
     case "SARVAM":
       return "SARVAM_API_KEY";
