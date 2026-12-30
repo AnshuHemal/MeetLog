@@ -1,10 +1,26 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSarvamJobStatus } from "@/lib/sarvam";
 import { processCompletedTranscription, markAsFailed } from "@/lib/transcription-processor";
 import { getMeetingLogs } from "@/lib/pipeline-logger";
 
+/** Processing continues after the response is sent, up to this many seconds on serverless hosts. */
+export const maxDuration = 300;
+
 const processingJobs = new Set<string>();
+
+function processInBackground(meetingId: string) {
+  processingJobs.add(meetingId);
+  after(() =>
+    processCompletedTranscription(meetingId)
+      .catch((err) => {
+        console.error(`[STATUS] Background processing error for ${meetingId}:`, err.message);
+      })
+      .finally(() => {
+        processingJobs.delete(meetingId);
+      })
+  );
+}
 
 interface RouteParams {
   params: Promise<{ meetingId: string }>;
@@ -58,14 +74,7 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
 
     // 1. If this is a Gemini 3.5 Transcribe job, trigger background processing
     if (meeting.sarvamJobId.startsWith("gemini_")) {
-      processingJobs.add(meetingId);
-      processCompletedTranscription(meetingId)
-        .catch((err) => {
-          console.error(`[STATUS] Background Gemini processing error for ${meetingId}:`, err.message);
-        })
-        .finally(() => {
-          processingJobs.delete(meetingId);
-        });
+      processInBackground(meetingId);
 
       return NextResponse.json({
         status: "TRANSCRIBING",
@@ -87,15 +96,7 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
     }
 
     if (jobDetails.job_state === "Completed") {
-      processingJobs.add(meetingId);
-
-      processCompletedTranscription(meetingId)
-        .catch((err) => {
-          console.error(`[STATUS] Background processing error for ${meetingId}:`, err.message);
-        })
-        .finally(() => {
-          processingJobs.delete(meetingId);
-        });
+      processInBackground(meetingId);
 
       return NextResponse.json({
         status: "TRANSCRIBING",

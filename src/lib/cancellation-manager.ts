@@ -42,14 +42,6 @@ export function getMeetingAbortSignal(meetingId: string): AbortSignal | undefine
 }
 
 /**
- * Checks whether an active transcription job for the meeting has been aborted in memory.
- */
-export function isMeetingJobAborted(meetingId: string): boolean {
-  const controller = activeAbortControllers.get(meetingId);
-  return controller ? controller.signal.aborted : false;
-}
-
-/**
  * Aborts and unregisters an active meeting transcription job.
  * Returns true if an active in-memory controller was found and aborted.
  */

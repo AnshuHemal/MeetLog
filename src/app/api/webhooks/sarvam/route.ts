@@ -1,6 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { processCompletedTranscription } from "@/lib/transcription-processor";
+
+/** Processing continues after the response is sent, up to this many seconds on serverless hosts. */
+export const maxDuration = 300;
 
 export async function POST(req: NextRequest) {
   let body: any;
@@ -36,9 +39,11 @@ export async function POST(req: NextRequest) {
   if (job_state === "Completed") {
     console.log(`[WEBHOOK] Job completed for meeting ${meeting.id}. Triggering processing...`);
 
-    processCompletedTranscription(meeting.id).catch((err) => {
-      console.error(`[WEBHOOK] Background processing error for ${meeting.id}:`, err.message);
-    });
+    after(() =>
+      processCompletedTranscription(meeting.id).catch((err) => {
+        console.error(`[WEBHOOK] Background processing error for ${meeting.id}:`, err.message);
+      })
+    );
 
     return NextResponse.json({ received: true, processing: true });
   }

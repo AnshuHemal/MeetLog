@@ -47,15 +47,27 @@ const VIDEO_EXTENSIONS = new Set([
 ]);
 
 /**
+ * Extracts a safe file extension from a file name or URL.
+ * Only the last path segment is considered, so hosts and extension-less
+ * URLs (e.g. https://drive.google.com/uc?id=...) never yield bogus values
+ * such as "com/uc". Returns "" when no plausible extension exists.
+ */
+export function getSafeExtension(fileNameOrUrl: string): string {
+  if (!fileNameOrUrl) return "";
+  const withoutQuery = fileNameOrUrl.split(/[?#]/)[0];
+  const lastSegment = withoutQuery.split(/[\\/]/).pop() || "";
+  const dot = lastSegment.lastIndexOf(".");
+  if (dot <= 0) return "";
+  const ext = lastSegment.slice(dot + 1).toLowerCase();
+  return /^[a-z0-9]{1,5}$/.test(ext) ? ext : "";
+}
+
+/**
  * Checks if a file is a video by inspecting file extension and magic bytes
  */
 export function isMediaVideo(fileNameOrUrl: string, buffer?: Buffer): boolean {
-  if (fileNameOrUrl) {
-    const clean = fileNameOrUrl.split("?")[0].toLowerCase();
-    const ext = clean.includes(".") ? clean.split(".").pop() || "" : "";
-    if (VIDEO_EXTENSIONS.has(ext)) {
-      return true;
-    }
+  if (VIDEO_EXTENSIONS.has(getSafeExtension(fileNameOrUrl))) {
+    return true;
   }
 
   if (buffer && buffer.length >= 12) {
@@ -125,8 +137,8 @@ export async function extractAudioFromVideo(
   const tmpDir = join(os.tmpdir(), `meetlog_v2a_${sessionId}`);
   await mkdir(tmpDir, { recursive: true });
 
-  const clean = originalFileName.split("?")[0];
-  const ext = clean.includes(".") ? clean.split(".").pop() || "mp4" : "mp4";
+  const clean = originalFileName.split(/[?#]/)[0];
+  const ext = getSafeExtension(originalFileName) || "mp4";
   const inputFilePath = join(tmpDir, `input_video.${ext}`);
   const outputFilePath = join(tmpDir, `extracted_audio.mp3`);
 
@@ -181,7 +193,7 @@ export async function extractAudioFromVideo(
 
     return {
       audioBuffer,
-      extractedFileName: `${clean.replace(/\.[^/.]+$/, "")}_audio.mp3`,
+      extractedFileName: `${(clean.split(/[\\/]/).pop() || "meeting").replace(/\.[^/.]+$/, "")}_audio.mp3`,
       durationSeconds: 0,
     };
   } finally {

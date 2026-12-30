@@ -1,46 +1,52 @@
+import { setMaxListeners } from "events";
 import axios from "axios";
 import {
-  waitForAvailableKey,
-  reportKeySuccess,
-  reportKeyRateLimit,
+  getAllActiveKeys,
+  parseGoogleRetryDelay,
   reportKeyExhausted,
+  reportKeyRateLimit,
+  reportKeySuccess,
+  type KeyPoolSelection,
 } from "./key-pool";
-import { sliceAudioBuffer, AudioSlice } from "./audio-slicer";
+import { splitSpeechAudio, type SpeechChunk } from "./audio-slicer";
 import { prisma } from "./prisma";
 import { addMeetingLog } from "./pipeline-logger";
 import {
   registerMeetingAbortController,
   unregisterMeetingAbortController,
-  isMeetingJobAborted,
 } from "./cancellation-manager";
+import {
+  buildTranscriptEntries,
+  parseTranscriptionResponse,
+  stitchChunks,
+  type SpeechUnit,
+  type TranscriptEntry,
+} from "./transcript-stitcher";
 
-export interface GeminiTranscriptEntry {
-  speaker_id: string;
-  start_time_seconds: number;
-  end_time_seconds: number;
-  transcript: string;
-}
+const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 
-export interface GeminiTranscriptionResult {
-  entries: GeminiTranscriptEntry[];
-  language_code?: string;
-}
+/** Tried in turn. Both take the same request, so the second covers overload on the first. */
+const SPEECH_MODELS = ["gemini-transcribe-1", "gemini-3.5-transcribe"];
 
-export interface GeminiMultiPartJobPayload {
-  isMultiPart: boolean;
-  provider: "GEMINI";
-  meetingId: string;
-  audioUrl: string;
-  parts: Array<{
-    partIndex: number;
-    totalParts: number;
-    startOffsetSeconds: number;
-    durationSeconds: number;
-  }>;
-}
+/**
+ * Requests with speaker labels may be up to 15 minutes long, but labels get less reliable
+ * towards the end of long chunks. Five minutes gave the best labels in testing.
+ */
+const CHUNK_OPTIONS = { targetSeconds: 300, overlapSeconds: 30, maxSingleSeconds: 420 };
 
-// 8MB chunk size for Google AI Files Resumable Upload protocol
-const GOOGLE_AI_CHUNK_SIZE = 8 * 1024 * 1024;
+const MAX_PARALLEL_CHUNKS = 16;
+const MAX_CHUNKS_PER_KEY = 8;
+
+/** Failures (overload, network, bad responses) before a chunk gives up. */
+const MAX_ATTEMPTS = 8;
+/** Longest total time a chunk waits for a rate-limited key to free up. */
+const MAX_KEY_WAIT_MS = 4 * 60_000;
+const REQUEST_TIMEOUT_MS = 180_000;
+
+/** Pure background noise can yield a single stray word a few hundredths of a second long. */
+const MIN_SPEECH_SECONDS = 0.2;
+/** A transcript ending this long before its chunk does is requested once more. */
+const SUSPICIOUS_GAP_SECONDS = 90;
 
 /**
  * Downloads audio file into a Buffer from Google Drive or direct URL
@@ -80,786 +86,219 @@ async function downloadAudioBuffer(audioUrl: string, meetingId?: string): Promis
   return buffer;
 }
 
-/**
- * Uploads an audio buffer to Google AI Resumable Files API in chunks with robust retry
- */
-async function uploadAudioToGoogleAI(
-  audioBuffer: Buffer,
-  apiKey: string,
-  fileName: string = "meeting_audio.mp3",
-  mimeType: string = "audio/mp3",
-  meetingId?: string,
-  partIndex?: number
-): Promise<{ fileUri: string; fileResourceName: string }> {
-  const totalBytes = audioBuffer.length;
-  const totalMb = (totalBytes / (1024 * 1024)).toFixed(1);
-  console.log(`[GOOGLE AI FILES] Initiating resumable upload for ${totalMb}MB audio...`);
-  if (meetingId && partIndex) {
-    addMeetingLog(meetingId, "storage", "GOOGLE AI", `Part ${partIndex} -> Initiating resumable upload for ${totalMb}MB audio...`);
+class GeminiRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number
+  ) {
+    super(message);
+    this.name = "GeminiRequestError";
   }
+}
 
-  const initUrl = `https://generativelanguage.googleapis.com/upload/v1beta/files?key=${apiKey}`;
-  const initRes = await axios.post(
-    initUrl,
+async function requestTranscription(
+  model: string,
+  chunk: SpeechChunk,
+  apiKey: string,
+  signal: AbortSignal
+): Promise<SpeechUnit[]> {
+  const res = await axios.post(
+    `${API_BASE}/interactions`,
     {
-      file: {
-        display_name: fileName,
+      model,
+      input: [{ type: "audio", data: chunk.buffer.toString("base64"), mime_type: "audio/mp3" }],
+      generation_config: {
+        transcription_config: {
+          mode: {
+            type: "verbatim",
+            diarization_mode: "speaker",
+            timestamp_granularities: ["word"],
+          },
+        },
       },
     },
     {
-      headers: {
-        "X-Goog-Upload-Protocol": "resumable",
-        "X-Goog-Upload-Command": "start",
-        "X-Goog-Upload-Header-Content-Length": totalBytes.toString(),
-        "X-Goog-Upload-Header-Content-Type": mimeType,
-        "Content-Type": "application/json",
-      },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+      timeout: REQUEST_TIMEOUT_MS,
+      maxBodyLength: Infinity,
+      validateStatus: () => true,
+      signal,
     }
   );
-
-  const uploadUrl = initRes.headers["x-goog-upload-url"];
-  if (!uploadUrl) {
-    throw new Error("Google AI Files API did not return an upload URL.");
+  if (res.status !== 200) {
+    const detail = JSON.stringify(res.data?.error ?? res.data ?? "").slice(0, 600);
+    throw new GeminiRequestError(`Gemini returned HTTP ${res.status}: ${detail}`, res.status);
   }
 
-  let offset = 0;
-  let fileUri = "";
-  let fileResourceName = "";
-
-  while (offset < totalBytes) {
-    const end = Math.min(offset + GOOGLE_AI_CHUNK_SIZE, totalBytes);
-    const chunk = audioBuffer.subarray(offset, end);
-    const isLastChunk = end === totalBytes;
-    const chunkSizeMb = (chunk.length / (1024 * 1024)).toFixed(1);
-
-    console.log(
-      `[GOOGLE AI FILES] Uploading chunk: ${Math.round(offset / (1024 * 1024))}MB-${Math.round(
-        end / (1024 * 1024)
-      )}MB / ${totalMb}MB (${Math.round((end / totalBytes) * 100)}%)...`
-    );
-
-    let chunkUploaded = false;
-    let chunkAttempts = 0;
-
-    while (!chunkUploaded && chunkAttempts < 3) {
-      chunkAttempts++;
-      try {
-        const chunkRes = await axios.post(uploadUrl, chunk, {
-          headers: {
-            "Content-Length": chunk.length.toString(),
-            "X-Goog-Upload-Offset": offset.toString(),
-            "X-Goog-Upload-Command": isLastChunk ? "upload, finalize" : "upload",
-          },
-          timeout: 120000,
-        });
-
-        if (isLastChunk) {
-          const fileData = chunkRes.data?.file;
-          if (fileData) {
-            fileUri = fileData.uri;
-            fileResourceName = fileData.name;
-          }
-        }
-        chunkUploaded = true;
-      } catch (err: any) {
-        console.warn(
-          `[GOOGLE AI FILES] Chunk upload attempt ${chunkAttempts} failed: ${err.message}. Retrying in 2s...`
-        );
-        await new Promise((r) => setTimeout(r, 2000));
-        if (chunkAttempts >= 3) {
-          throw new Error(`Failed to upload audio chunk to Google AI Files: ${err.message}`);
-        }
-      }
-    }
-
-    offset = end;
-  }
-
-  if (!fileUri) {
-    throw new Error("Google AI Files upload completed but no file URI was returned.");
-  }
-
-  console.log(`[GOOGLE AI FILES] Upload complete! File URI: ${fileUri}`);
-  if (meetingId && partIndex) {
-    addMeetingLog(meetingId, "success", "GOOGLE AI", `Part ${partIndex} -> Upload complete (${totalMb}MB mounted).`);
-  }
-
-  // Poll until the file state is ACTIVE if required
-  let attempts = 0;
-  while (attempts < 15) {
-    attempts++;
-    try {
-      const getFileRes = await axios.get(
-        `https://generativelanguage.googleapis.com/v1beta/${fileResourceName}?key=${apiKey}`,
-        { timeout: 15000 }
-      );
-      const state = getFileRes.data?.state;
-      if (state === "ACTIVE") {
-        break;
-      }
-      if (state === "FAILED") {
-        throw new Error("Google AI File processing failed on the server.");
-      }
-    } catch {}
-    await new Promise((r) => setTimeout(r, 1000));
-  }
-
-  return { fileUri, fileResourceName };
+  const units = parseTranscriptionResponse(res.data);
+  const speechSeconds = units.reduce((sum, u) => sum + (u.end - u.start), 0);
+  return speechSeconds < MIN_SPEECH_SECONDS ? [] : units;
 }
 
-/**
- * Cleans up temporary audio file from Google AI Files API to prevent storage buildup
- */
-async function deleteGoogleAIFile(fileResourceName: string, apiKey: string): Promise<void> {
-  if (!fileResourceName) return;
-  try {
-    await axios.delete(
-      `https://generativelanguage.googleapis.com/v1beta/${fileResourceName}?key=${apiKey}`,
-      { timeout: 10000 }
-    );
-    console.log(`[GOOGLE AI FILES] Cleaned up temporary file ${fileResourceName}`);
-  } catch (err: any) {
-    console.warn(`[GOOGLE AI FILES] Failed to delete ${fileResourceName}:`, err.message);
-  }
-}
-
-/**
- * Robust Multi-Format Transcript Parser:
- * Seamlessly parses compact timestamp dialogue format ([MM:SS.ss - MM:SS.ss] Speaker: text)
- * and JSON structures with fallback repairs.
- */
-function parseGeminiTranscript(rawText: string): GeminiTranscriptEntry[] {
-  if (!rawText) return [];
-  const cleaned = rawText
-    .replace(/^```[a-z]*\s*/i, "")
-    .replace(/\s*```$/i, "")
-    .trim();
-
-  const entries: GeminiTranscriptEntry[] = [];
-
-  function parseTimestampToSeconds(timeStr: string): number {
-    const trimmed = timeStr.trim();
-    if (!trimmed) return 0;
-    if (trimmed.includes(":")) {
-      const parts = trimmed.split(":").map(Number);
-      if (parts.length === 3) {
-        return parts[0] * 3600 + parts[1] * 60 + parts[2];
-      }
-      if (parts.length === 2) {
-        return parts[0] * 60 + parts[1];
-      }
-    }
-    const sec = parseFloat(trimmed);
-    return isNaN(sec) ? 0 : sec;
-  }
-
-  // 1. Try Compact Timestamped Dialogue Format: [MM:SS.ss - MM:SS.ss] Speaker 1: Text
-  const lineRegex = /\[\s*([\d\.:]+)\s*(?:-|–|to)\s*([\d\.:]+)\s*\]\s*(?:(Speaker\s*\w+|[^:\n]+):)?\s*(.+)/gi;
-  let match;
-  while ((match = lineRegex.exec(cleaned)) !== null) {
-    const startSec = parseTimestampToSeconds(match[1]);
-    const endSec = parseTimestampToSeconds(match[2]);
-    const speaker = match[3]?.trim() || "Speaker 1";
-    const text = match[4]?.trim();
-
-    if (text && text.length > 0) {
-      entries.push({
-        speaker_id: speaker,
-        start_time_seconds: Math.round(startSec * 100) / 100,
-        end_time_seconds: Math.max(startSec + 0.1, Math.round(endSec * 100) / 100),
-        transcript: text,
-      });
-    }
-  }
-
-  if (entries.length > 0) {
-    return entries;
-  }
-
-  // 2. Try JSON Format
-  try {
-    const jsonCandidate = cleaned.slice(cleaned.indexOf("{"));
-    const parsed = JSON.parse(jsonCandidate);
-    if (Array.isArray(parsed.entries) && parsed.entries.length > 0) {
-      for (const e of parsed.entries) {
-        const startSec = typeof e.start_time_seconds === "string" ? parseTimestampToSeconds(e.start_time_seconds) : Number(e.start_time_seconds || 0);
-        const endSec = typeof e.end_time_seconds === "string" ? parseTimestampToSeconds(e.end_time_seconds) : Number(e.end_time_seconds || startSec + 1);
-        const text = String(e.transcript || "").trim();
-        if (text) {
-          entries.push({
-            speaker_id: e.speaker_id || "Speaker 1",
-            start_time_seconds: Math.round(startSec * 100) / 100,
-            end_time_seconds: Math.max(startSec + 0.1, Math.round(endSec * 100) / 100),
-            transcript: text,
-          });
-        }
-      }
-      if (entries.length > 0) {
-        return entries;
-      }
-    }
-  } catch {}
-
-  // 3. Fallback Regex for raw JSON entries
-  const entryRegex = /\{\s*"speaker_id"\s*:\s*"([^"]+)"\s*,\s*"start_time_seconds"\s*:\s*([\d\.]+)\s*,\s*"end_time_seconds"\s*:\s*([\d\.]+)\s*,\s*"transcript"\s*:\s*"([^"]+)"\s*\}/g;
-  while ((match = entryRegex.exec(rawText)) !== null) {
-    entries.push({
-      speaker_id: match[1],
-      start_time_seconds: parseFloat(match[2]),
-      end_time_seconds: parseFloat(match[3]),
-      transcript: match[4],
-    });
-  }
-
-  return entries;
-}
-
-/**
- * Executes Gemini Audio Intelligence on audio with automatic key pool rotation & model cascade
- */
-async function transcribeSingleAudioSlice(
-  audioBuffer: Buffer,
-  slice: AudioSlice,
-  languageCode: string = "unknown",
-  numSpeakers?: number,
-  excludedKeyIds: string[] = [],
-  meetingId?: string
-): Promise<{ entries: GeminiTranscriptEntry[] }> {
-  const keySelection = await waitForAvailableKey("GEMINI", excludedKeyIds, 60000, (waitSecs: number) => {
-    if (meetingId) {
-      addMeetingLog(meetingId, "info", "KEY_POOL", `All Gemini keys in cooldown. Waiting ${waitSecs}s for rate-limit reset...`);
-    }
+function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
   });
+}
 
-  if (!keySelection) {
-    throw new Error("No active Gemini API keys available in the database pool or environment.");
-  }
+/**
+ * Transcribes one chunk. Every retry moves on to another key, and both the number of
+ * failures and the time spent waiting for rate limits are capped.
+ */
+async function transcribeChunk(
+  chunk: SpeechChunk,
+  label: string,
+  signal: AbortSignal,
+  meetingId: string
+): Promise<SpeechUnit[]> {
+  let failures = 0;
+  let waitedMs = 0;
+  let turn = chunk.index;
+  let partial: SpeechUnit[] | null = null;
 
-  const { id: keyId, key: apiKey } = keySelection;
-  let fileResourceName: string | null = null;
-
-  try {
-    console.log(`[GEMINI TRANSCRIBE] Processing Part ${slice.partIndex}/${slice.totalParts} with key ${keyId.slice(0, 8)}...`);
-    if (meetingId) {
-      addMeetingLog(meetingId, "audio", "GEMINI", `Part ${slice.partIndex}/${slice.totalParts} -> Starting transcription on key ${keyId.slice(0, 8)}...`);
+  const pickKey = async (): Promise<KeyPoolSelection> => {
+    for (;;) {
+      signal.throwIfAborted();
+      const keys = await getAllActiveKeys("GEMINI");
+      // Chunks start on different keys, so parallel requests do not all hit the same limit.
+      if (keys.length > 0) return keys[turn++ % keys.length];
+      if (waitedMs >= MAX_KEY_WAIT_MS) {
+        throw new Error("No Gemini API key became available. Add a key or try again in a few minutes.");
+      }
+      if (waitedMs === 0) {
+        addMeetingLog(meetingId, "info", "KEY_POOL", `${label} -> All Gemini keys are cooling down. Waiting...`);
+      }
+      await sleep(5_000, signal);
+      waitedMs += 5_000;
     }
+  };
 
-    const { fileUri, fileResourceName: resName } = await uploadAudioToGoogleAI(
-      audioBuffer,
-      apiKey,
-      `meeting_part_${slice.partIndex}.mp3`,
-      "audio/mp3",
-      meetingId,
-      slice.partIndex
-    );
-    fileResourceName = resName;
+  for (;;) {
+    const key = await pickKey();
+    const model = SPEECH_MODELS[failures % SPEECH_MODELS.length];
 
-    let parsedEntries: GeminiTranscriptEntry[] = [];
-    let lastModelError: any = null;
-
-    // 1. Try dedicated Google Gemini 3.5 Transcribe on Interactions API
     try {
-      console.log(`[GEMINI 3.5 TRANSCRIBE] Invoking dedicated speech model 'gemini-3.5-transcribe' on Interactions API...`);
-      const interactionsRes = await axios.post(
-        `https://generativelanguage.googleapis.com/v1beta/interactions?key=${apiKey}`,
-        {
-          model: "gemini-3.5-transcribe",
-          input: [
-            {
-              type: "audio",
-              uri: fileUri,
-              mime_type: "audio/mp3",
-            },
-          ],
-        },
-        {
-          headers: { "Content-Type": "application/json" },
-          timeout: 600000, // 10 minutes timeout
-          validateStatus: () => true,
-        }
-      );
+      const units = await requestTranscription(model, chunk, key.key, signal);
+      await reportKeySuccess(key.id);
 
-      if (interactionsRes.status === 200 && interactionsRes.data) {
-        const data = interactionsRes.data;
-        if (Array.isArray(data.segments) && data.segments.length > 0) {
-          parsedEntries = data.segments.map((s: any) => ({
-            speaker_id: s.speaker_tag || s.speaker || "Speaker 1",
-            start_time_seconds: Number(s.start_offset ?? s.start_time_seconds ?? 0),
-            end_time_seconds: Number(s.end_offset ?? s.end_time_seconds ?? 0),
-            transcript: String(s.text || s.transcript || "").trim(),
-          }));
-          console.log(`[GEMINI 3.5 TRANSCRIBE] Success! Interactions API returned ${parsedEntries.length} diarized segments.`);
-        }
-      } else {
-        lastModelError = interactionsRes.data;
-        console.warn(`[GEMINI 3.5 TRANSCRIBE] Interactions API returned HTTP ${interactionsRes.status}. Cascading to Gemini 3.6 Flash...`);
+      const lastEnd = (list: SpeechUnit[]) => list[list.length - 1]?.end ?? 0;
+      const endsEarly = units.length > 0 && chunk.durationSeconds - lastEnd(units) > SUSPICIOUS_GAP_SECONDS;
+      if (endsEarly && partial === null) {
+        // Either a long silence or a cut-off response. Ask once more and keep the fuller one.
+        addMeetingLog(meetingId, "info", "GEMINI", `${label} -> Transcript ends early. Checking once more...`);
+        partial = units;
+        continue;
       }
-    } catch (intErr: any) {
-      console.warn(`[GEMINI 3.5 TRANSCRIBE] Interactions API cascade:`, intErr.message);
-    }
+      return partial && lastEnd(partial) > lastEnd(units) ? partial : units;
+    } catch (error: any) {
+      signal.throwIfAborted();
+      const status = error instanceof GeminiRequestError ? error.status : 0;
+      const isInvalidKey =
+        status === 401 || status === 402 || status === 403 || (status === 400 && /api key/i.test(error.message));
 
-    // 2. Multimodal Speech Recognition with Acoustic Timeline Anchoring
-    if (parsedEntries.length === 0) {
-      const speakerHint =
-        numSpeakers === 1
-          ? "CRITICAL SPEAKER ATTRIBUTION: This recording is a single-speaker presentation / monologue. You MUST attribute ALL dialogue turns strictly to 'Speaker 1'. Never output 'Speaker 2'."
-          : numSpeakers && numSpeakers > 1
-          ? `There are approximately ${numSpeakers} distinct speakers in this meeting. Attribute speech cleanly to distinct speakers ("Speaker 1", "Speaker 2", etc.).`
-          : "SPEAKER DIARIZATION: If only one person is speaking throughout this audio, attribute ALL dialogue turns strictly to 'Speaker 1'. Only introduce 'Speaker 2' if there is a distinct, genuine second human voice engaging in dialogue. Do not create new speakers for pitch, tone, or accent variations of the same person.";
-      const durationSeconds = Math.round(slice.durationSeconds || 0);
-      const durationConstraint = durationSeconds > 0
-        ? `CRITICAL ACOUSTIC DURATION: This audio recording is exactly ${Math.floor(durationSeconds / 60)}:${String(durationSeconds % 60).padStart(2, "0")} long (${durationSeconds}.00 seconds). Every single timestamp must be strictly between 00:00.00 and ${Math.floor(durationSeconds / 60)}:${String(durationSeconds % 60).padStart(2, "0")}. Never output timestamps beyond ${Math.floor(durationSeconds / 60)}:${String(durationSeconds % 60).padStart(2, "0")}.`
-        : "";
-
-      const prompt = `You are a professional, high-precision speech transcription intelligence system with millisecond acoustic accuracy.
-Listen to this audio recording and transcribe EVERY SINGLE SPOKEN WORD from 00:00 to the very end of the file.
-
-${durationConstraint}
-
-${speakerHint}
-
-TRANSCRIPTION FORMAT:
-Output the full transcript in chronological dialogue turns with exact start and end timestamps using this format:
-[MM:SS.ss - MM:SS.ss] Speaker Name: Exact transcribed text
-
-Example:
-[00:01.50 - 00:05.80] Speaker 1: Welcome to today's session.
-[00:06.20 - 00:11.40] Speaker 1: Let's discuss the project architecture.
-
-CRITICAL RULES:
-1. FULL VERBATIM: You MUST transcribe 100% of the spoken audio. Do not summarize, truncate, or stop early.
-2. PRECISE ACOUSTIC TIMESTAMPS: Every timestamp must reflect the physical second where the speaker begins and ends speaking in this audio clip.
-3. LANGUAGE ACCURACY: Transcribe in the exact spoken language (e.g. Hindi, Marathi, English, Hinglish, etc.) with accurate spelling.
-4. Output ONLY the timestamped dialogue turns without conversational preamble or commentary.`;
-
-      const modelsToTry = [
-        "gemini-3.6-flash",
-        "gemini-flash-latest",
-        "gemini-3.5-flash-lite",
-        "gemini-3.7-flash",
-        "gemini-3.5-flash",
-      ];
-
-      for (const modelName of modelsToTry) {
-        let modelSuccess = false;
-
-        for (let attempt = 1; attempt <= 2; attempt++) {
-          try {
-            console.log(`[GEMINI TRANSCRIBE] Part ${slice.partIndex} -> Invoking model ${modelName} (attempt ${attempt})...`);
-            if (meetingId) {
-              addMeetingLog(meetingId, "ai", "GEMINI", `Part ${slice.partIndex}/${slice.totalParts} -> Invoking model ${modelName}...`);
-            }
-            const generateUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
-
-            const generateRes = await axios.post(
-              generateUrl,
-              {
-                contents: [
-                  {
-                    parts: [
-                      {
-                        file_data: {
-                          file_uri: fileUri,
-                          mime_type: "audio/mp3",
-                        },
-                      },
-                      {
-                        text: prompt,
-                      },
-                    ],
-                  },
-                ],
-                generationConfig: {
-                  temperature: 0.1,
-                  maxOutputTokens: 8192,
-                },
-              },
-              {
-                headers: {
-                  "Content-Type": "application/json",
-                },
-                timeout: 180000,
-                validateStatus: () => true,
-              }
-            );
-
-            if (generateRes.status === 200) {
-              const rawText = generateRes.data?.candidates?.[0]?.content?.parts?.[0]?.text;
-              if (rawText) {
-                parsedEntries = parseGeminiTranscript(rawText);
-                const count = parsedEntries.length;
-                if (count > 0) {
-                  console.log(`[GEMINI TRANSCRIBE] Part ${slice.partIndex} -> Model ${modelName} returned ${count} diarized segments!`);
-                  if (meetingId) {
-                    addMeetingLog(meetingId, "success", "GEMINI", `Part ${slice.partIndex}/${slice.totalParts} -> Extracted ${count} diarized segments!`);
-                  }
-                  modelSuccess = true;
-                  break;
-                }
-              }
-            } else if (generateRes.status === 429) {
-              lastModelError = generateRes.data;
-              console.warn(`[GEMINI TRANSCRIBE] Part ${slice.partIndex} -> Model ${modelName} reached tier quota on key ${keyId.slice(0, 8)}. Cascading to next model tier...`);
-              if (meetingId) {
-                addMeetingLog(meetingId, "warning", "QUOTA_CASCADE", `Part ${slice.partIndex} -> Model ${modelName} reached tier quota. Cascading to next model tier...`);
-              }
-              break;
-            } else if (generateRes.status === 503 || generateRes.status === 500) {
-              console.warn(`[GEMINI TRANSCRIBE] Part ${slice.partIndex} -> Model ${modelName} returned HTTP ${generateRes.status}. Retrying in 2s...`);
-              if (meetingId) {
-                addMeetingLog(meetingId, "warning", "RATE_LIMIT", `Part ${slice.partIndex} -> HTTP ${generateRes.status} received. Retrying with backoff...`);
-              }
-              await new Promise((r) => setTimeout(r, 2000));
-            } else {
-              lastModelError = generateRes.data;
-              console.warn(`[GEMINI TRANSCRIBE] Part ${slice.partIndex} -> Model ${modelName} returned HTTP ${generateRes.status}.`);
-              break;
-            }
-          } catch (mErr: any) {
-            if (mErr.message?.includes("429") || mErr.message?.includes("quota")) {
-              lastModelError = mErr.message || mErr;
-              console.warn(`[GEMINI TRANSCRIBE] Part ${slice.partIndex} -> Model ${modelName} quota limit: ${mErr.message}. Cascading to next tier...`);
-              break;
-            }
-            lastModelError = mErr.message || mErr;
-            console.warn(`[GEMINI TRANSCRIBE] Part ${slice.partIndex} -> Model ${modelName} attempt ${attempt} error: ${mErr.message}.`);
-            await new Promise((r) => setTimeout(r, 1500));
-          }
-        }
-
-        if (modelSuccess) {
-          break;
-        }
+      if (status === 429) {
+        await reportKeyRateLimit(key.id, parseGoogleRetryDelay(error.message), error.message);
+        addMeetingLog(meetingId, "warning", "KEY_FAILOVER", `${label} -> Key hit its rate limit. Trying another key...`);
+        continue;
       }
-    }
-
-    // Require non-empty entries for valid audio parts so no audio slices are ever dropped
-    if (!parsedEntries || parsedEntries.length === 0) {
-      const errStr = JSON.stringify(lastModelError || "");
-      if (errStr.includes("429") || errStr.includes("quota") || errStr.includes("RESOURCE_EXHAUSTED")) {
-        throw new Error(`Rate limit exceeded (429): ${errStr}`);
-      }
-      throw new Error(`Part ${slice.partIndex}/${slice.totalParts} produced no entries. Rotating key and retrying...`);
-    }
-
-    // Cleanly clamp & normalize timestamps to slice boundaries
-    for (const e of parsedEntries) {
-      let startSec = Number(e.start_time_seconds || 0);
-      let endSec = Number(e.end_time_seconds || startSec + 1);
-
-      // Self-healing: if model output absolute time instead of relative to chunk start
-      if (slice.startOffsetSeconds > 0 && startSec >= slice.startOffsetSeconds - 5) {
-        startSec = Math.max(0, startSec - slice.startOffsetSeconds);
-        endSec = Math.max(startSec + 0.1, endSec - slice.startOffsetSeconds);
+      if (isInvalidKey) {
+        await reportKeyExhausted(key.id, error.message);
+        addMeetingLog(meetingId, "error", "KEY_EXHAUSTED", `${label} -> Key was rejected. Trying another key...`);
+        continue;
       }
 
-      e.start_time_seconds = Math.max(0, Math.round(startSec * 100) / 100);
-      e.end_time_seconds = Math.max(
-        e.start_time_seconds + 0.1,
-        Math.round(endSec * 100) / 100
-      );
-      if (slice.durationSeconds > 0 && e.end_time_seconds > slice.durationSeconds + 2) {
-        e.end_time_seconds = slice.durationSeconds;
+      if (partial) return partial;
+      failures++;
+      console.warn(`[GEMINI TRANSCRIBE] ${label} failed on ${model} (${failures}/${MAX_ATTEMPTS}): ${error.message}`);
+      if (failures >= MAX_ATTEMPTS) {
+        throw new Error(`${label} could not be transcribed: ${error.message}`);
       }
-    }
-
-    await reportKeySuccess(keyId);
-    return { entries: parsedEntries };
-
-  } catch (error: any) {
-    console.error(`[GEMINI KEY ERROR] Part ${slice.partIndex} with key ${keyId.slice(0, 8)} failed:`, error.message);
-
-    const isQuotaError =
-      error.message?.includes("429") ||
-      error.message?.includes("quota") ||
-      error.message?.includes("RESOURCE_EXHAUSTED");
-    const isExhausted =
-      error.message?.includes("402") ||
-      error.message?.includes("insufficient_quota");
-
-    if (isQuotaError) {
-      const { parseGoogleRetryDelay } = await import("./key-pool");
-      const retrySecs = parseGoogleRetryDelay(error.message);
-      await reportKeyRateLimit(keyId, retrySecs, error.message);
-      if (meetingId) {
-        addMeetingLog(
-          meetingId,
-          "warning",
-          "KEY_FAILOVER",
-          `Key ${keyId.slice(0, 8)} reached quota (${retrySecs}s cooldown). Seamlessly failing over to next pool key...`
-        );
-      }
-    } else if (isExhausted) {
-      await reportKeyExhausted(keyId, error.message);
-      if (meetingId) {
-        addMeetingLog(
-          meetingId,
-          "error",
-          "KEY_EXHAUSTED",
-          `Key ${keyId.slice(0, 8)} permanently exhausted. Rotating to next pool key...`
-        );
-      }
-    }
-
-    // Automatically rotate to the next active key in pool or wait for cooling key
-    const nextKeySelection = await waitForAvailableKey("GEMINI", [...excludedKeyIds, keyId], 60000, (waitSecs: number) => {
-      if (meetingId) {
-        addMeetingLog(meetingId, "info", "KEY_POOL", `All Gemini keys in cooldown. Waiting ${waitSecs}s before retrying Part ${slice.partIndex}...`);
-      }
-    });
-
-    if (nextKeySelection) {
-      return transcribeSingleAudioSlice(
-        audioBuffer,
-        slice,
-        languageCode,
-        numSpeakers,
-        [...excludedKeyIds, keyId],
-        meetingId
-      );
-    }
-
-    // If all keys failed even after cooldown, retry with fresh pool state instead of dropping slice
-    console.warn(`[GEMINI TRANSCRIBE] Retrying Part ${slice.partIndex} with refreshed key pool...`);
-    await new Promise((r) => setTimeout(r, 3000));
-    return transcribeSingleAudioSlice(audioBuffer, slice, languageCode, numSpeakers, [], meetingId);
-  } finally {
-    if (fileResourceName) {
-      await deleteGoogleAIFile(fileResourceName, apiKey);
+      addMeetingLog(meetingId, "warning", "GEMINI", `${label} -> ${model} is unavailable. Retrying...`);
+      // Growing, randomized pauses keep parallel chunks from retrying at the same moment.
+      await sleep(Math.min(8_000, 500 * 2 ** failures) * (0.5 + Math.random() / 2), signal);
     }
   }
 }
 
 /**
- * Starts Gemini 3.5 Transcribe for a meeting
- * Uses direct full-audio streaming for recordings up to 45 minutes for zero cut-sentence distortion and bit-perfect acoustic sync.
+ * Transcribes a recording with Gemini: one FFmpeg pass splits it into overlapping chunks,
+ * the chunks are transcribed in parallel, and the overlaps line up speakers between them.
+ * Returns null when the user cancelled, and an empty list when nobody speaks.
  */
-export async function startGeminiTranscriptionJob(
+export async function transcribeMeetingWithGemini(
   meetingId: string,
   audioUrl: string,
-  languageCode: string = "unknown",
   numSpeakers?: number
-): Promise<{ jobId: string }> {
-  registerMeetingAbortController(meetingId);
+): Promise<TranscriptEntry[] | null> {
+  const controller = registerMeetingAbortController(meetingId);
+  const { signal } = controller;
+  setMaxListeners(MAX_PARALLEL_CHUNKS * 2, signal); // Every parallel request listens for cancellation
+  const startedAt = Date.now();
+  const elapsed = () => `${((Date.now() - startedAt) / 1000).toFixed(1)}s`;
+
+  const setProgress = (progressMessage: string) =>
+    prisma.meeting.update({ where: { id: meetingId }, data: { progressMessage } }).catch(() => {});
+
   try {
-    console.log(`[GEMINI 3.5] Starting high-precision transcription pipeline for meeting ${meetingId}...`);
-    addMeetingLog(meetingId, "info", "PIPELINE", `Initializing Gemini 3.5 audio intelligence pipeline...`);
+    const media = await downloadAudioBuffer(audioUrl, meetingId);
+    signal.throwIfAborted();
+    addMeetingLog(meetingId, "audio", "SLICER", `Download finished at ${elapsed()}. Preparing speech audio...`);
+    await setProgress("Preparing speech audio...");
 
-    let audioBuffer = await downloadAudioBuffer(audioUrl, meetingId);
-
-    // Immediate cancellation checkpoint
-    if (isMeetingJobAborted(meetingId)) {
-      console.log(`[GEMINI 3.5] Meeting ${meetingId} cancelled. Halting.`);
-      return { jobId: `gemini_cancelled_${meetingId}` };
-    }
-    
-    // Check if media is video and extract speech audio
-    const { isMediaVideo, extractAudioFromVideo } = await import("./media-extractor");
-    if (isMediaVideo(audioUrl, audioBuffer)) {
-      console.log(`[GEMINI 3.5] Video container detected for meeting ${meetingId}. Extracting audio track...`);
-      addMeetingLog(
-        meetingId,
-        "audio",
-        "EXTRACTOR",
-        `Video container detected (${(audioBuffer.byteLength / (1024 * 1024)).toFixed(1)}MB)! Extracting 16kHz speech audio track...`
-      );
-      await prisma.meeting.update({
-        where: { id: meetingId },
-        data: {
-          progressMessage: "Extracting speech audio from video recording...",
-        },
-      }).catch(() => {});
-
-      const extracted = await extractAudioFromVideo(audioBuffer, audioUrl);
-      audioBuffer = extracted.audioBuffer;
-
-      addMeetingLog(
-        meetingId,
-        "success",
-        "EXTRACTOR",
-        `Audio track extracted successfully (${(audioBuffer.byteLength / (1024 * 1024)).toFixed(1)}MB, ready for speech chunking).`
-      );
-    }
-    
-    // 120 seconds (2 minutes) per chunk: guarantees token count stays safely under 8192 output limit
-    // and captures 100% of speech from minute 0:00 to the end without token truncation!
-    const GEMINI_CHUNK_SECONDS = 120;
-    const GEMINI_MAX_THRESHOLD = 150;
-    const OVERLAP_SECONDS = 0;
-
-    addMeetingLog(meetingId, "audio", "SLICER", `Analyzing audio stream and preparing sample-accurate 2-minute chunks...`);
-    const slices = await sliceAudioBuffer(
-      audioBuffer,
-      "meeting.mp3",
-      GEMINI_CHUNK_SECONDS,
-      GEMINI_MAX_THRESHOLD,
-      OVERLAP_SECONDS
-    );
-
-    console.log(`[GEMINI 3.5] Audio prepared into ${slices.length} sample-accurate chunk(s)...`);
-    if (slices.length === 1) {
-      addMeetingLog(meetingId, "success", "PIPELINE", `Processing audio directly in 1 chunk (100% exact acoustic timestamps).`);
-    } else {
-      addMeetingLog(meetingId, "success", "SLICER", `Audio split into ${slices.length} sample-accurate chunks (2 mins each, zero drift).`);
-    }
-
-    await prisma.meeting.update({
-      where: { id: meetingId },
-      data: {
-        progressMessage: `Transcribing audio with Google Gemini Audio Intelligence (${slices.length} chunk${slices.length > 1 ? "s" : ""})...`,
-      },
-    });
-
-    // Discover all available Gemini keys (both active Database keys and .env keys)
-    const { getAllActiveKeys } = await import("./key-pool");
-    const activeKeys = await getAllActiveKeys("GEMINI");
-    const activeKeyCount = activeKeys.length;
-
-    // Dynamic concurrency: scales up to slices.length if user provides matching API keys
-    // e.g. If user provides 30 keys in .env, CONCURRENCY = 30 and all slices run simultaneously!
-    const CONCURRENCY = Math.max(1, Math.min(slices.length, activeKeyCount > 0 ? activeKeyCount : 2));
-
-    console.log(
-      `[GEMINI 3.5] Active Gemini keys detected: ${activeKeyCount}. Launching Parallel Engine with concurrency = ${CONCURRENCY}...`
+    const { chunks, totalSeconds } = await splitSpeechAudio(media, CHUNK_OPTIONS, signal);
+    const keys = await getAllActiveKeys("GEMINI");
+    const concurrency = Math.min(
+      chunks.length,
+      MAX_PARALLEL_CHUNKS,
+      Math.max(1, keys.length) * MAX_CHUNKS_PER_KEY
     );
     addMeetingLog(
       meetingId,
       "ai",
-      "PARALLEL_ENGINE",
-      `Launching Gemini Parallel Engine with Concurrency = ${CONCURRENCY} (${activeKeyCount} total keys active in pool).`
+      "GEMINI",
+      `Audio ready at ${elapsed()}: ${Math.round(totalSeconds / 60)} min in ${chunks.length} chunk(s), ${concurrency} in parallel.`
     );
+    await setProgress(`Transcribing audio (0/${chunks.length} parts complete)...`);
 
-    await prisma.meeting.update({
-      where: { id: meetingId },
-      data: {
-        progressMessage: `Transcribing audio in parallel with Gemini Engine (${slices.length} chunks across ${CONCURRENCY} concurrent workers)...`,
-      },
-    }).catch(() => {});
+    const results: SpeechUnit[][] = new Array(chunks.length);
+    let nextIndex = 0;
+    let completed = 0;
 
-    // Asynchronous worker queue
-    const results: Array<{ entries: GeminiTranscriptEntry[] }> = new Array(slices.length);
-    let nextSliceIndex = 0;
-    let completedChunks = 0;
-
-    const runWorker = async (workerId: number) => {
-      while (true) {
-        if (isMeetingJobAborted(meetingId)) {
-          console.log(`[GEMINI PARALLEL] Worker ${workerId + 1} stopped by user cancellation.`);
-          break;
-        }
-
-        const currentIndex = nextSliceIndex++;
-        if (currentIndex >= slices.length) {
-          break;
-        }
-
-        const slice = slices[currentIndex];
-        console.log(
-          `[GEMINI PARALLEL] Worker ${workerId + 1} -> Starting Chunk ${slice.partIndex}/${slices.length} (${Math.round(slice.durationSeconds)}s)...`
-        );
-
-        const sliceRes = await transcribeSingleAudioSlice(
-          slice.buffer,
-          slice,
-          languageCode,
-          numSpeakers,
-          [],
-          meetingId
-        );
-
-        results[currentIndex] = sliceRes;
-        completedChunks++;
-
-        const percent = Math.round((completedChunks / slices.length) * 100);
-        addMeetingLog(
-          meetingId,
-          "audio",
-          "PARALLEL_PROGRESS",
-          `Part ${slice.partIndex}/${slices.length} complete (${completedChunks}/${slices.length} total, ${percent}%).`
-        );
-
-        await prisma.meeting.update({
-          where: { id: meetingId },
-          data: {
-            progressMessage: `Transcribing audio in parallel (${completedChunks}/${slices.length} chunks complete - ${percent}%)...`,
-          },
-        }).catch(() => {});
+    const runWorker = async () => {
+      while (nextIndex < chunks.length) {
+        const chunk = chunks[nextIndex++];
+        const label = `Part ${chunk.index + 1}/${chunks.length}`;
+        results[chunk.index] = await transcribeChunk(chunk, label, signal, meetingId);
+        completed++;
+        addMeetingLog(meetingId, "success", "GEMINI", `${label} -> Transcribed at ${elapsed()} (${completed}/${chunks.length}).`);
+        await setProgress(`Transcribing audio (${completed}/${chunks.length} parts complete)...`);
       }
     };
+    await Promise.all(Array.from({ length: concurrency }, runWorker));
+    signal.throwIfAborted();
 
-    // Spawn concurrent workers
-    const workers: Promise<void>[] = [];
-    for (let w = 0; w < CONCURRENCY; w++) {
-      workers.push(runWorker(w));
-    }
-
-    await Promise.all(workers);
-
-    // Check cancellation before stitching
-    if (isMeetingJobAborted(meetingId)) {
-      console.log(`[GEMINI TRANSCRIBE] Meeting ${meetingId} cancelled. Halting before stitching.`);
-      return { jobId: `gemini_cancelled_${meetingId}` };
-    }
-
-    // Combine entries across slices with exact global start offsets
-    const allEntries: GeminiTranscriptEntry[] = [];
-
-    for (let i = 0; i < slices.length; i++) {
-      const slice = slices[i];
-      const partEntries = results[i]?.entries || [];
-
-      for (const entry of partEntries) {
-        const globalStart = Math.round((entry.start_time_seconds + slice.startOffsetSeconds) * 100) / 100;
-        const globalEnd = Math.round((entry.end_time_seconds + slice.startOffsetSeconds) * 100) / 100;
-        const text = String(entry.transcript || "").trim();
-
-        if (!text) continue;
-
-        allEntries.push({
-          speaker_id: entry.speaker_id || "Speaker 1",
-          start_time_seconds: globalStart,
-          end_time_seconds: globalEnd,
-          transcript: text,
-        });
-      }
-    }
-
-    // Sort chronologically to guarantee 100% monotonic audio timeline
-    allEntries.sort((a, b) => a.start_time_seconds - b.start_time_seconds);
-
-    // Calibrate & clamp timestamps to the physical audio duration
-    const totalAudioDuration = slices.reduce((max, s) => Math.max(max, s.startOffsetSeconds + s.durationSeconds), 0);
-    if (totalAudioDuration > 0 && allEntries.length > 0) {
-      const lastEntry = allEntries[allEntries.length - 1];
-      if (lastEntry && lastEntry.end_time_seconds > totalAudioDuration + 2) {
-        const scale = (totalAudioDuration - 1) / lastEntry.end_time_seconds;
-        console.log(`[GEMINI TRANSCRIBE] Linear calibration applied (drift: ${lastEntry.end_time_seconds}s -> ${totalAudioDuration}s, scale: ${scale.toFixed(4)})`);
-        for (const e of allEntries) {
-          e.start_time_seconds = Math.round((e.start_time_seconds * scale) * 100) / 100;
-          e.end_time_seconds = Math.min(totalAudioDuration, Math.round((e.end_time_seconds * scale) * 100) / 100);
-        }
-      }
-    }
-
-    // Consolidate global speaker diarization and eliminate cross-chunk drift
-    const { reconcileGlobalSpeakerDiarization } = await import("./speaker-id");
-    const cleanedEntries = reconcileGlobalSpeakerDiarization(allEntries, numSpeakers);
-
-    addMeetingLog(meetingId, "success", "STITCHER", `Finalized ${cleanedEntries.length} total dialogue segments with unified cross-chunk diarization.`);
-
-    const jobId = `gemini_${meetingId}_${Date.now()}`;
-    (globalThis as any)[`gemini_transcription_${jobId}`] = cleanedEntries;
-
-    return { jobId };
+    const units = stitchChunks(
+      chunks.map((chunk) => ({ ...chunk, units: results[chunk.index] })),
+      numSpeakers
+    );
+    const entries = buildTranscriptEntries(units);
+    addMeetingLog(meetingId, "success", "STITCHER", `Transcript assembled at ${elapsed()} with ${entries.length} segments.`);
+    return entries;
+  } catch (error) {
+    if (signal.aborted) return null;
+    // One lost chunk fails the job, so stop the others from using up more quota.
+    controller.abort();
+    throw error;
   } finally {
     unregisterMeetingAbortController(meetingId);
   }
-}
-
-export function getStoredGeminiEntries(jobId: string): GeminiTranscriptEntry[] | null {
-  return (globalThis as any)[`gemini_transcription_${jobId}`] || null;
-}
-
-export function clearStoredGeminiEntries(jobId: string): void {
-  delete (globalThis as any)[`gemini_transcription_${jobId}`];
 }

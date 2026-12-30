@@ -1,0 +1,252 @@
+/**
+ * Turns raw speech-model output into one continuous, speaker-consistent transcript.
+ * Everything here is pure: no network, database or file access.
+ */
+
+/** A word, or a whole phrase when the model only gives phrase timings. */
+export interface SpeechUnit {
+  /** Includes any trailing space, so units can be joined directly. */
+  text: string;
+  speaker: string;
+  start: number;
+  end: number;
+}
+
+export interface TranscribedChunk {
+  startSeconds: number;
+  durationSeconds: number;
+  /** Times are relative to the start of the chunk. */
+  units: SpeechUnit[];
+}
+
+export interface TranscriptEntry {
+  speaker_id: string;
+  start_time_seconds: number;
+  end_time_seconds: number;
+  transcript: string;
+}
+
+const SENTENCE_END = /[.?!।॥。？！]["'”’)\]]*\s*$/;
+
+/** Shared talk time needed in an overlap before two labels count as the same person. */
+const MIN_SPEAKER_MATCH_SECONDS = 0.5;
+/** Long turns are split at the next sentence end after this, to keep segments readable. */
+const SEGMENT_SOFT_LIMIT_SECONDS = 15;
+const SEGMENT_HARD_LIMIT_SECONDS = 40;
+
+/** Offsets arrive as strings such as "12.340s". */
+function parseOffset(value: unknown): number | null {
+  const seconds = parseFloat(String(value ?? ""));
+  return Number.isFinite(seconds) ? seconds : null;
+}
+
+/**
+ * Reads the word_info annotations of a Gemini Interactions API transcription.
+ * Returns an empty list when the audio contains no speech.
+ */
+export function parseTranscriptionResponse(data: any): SpeechUnit[] {
+  if (data?.status !== "completed") {
+    throw new Error(`Transcription ended with status "${data?.status ?? "unknown"}".`);
+  }
+
+  const units: SpeechUnit[] = [];
+  const contents = (data.steps ?? []).flatMap((step: any) => step?.content ?? []);
+
+  for (const content of contents) {
+    const text = String(content?.text ?? "");
+    const words = (content?.annotations ?? []).filter((a: any) => a?.type === "word_info");
+    if (text.trim() && words.length === 0) {
+      throw new Error("Transcription returned text without word timings.");
+    }
+
+    // Indexes are UTF-8 byte offsets, so the text has to be cut as bytes, not characters.
+    const bytes = Buffer.from(text, "utf8");
+    words.forEach((word: any, i: number) => {
+      const from = word.start_index;
+      const to = words[i + 1]?.start_index ?? bytes.length;
+      const start = parseOffset(word.start_offset) ?? units[units.length - 1]?.end ?? 0;
+      const isLast = i === words.length - 1;
+      const hasIndexes = Number.isInteger(from) && to > from;
+      units.push({
+        text: hasIndexes ? bytes.toString("utf8", from, to) + (isLast ? " " : "") : `${word.text} `,
+        speaker: String(word.speaker ?? "spk:0"),
+        start,
+        end: Math.max(start, parseOffset(word.end_offset) ?? start),
+      });
+    });
+  }
+
+  return units;
+}
+
+function midpoint(unit: SpeechUnit): number {
+  return (unit.start + unit.end) / 2;
+}
+
+function sharedSeconds(a: SpeechUnit, b: SpeechUnit): number {
+  return Math.max(0, Math.min(a.end, b.end) - Math.max(a.start, b.start));
+}
+
+/**
+ * Pairs speakers so that the total shared talk time is as high as possible. Taking the
+ * strongest pair first is not enough: one mislabelled sentence could then swap two people.
+ * A chunk has at most 8 speakers, so checking every combination is cheap.
+ */
+function pairSpeakers(shared: Map<string, Map<string, number>>): Map<string, string> {
+  const knownSpeakers = [...new Set([...shared.values()].flatMap((row) => [...row.keys()]))];
+  // Best result so far for each set of already used known speakers, stored as bits.
+  let best = new Map<number, { score: number; pairs: Array<[string, string]> }>([
+    [0, { score: 0, pairs: [] }],
+  ]);
+
+  for (const [local, row] of shared) {
+    const next = new Map(best);
+    for (const [used, { score, pairs }] of best) {
+      knownSpeakers.forEach((known, bit) => {
+        const seconds = row.get(known) ?? 0;
+        if (seconds < MIN_SPEAKER_MATCH_SECONDS || used & (1 << bit)) return;
+        const key = used | (1 << bit);
+        if (score + seconds > (next.get(key)?.score ?? -1)) {
+          next.set(key, { score: score + seconds, pairs: [...pairs, [local, known]] });
+        }
+      });
+    }
+    best = next;
+  }
+
+  return new Map([...best.values()].reduce((a, b) => (b.score > a.score ? b : a)).pairs);
+}
+
+/**
+ * Speaker labels restart in every chunk. Both chunks heard the same overlap, so whoever
+ * talks at the same moment in both is the same person.
+ */
+function matchSpeakers(
+  previous: SpeechUnit[],
+  next: SpeechUnit[],
+  overlapStart: number,
+  overlapEnd: number,
+  createSpeaker: () => string,
+  expectedSpeakers?: number
+): Map<string, string> {
+  const inOverlap = (u: SpeechUnit) => u.end > overlapStart && u.start < overlapEnd;
+  const before = previous.filter(inOverlap);
+  const after = next.filter(inOverlap);
+
+  const shared = new Map<string, Map<string, number>>();
+  for (const b of after) {
+    const row = shared.get(b.speaker) ?? new Map<string, number>();
+    shared.set(b.speaker, row);
+    for (const a of before) {
+      row.set(a.speaker, (row.get(a.speaker) ?? 0) + sharedSeconds(a, b));
+    }
+  }
+  const mapping = pairSpeakers(shared);
+  const taken = new Set(mapping.values());
+
+  // Speakers who were silent during the overlap cannot be matched by voice timing.
+  const knownSpeakers = [...new Set(previous.map((u) => u.speaker))];
+  const unmatched = [...new Set(next.map((u) => u.speaker))].filter((s) => !mapping.has(s));
+  for (const local of unmatched) {
+    const free = knownSpeakers.filter((s) => !taken.has(s));
+    const isOnlyOption = unmatched.length === 1 && free.length === 1;
+    const isFull = expectedSpeakers !== undefined && knownSpeakers.length >= expectedSpeakers;
+    // A separate label is easy to merge by renaming; two people merged by mistake is not.
+    const speaker = free.length > 0 && (isOnlyOption || isFull) ? free[0] : createSpeaker();
+    mapping.set(local, speaker);
+    taken.add(speaker);
+  }
+  return mapping;
+}
+
+/** Prefers to switch chunks at a sentence end near the middle of the overlap. */
+function chooseCut(previous: SpeechUnit[], overlapStart: number, overlapEnd: number): number {
+  const middle = (overlapStart + overlapEnd) / 2;
+  const sentenceEnds = previous
+    .filter((u) => u.end > overlapStart && u.end < overlapEnd && SENTENCE_END.test(u.text))
+    .map((u) => u.end);
+  return sentenceEnds.reduce(
+    (best, end) => (Math.abs(end - middle) < Math.abs(best - middle) ? end : best),
+    sentenceEnds[0] ?? middle
+  );
+}
+
+/**
+ * Joins chunks on the global timeline, removes the repeated overlap and keeps speaker
+ * labels consistent. Chunks must be in order.
+ */
+export function stitchChunks(chunks: TranscribedChunk[], expectedSpeakers?: number): SpeechUnit[] {
+  let merged: SpeechUnit[] = [];
+  let previousEnd = 0;
+  let speakerCount = 0;
+  const createSpeaker = () => `speaker-${++speakerCount}`;
+
+  for (const chunk of chunks) {
+    const units = chunk.units.map((u) => ({
+      ...u,
+      start: u.start + chunk.startSeconds,
+      end: u.end + chunk.startSeconds,
+    }));
+    const mapping = matchSpeakers(
+      merged,
+      units,
+      chunk.startSeconds,
+      previousEnd,
+      createSpeaker,
+      expectedSpeakers
+    );
+    const relabelled = units.map((u) => ({ ...u, speaker: mapping.get(u.speaker)! }));
+
+    if (merged.length === 0) {
+      merged = relabelled;
+    } else {
+      const cut = chooseCut(merged, chunk.startSeconds, previousEnd);
+      merged = [
+        ...merged.filter((u) => midpoint(u) < cut),
+        ...relabelled.filter((u) => midpoint(u) >= cut),
+      ];
+    }
+    previousEnd = chunk.startSeconds + chunk.durationSeconds;
+  }
+
+  return merged;
+}
+
+const roundTime = (seconds: number) => Math.round(seconds * 100) / 100;
+
+/** Groups units into readable segments and numbers speakers by who talks first. */
+export function buildTranscriptEntries(units: SpeechUnit[]): TranscriptEntry[] {
+  const speakerNumbers = new Map<string, number>();
+  const entries: TranscriptEntry[] = [];
+  let group: SpeechUnit[] = [];
+
+  const flush = () => {
+    const transcript = group.map((u) => u.text).join("").replace(/\s+/g, " ").trim();
+    if (transcript) {
+      const { speaker, start } = group[0];
+      if (!speakerNumbers.has(speaker)) speakerNumbers.set(speaker, speakerNumbers.size + 1);
+      entries.push({
+        speaker_id: `Speaker ${speakerNumbers.get(speaker)}`,
+        start_time_seconds: roundTime(start),
+        end_time_seconds: roundTime(Math.max(start + 0.1, group[group.length - 1].end)),
+        transcript,
+      });
+    }
+    group = [];
+  };
+
+  for (const unit of units) {
+    if (group.length > 0) {
+      const last = group[group.length - 1];
+      const length = last.end - group[0].start;
+      const isLongEnough = length >= SEGMENT_SOFT_LIMIT_SECONDS && SENTENCE_END.test(last.text);
+      if (unit.speaker !== last.speaker || isLongEnough || length >= SEGMENT_HARD_LIMIT_SECONDS) {
+        flush();
+      }
+    }
+    group.push(unit);
+  }
+  flush();
+
+  return entries;
+}

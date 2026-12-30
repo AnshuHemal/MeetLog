@@ -190,7 +190,7 @@ export function ProcessingPlaceholder({
               timestamp: formatTerminalTimestamp(),
               level: "success",
               category: "complete",
-              message: "Meeting transcription & AI synthesis complete! Loading workspace viewer...",
+              message: "Transcript ready! Opening the meeting...",
             },
           ]);
 

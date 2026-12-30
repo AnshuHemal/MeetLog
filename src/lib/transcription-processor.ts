@@ -7,15 +7,12 @@ import {
   parseMultiPartSarvamJob,
   SarvamTranscriptSegment,
 } from "@/lib/sarvam";
-import {
-  getStoredGeminiEntries,
-  clearStoredGeminiEntries,
-  startGeminiTranscriptionJob,
-} from "@/lib/gemini-transcribe";
+import { transcribeMeetingWithGemini } from "@/lib/gemini-transcribe";
 import { generateMeetingInsights, generateMeetingChapters } from "@/lib/gemini";
 import { collectUniqueSpeakerIds, normalizeSpeakerId } from "@/lib/speaker-id";
 import { notifyMeetingFailed } from "@/lib/dead-letter";
 import { addMeetingLog } from "@/lib/pipeline-logger";
+import { INSIGHTS_PENDING_MESSAGE } from "@/lib/insights-status";
 
 const MAX_RETRIES = 8;
 
@@ -75,37 +72,26 @@ export async function processCompletedTranscription(meetingId: string) {
     await updateProgressMessage(meetingId, "Initializing transcription processing pipeline...");
     const combinedEntries: SarvamTranscriptSegment[] = [];
 
-    // 1. Handle Gemini 3.5 Transcribe Jobs
+    // 1. Handle Gemini jobs
     if (meeting.sarvamJobId.startsWith("gemini_")) {
-      await updateProgressMessage(meetingId, "Processing Gemini 3.5 Transcribe diarized speech...");
-      let geminiEntries = getStoredGeminiEntries(meeting.sarvamJobId);
+      const geminiEntries = await transcribeMeetingWithGemini(
+        meeting.id,
+        meeting.audioUrl,
+        meeting.numSpeakers ?? undefined
+      );
 
-      if (!geminiEntries || geminiEntries.length === 0) {
-        log(`No in-memory Gemini entries found for ${meeting.sarvamJobId}. Running Gemini 3.5 Transcribe pipeline...`);
-        await updateProgressMessage(meetingId, "Transcribing with Google Gemini 3.5 audio intelligence...");
-        const { jobId } = await startGeminiTranscriptionJob(
-          meeting.id,
-          meeting.audioUrl,
-          meeting.languageCode,
-          meeting.numSpeakers ?? undefined
-        );
-        geminiEntries = getStoredGeminiEntries(jobId);
+      if (geminiEntries === null) {
+        addMeetingLog(meetingId, "warning", "CANCELLATION", "Transcription stopped because it was cancelled.");
+        return;
       }
-
-      if (!geminiEntries || geminiEntries.length === 0) {
-        throw new Error("Gemini 3.5 Transcribe produced no transcription entries.");
+      if (geminiEntries.length === 0) {
+        await markAsFailed(meetingId, "No speech was detected in this recording.");
+        return;
       }
 
       for (const entry of geminiEntries) {
-        combinedEntries.push({
-          speaker_id: normalizeSpeakerId(entry.speaker_id || "Speaker 1"),
-          start_time_seconds: Math.round(entry.start_time_seconds * 100) / 100,
-          end_time_seconds: Math.round(entry.end_time_seconds * 100) / 100,
-          transcript: entry.transcript,
-        });
+        combinedEntries.push({ ...entry, speaker_id: normalizeSpeakerId(entry.speaker_id) });
       }
-
-      clearStoredGeminiEntries(meeting.sarvamJobId);
 
     // 2. Handle Multi-Part (>2 Hours) Sarvam Jobs
     } else if (isMultiPartSarvamJob(meeting.sarvamJobId)) {
@@ -196,47 +182,12 @@ export async function processCompletedTranscription(meetingId: string) {
     addMeetingLog(meetingId, "storage", "DATABASE", `Writing ${combinedEntries.length} transcript segments and speaker labels to database...`);
     await writeTranscriptSegments(meetingId, combinedEntries);
 
-    // Pre-check: If no active Gemini keys are available right now, SKIP immediately without waiting!
     const maxSegmentDuration = combinedEntries.reduce((max, entry) => {
       const end = parseFloat(entry.end_time_seconds?.toString() || "0");
       return Math.max(max, isNaN(end) ? 0 : end);
     }, 0);
 
-    const { getAvailableKey } = await import("./key-pool");
-    const activeKey = await getAvailableKey("GEMINI");
-
-    if (!activeKey) {
-      log(`[TRANSCRIPTION PROCESSOR] All Gemini keys currently in cooldown. Skipping summary generation.`);
-      addMeetingLog(
-        meetingId,
-        "warning",
-        "INSIGHTS",
-        "API keys currently in cooldown. Skipped summary generation so your meeting is immediately accessible!"
-      );
-      await prisma.meeting.update({
-        where: { id: meetingId },
-        data: {
-          summaryMarkdown: "> **Note**: AI Summary generation was skipped because all Gemini API keys in your pool were rate-limited or expired. Your audio transcription is 100% complete and saved! You can click 'Generate Summary' in the summary tab once keys reset.",
-        },
-      }).catch(() => {});
-    } else {
-      try {
-        addMeetingLog(meetingId, "ai", "INSIGHTS", "Generating executive summary, structured chapters, and action items via Gemini...");
-        await generateAIInsights(meetingId, combinedEntries, maxSegmentDuration);
-        addMeetingLog(meetingId, "success", "INSIGHTS", "AI Insights & Chapters generated successfully!");
-      } catch (insightsErr: any) {
-        console.warn(`[TRANSCRIPTION PROCESSOR] AI Insights skipped because keys expired/exhausted:`, insightsErr.message);
-        addMeetingLog(meetingId, "warning", "INSIGHTS", `Skipped summary generation (API keys rate-limited or exhausted). Full transcript is 100% preserved!`);
-        
-        await prisma.meeting.update({
-          where: { id: meetingId },
-          data: {
-            summaryMarkdown: "> **Note**: AI Summary generation was skipped because all Gemini API keys in your pool were rate-limited or expired. Your audio transcription is 100% complete and saved! You can click 'Generate Summary' in the summary tab once keys reset.",
-          },
-        }).catch(() => {});
-      }
-    }
-
+    // Open the meeting now. The summary and chapters are filled in while the user reads.
     await prisma.meeting.update({
       where: { id: meetingId },
       data: {
@@ -245,12 +196,12 @@ export async function processCompletedTranscription(meetingId: string) {
         retryCount: 0,
         lastError: null,
         nextRetryAt: null,
-        progressMessage: "Successfully completed transcription processing!",
+        progressMessage: INSIGHTS_PENDING_MESSAGE,
       },
     });
+    log(`Meeting ${meetingId} transcript is ready. (Duration: ${maxSegmentDuration}s)`);
 
-    addMeetingLog(meetingId, "success", "COMPLETE", `Meeting intelligence processing completed successfully in full! (Duration: ${maxSegmentDuration}s)`);
-    log(`Meeting ${meetingId} processed successfully! (Duration: ${maxSegmentDuration}s)`);
+    await generateAIInsights(meetingId, combinedEntries, maxSegmentDuration);
   } catch (error: any) {
     log(`ERROR processing meeting ${meetingId}: ${error.message}`);
 
@@ -466,98 +417,103 @@ async function writeTranscriptSegments(
   log(`Successfully wrote ${entries.length} segments and speaker labels to database.`);
 }
 
+const SUMMARY_SKIPPED_NOTE =
+  "> **Note**: AI Summary generation was skipped because all Gemini API keys in your pool were rate-limited or expired. Your audio transcription is 100% complete and saved! You can click 'Generate Summary' in the summary tab once keys reset.";
+
+/**
+ * Writes the summary, action items and chapters. The transcript is already saved and
+ * visible by now, so problems here are logged and never fail the meeting.
+ */
 async function generateAIInsights(
   meetingId: string,
-  entries: Array<{
-    speaker_id: string;
-    start_time_seconds: string | number;
-    end_time_seconds: string | number;
-    transcript: string;
-  }>,
-  durationSeconds?: number
+  entries: SarvamTranscriptSegment[],
+  durationSeconds: number
 ) {
+  addMeetingLog(meetingId, "ai", "INSIGHTS", "Writing summary, action items and chapters...");
+
+  try {
+    const { getAvailableKey } = await import("./key-pool");
+    if (!(await getAvailableKey("GEMINI"))) {
+      throw new Error("All Gemini keys are cooling down.");
+    }
+
+    await Promise.all([
+      saveSummary(meetingId, entries),
+      saveChapters(meetingId, entries, durationSeconds).catch((err: any) => {
+        log(`Chapter generation failed: ${err.message}. Continuing.`);
+      }),
+    ]);
+    addMeetingLog(meetingId, "success", "INSIGHTS", "Summary and chapters are ready.");
+  } catch (err: any) {
+    log(`Summary skipped for ${meetingId}: ${err.message}`);
+    addMeetingLog(meetingId, "warning", "INSIGHTS", "Skipped summary generation. The full transcript is saved.");
+    await prisma.meeting
+      .update({ where: { id: meetingId }, data: { summaryMarkdown: SUMMARY_SKIPPED_NOTE } })
+      .catch(() => {});
+  } finally {
+    // Only clear our own marker: the user may have started a new transcription meanwhile.
+    await prisma.meeting
+      .updateMany({
+        where: { id: meetingId, progressMessage: INSIGHTS_PENDING_MESSAGE },
+        data: { progressMessage: "Successfully completed transcription processing!" },
+      })
+      .catch(() => {});
+  }
+}
+
+async function saveSummary(meetingId: string, entries: SarvamTranscriptSegment[]) {
   const fullTranscript = entries
     .map((e) => `[${normalizeSpeakerId(e.speaker_id)}] ${e.transcript}`)
     .join("\n");
+  if (!fullTranscript.trim()) return;
 
-  if (!fullTranscript.trim()) {
-    log("Transcript is empty, skipping AI insight generation.");
-    return;
-  }
+  const insights = await generateMeetingInsights(fullTranscript);
 
-  log("Generating executive summary and action items with Gemini AI...");
-  await updateProgressMessage(meetingId, "Analyzing meeting content with AI intelligence...");
+  await prisma.$transaction(
+    async (tx) => {
+      await tx.meeting.update({
+        where: { id: meetingId },
+        data: { summaryMarkdown: insights.summary },
+      });
 
-  try {
-    const insights = await generateMeetingInsights(fullTranscript);
-
-    await prisma.$transaction(
-      async (tx) => {
-        await tx.meeting.update({
-          where: { id: meetingId },
-          data: {
-            summaryMarkdown: insights.summary,
-          },
+      if (insights.actionItems && insights.actionItems.length > 0) {
+        await tx.actionItem.deleteMany({ where: { meetingId } });
+        await tx.actionItem.createMany({
+          data: insights.actionItems.map((item) => ({
+            meetingId,
+            taskDescription: item.task,
+            assigneeName: item.assignee || null,
+            priority: "MEDIUM",
+            status: "PENDING",
+          })),
         });
-
-        if (insights.actionItems && insights.actionItems.length > 0) {
-          await tx.actionItem.deleteMany({
-            where: { meetingId },
-          });
-
-          await tx.actionItem.createMany({
-            data: insights.actionItems.map((item) => ({
-              meetingId,
-              taskDescription: item.task,
-              assigneeName: item.assignee || null,
-              priority: "MEDIUM",
-              status: "PENDING",
-            })),
-          });
-        }
-      },
-      {
-        timeout: 30000,
-        maxWait: 10000,
       }
-    );
+    },
+    { timeout: 30000, maxWait: 10000 }
+  );
+}
 
-    log(`AI Insights saved. Summary length: ${insights.summary.length}, Action items: ${insights.actionItems.length}`);
-  } catch (err: any) {
-    log(`Gemini insights generation failed: ${err.message}. Continuing with transcription.`);
+async function saveChapters(
+  meetingId: string,
+  entries: SarvamTranscriptSegment[],
+  durationSeconds: number
+) {
+  const toSeconds = (value: string | number) => parseFloat(String(value)) || 0;
+  const chapters = await generateMeetingChapters(
+    entries.map((entry) => ({
+      startTime: toSeconds(entry.start_time_seconds),
+      endTime: toSeconds(entry.end_time_seconds),
+      speakerId: normalizeSpeakerId(entry.speaker_id),
+      text: entry.transcript || "",
+    })),
+    durationSeconds
+  );
+
+  if (chapters.length > 0) {
     await prisma.meeting.update({
       where: { id: meetingId },
-      data: {
-        summaryMarkdown: "> **Note**: AI Summary generation was skipped because all Gemini API keys in your pool were rate-limited or expired. Your audio transcription is 100% complete and saved! You can click 'Generate Summary' once your keys reset.",
-      },
-    }).catch(() => {});
-  }
-
-  log("Generating chapters with Gemini AI across full audio timeline...");
-  try {
-    const timestampedSegments = entries.map((entry) => {
-      const start = parseFloat(entry.start_time_seconds?.toString() || "0");
-      const end = parseFloat(entry.end_time_seconds?.toString() || "0");
-      return {
-        startTime: isNaN(start) ? 0 : start,
-        endTime: isNaN(end) ? 0 : end,
-        speakerId: normalizeSpeakerId(entry.speaker_id),
-        text: entry.transcript || "",
-      };
+      data: { chaptersJson: JSON.stringify(chapters) },
     });
-
-    const chapters = await generateMeetingChapters(timestampedSegments, durationSeconds);
-    if (chapters && chapters.length > 0) {
-      await prisma.meeting.update({
-        where: { id: meetingId },
-        data: {
-          chaptersJson: JSON.stringify(chapters),
-        },
-      });
-      log(`Saved ${chapters.length} chapters covering full meeting duration.`);
-    }
-  } catch (err: any) {
-    log(`Chapter generation failed: ${err.message}. Continuing.`);
   }
 }
 

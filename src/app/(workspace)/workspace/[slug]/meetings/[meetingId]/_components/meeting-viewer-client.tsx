@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import { Play, Pause, ChevronLeft, Volume2, Volume1, VolumeX, Search, Edit2, Check, User, ListTodo, FileText, Loader2, RotateCcw, RotateCw, Compass, Mail, Copy, Share, Globe, Lock, Send, Bot, Highlighter, MessageSquare, Trash2, Sparkles, Scissors, Download, Video } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +15,7 @@ import { MeetingExportModal } from "@/components/meetings/meeting-export-modal";
 import { ModernWaveformVisualizer } from "@/components/meetings/modern-waveform-visualizer";
 import { VolumeControl, VolumeControlHandle } from "@/components/meetings/volume-control";
 import { formatSecondsToTime, formatDurationHuman } from "@/lib/time-utils";
+import { INSIGHTS_PENDING_MESSAGE, INSIGHTS_TIMEOUT_MS } from "@/lib/insights-status";
 import ReactMarkdown from "react-markdown";
 
 interface Segment {
@@ -162,6 +164,8 @@ interface MeetingViewerClientProps {
   workspaceSlug: string;
   isReadOnly?: boolean;
   initialChatMessages?: ChatMessageItem[];
+  /** True while the server is still writing the summary, action items and chapters. */
+  insightsPending?: boolean;
 }
 
 export function MeetingViewerClient({
@@ -172,10 +176,37 @@ export function MeetingViewerClient({
   workspaceSlug,
   isReadOnly = false,
   initialChatMessages = [],
+  insightsPending = false,
 }: MeetingViewerClientProps) {
+  const router = useRouter();
   const [segments, setSegments] = useState<Segment[]>(initialSegments);
   const [speakerMap, setSpeakerMap] = useState<Record<string, string>>(initialSpeakerMap);
   const [actionItems, setActionItems] = useState<ActionItem[]>(initialActionItems);
+
+  // Action items are edited locally, so only take the server's list when it was just written.
+  const [wereInsightsPending, setWereInsightsPending] = useState(insightsPending);
+  if (wereInsightsPending !== insightsPending) {
+    setWereInsightsPending(insightsPending);
+    setActionItems(initialActionItems);
+  }
+
+  // Load the summary and chapters as soon as the server has finished writing them.
+  useEffect(() => {
+    if (!insightsPending) return;
+    const giveUpAt = Date.now() + INSIGHTS_TIMEOUT_MS;
+
+    const timer = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/meetings/${meeting.id}/status`);
+        const { progressMessage } = await res.json();
+        const isDone = res.ok && progressMessage !== INSIGHTS_PENDING_MESSAGE;
+        if (isDone || Date.now() > giveUpAt) router.refresh();
+      } catch {
+        // Offline or restarting: try again on the next tick.
+      }
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [insightsPending, meeting.id, router]);
   
   const [searchInputValue, setSearchInputValue] = useState("");
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
@@ -219,7 +250,8 @@ export function MeetingViewerClient({
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
 
   const [localChaptersJson, setLocalChaptersJson] = useState<string | null>(meeting.chaptersJson || null);
-  const [isRegeneratingChapters, setIsRegeneratingChapters] = useState(false);
+  const [isRequestingChapters, setIsRegeneratingChapters] = useState(false);
+  const isRegeneratingChapters = isRequestingChapters || insightsPending;
 
   useEffect(() => {
     setLocalChaptersJson(meeting.chaptersJson || null);
@@ -509,7 +541,7 @@ export function MeetingViewerClient({
   const handleRetranscribe = async () => {
     if (isRetranscribing) return;
     const confirmed = window.confirm(
-      "Are you sure you want to regenerate the transcript? This will transcribe the audio in 2-minute high-precision chunks to extract all lines and calibrate timestamps."
+      "Are you sure you want to regenerate the transcript? This transcribes the recording again and replaces the current transcript, including your edits, highlights and notes."
     );
     if (!confirmed) return;
 
@@ -528,7 +560,8 @@ export function MeetingViewerClient({
     }
   };
 
-  const [isGeneratingSummary, setIsGeneratingSummary] = useState(false);
+  const [isRequestingSummary, setIsGeneratingSummary] = useState(false);
+  const isGeneratingSummary = isRequestingSummary || insightsPending;
 
   const handleGenerateSummary = async () => {
     if (isGeneratingSummary) return;
@@ -1390,7 +1423,11 @@ export function MeetingViewerClient({
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center py-10 text-center space-y-3">
-                <p className="text-[14px] text-muted-foreground">Executive summary has not been generated yet.</p>
+                <p className="text-[14px] text-muted-foreground">
+                  {insightsPending
+                    ? "Writing the summary. You can read the transcript in the meantime."
+                    : "Executive summary has not been generated yet."}
+                </p>
                 <Button
                   onClick={handleGenerateSummary}
                   disabled={isGeneratingSummary}
@@ -1415,7 +1452,9 @@ export function MeetingViewerClient({
           </h3>
           
           {actionItems.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-6">No action items extracted from this meeting.</p>
+            <p className="text-sm text-muted-foreground text-center py-6">
+              {insightsPending ? "Looking for action items..." : "No action items extracted from this meeting."}
+            </p>
           ) : (
             <div className="space-y-3">
               {actionItems.map((item) => (
@@ -1596,7 +1635,7 @@ export function MeetingViewerClient({
                   variant="outline"
                   size="sm"
                   className="h-8 text-xs flex items-center gap-1.5 cursor-pointer bg-card px-2.5 border-border hover:border-primary/50 hover:bg-primary/5 transition-all text-foreground"
-                  title="Regenerate full transcript with 2-minute high-precision chunks"
+                  title="Transcribe this recording again"
                 >
                   {isRetranscribing ? (
                     <Loader2 className="size-3.5 animate-spin text-primary" />

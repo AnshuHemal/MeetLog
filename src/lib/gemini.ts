@@ -63,6 +63,16 @@ function cleanParseJson<T>(rawText: string, fallback: T): T {
 }
 
 /**
+ * Models for summaries, chapters and chat, in order of preference. Flash-Lite answers in a
+ * few seconds where 3.6 Flash took 15 to 30 on the same transcript. Put 3.6 Flash first if
+ * depth matters more than speed.
+ */
+const TEXT_MODELS = [
+  { name: "gemini-3.5-flash-lite", thinkingLevel: "low", timeoutMs: 30_000 },
+  { name: "gemini-3.6-flash", thinkingLevel: "low", timeoutMs: 90_000 },
+];
+
+/**
  * Central execution engine for Gemini LLM calls with multi-key pool rotation and multi-model failover.
  * If allowWaiting is false, immediately throws when all keys are rate-limited instead of waiting in a 30s loop!
  */
@@ -87,21 +97,15 @@ async function callGeminiWithPool(
   }
 
   const { id: keyId, key: apiKey } = keySelection;
-  const modelsToTry = [
-    "gemini-3.6-flash",
-    "gemini-flash-latest",
-    "gemini-3.5-flash-lite",
-    "gemini-3.7-flash",
-    "gemini-3.5-flash",
-  ];
 
-  for (const modelName of modelsToTry) {
+  for (const { name: modelName, thinkingLevel, timeoutMs } of TEXT_MODELS) {
     try {
-      const generateUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+      const generateUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
       const payload: any = {
         contents: [{ parts: [{ text: promptText }] }],
         generationConfig: {
           temperature,
+          thinkingConfig: { thinkingLevel },
         },
       };
 
@@ -110,8 +114,8 @@ async function callGeminiWithPool(
       }
 
       const res = await axios.post(generateUrl, payload, {
-        headers: { "Content-Type": "application/json" },
-        timeout: 90000,
+        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        timeout: timeoutMs,
         validateStatus: () => true,
       });
 
@@ -145,76 +149,6 @@ async function callGeminiWithPool(
 export async function generateMeetingInsights(
   transcriptText: string
 ): Promise<GeneratedMeetingInsights> {
-  const CHUNK_SIZE = 50_000;
-  if (transcriptText.length > CHUNK_SIZE) {
-    console.log(`[GEMINI INSIGHTS] Processing long transcript (${transcriptText.length} chars) with multi-chunk synthesis...`);
-    const chunks: string[] = [];
-    for (let i = 0; i < transcriptText.length; i += CHUNK_SIZE) {
-      chunks.push(transcriptText.slice(i, i + CHUNK_SIZE));
-    }
-
-    const partialResults: GeneratedMeetingInsights[] = [];
-    for (let idx = 0; idx < chunks.length; idx++) {
-      const chunkPrompt = `You are an executive analyst. Analyze part ${idx + 1} of ${chunks.length} of a meeting transcript.
-Extract key takeaways, summary bullet points, topics, and action items with assignees.
-
-Return STRICT JSON format matching:
-{
-  "summary": "Section summary markdown",
-  "topics": ["topic1", "topic2"],
-  "actionItems": [{"task": "Task description", "assignee": "Name or null"}]
-}
-
-Transcript Section:
-${chunks[idx]}
-`;
-      try {
-        const textResult = await callGeminiWithPool(chunkPrompt, true, 0.2);
-        const parsed = cleanParseJson<GeneratedMeetingInsights>(textResult, {
-          summary: "",
-          topics: [],
-          actionItems: [],
-        });
-        if (parsed.summary) partialResults.push(parsed);
-      } catch (err) {
-        console.error(`[GEMINI INSIGHTS] Chunk ${idx + 1} failed:`, err);
-      }
-    }
-
-    if (partialResults.length > 0) {
-      const mergedSummaries = partialResults.map((p, i) => `### Section ${i + 1}\n${p.summary}`).join("\n\n");
-      const mergedActionItems = partialResults.flatMap((p) => p.actionItems);
-      const mergedTopics = Array.from(new Set(partialResults.flatMap((p) => p.topics)));
-
-      const masterPrompt = `You are a Lead Executive Analyst. Synthesize the following section summaries into a single, cohesive, highly structured executive meeting summary markdown (with Executive Overview, Key Discussion Highlights, Decisions Made, and Next Steps).
-
-Section Summaries:
-${mergedSummaries}
-
-Return STRICT JSON:
-{
-  "summary": "Unified Executive Markdown Summary",
-  "topics": ${JSON.stringify(mergedTopics)},
-  "actionItems": ${JSON.stringify(mergedActionItems)}
-}
-`;
-      try {
-        const masterResult = await callGeminiWithPool(masterPrompt, true, 0.2);
-        return cleanParseJson<GeneratedMeetingInsights>(masterResult, {
-          summary: mergedSummaries,
-          topics: mergedTopics,
-          actionItems: mergedActionItems,
-        });
-      } catch {
-        return {
-          summary: mergedSummaries,
-          topics: mergedTopics,
-          actionItems: mergedActionItems,
-        };
-      }
-    }
-  }
-
   const prompt = `You are a professional business analyst. Analyze the following meeting transcript. 
 Extract a comprehensive executive summary (formatted in clean markdown), core topics/tags discussed, and clear action items with assignees.
 

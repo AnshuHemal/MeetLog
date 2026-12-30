@@ -434,7 +434,7 @@ export function KeysPageClient({
               <Sparkles className="size-4 text-purple-500 animate-pulse" />
             </h2>
             <p className="text-xs md:text-sm text-muted-foreground leading-relaxed">
-              When transcribing 1-hour recordings, MeetLog slices the audio into sample-accurate 2-minute chunks and processes all chunks <strong>simultaneously across your active key pool</strong> with unified cross-chunk diarization in ~20–30s.
+              When transcribing 1-hour recordings, MeetLog splits the audio into overlapping 5-minute parts and transcribes them <strong>in parallel across your active key pool</strong>. The overlaps keep speaker labels consistent.
             </p>
           </div>
 

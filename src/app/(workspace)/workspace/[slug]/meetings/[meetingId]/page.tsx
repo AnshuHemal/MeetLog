@@ -7,6 +7,7 @@ import { MeetingViewerClient } from "./_components/meeting-viewer-client";
 import { ProcessingPlaceholder } from "./_components/processing-placeholder";
 import { FailedMeetingView } from "./_components/failed-meeting-view";
 import { CancelledMeetingView } from "./_components/cancelled-meeting-view";
+import { areInsightsPending } from "@/lib/insights-status";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -182,6 +183,7 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
           createdAt: msg.createdAt,
         }))}
         workspaceSlug={slug}
+        insightsPending={areInsightsPending(meeting)}
       />
     </div>
   );
