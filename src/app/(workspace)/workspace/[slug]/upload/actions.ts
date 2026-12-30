@@ -3,6 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { startSarvamTranscriptionJob } from "@/lib/sarvam";
+import { authorizeWorkspace } from "@/lib/access";
+import { checkNewRecording } from "@/lib/recording-access";
+import { parsePublicUrl } from "@/lib/public-url";
 
 export type CreateMeetingResult =
   | { success: true; meetingId: string; error?: never }
@@ -19,13 +22,8 @@ export async function createMeetingAction(payload: {
   provider?: "GEMINI" | "SARVAM";
 }): Promise<CreateMeetingResult> {
   try {
-    const workspace = await prisma.workspace.findUnique({
-      where: { slug: payload.workspaceSlug },
-    });
-
-    if (!workspace) {
-      return { success: false, error: "Workspace not found" };
-    }
+    const access = await authorizeWorkspace(payload.workspaceSlug, "MEMBER");
+    if (!access.success) return access;
 
     const audioUrl = payload.audioUrl?.trim();
     if (!audioUrl) {
@@ -35,11 +33,14 @@ export async function createMeetingAction(payload: {
       };
     }
 
+    const refused = await checkNewRecording(audioUrl, access.workspaceId);
+    if (refused) return refused;
+
     const selectedProvider = payload.provider || "GEMINI";
 
     const meeting = await prisma.meeting.create({
       data: {
-        workspaceId: workspace.id,
+        workspaceId: access.workspaceId,
         title: payload.title,
         description: payload.description,
         audioUrl,
@@ -132,21 +133,20 @@ export async function importMeetingFromLinkAction(payload: {
   provider?: "GEMINI" | "SARVAM";
 }): Promise<CreateMeetingResult> {
   try {
-    const workspace = await prisma.workspace.findUnique({
-      where: { slug: payload.workspaceSlug },
-    });
+    const access = await authorizeWorkspace(payload.workspaceSlug, "MEMBER");
+    if (!access.success) return access;
 
-    if (!workspace) {
-      return { success: false, error: "Workspace not found" };
+    const mediaUrl = parsePublicUrl(payload.url ?? "");
+    if (!mediaUrl) {
+      return { success: false, error: "Please enter a valid public media or YouTube URL." };
     }
-
-    const rawUrl = payload.url?.trim();
-    if (!rawUrl) {
-      return { success: false, error: "Please enter a valid media or YouTube URL." };
+    if (mediaUrl.hostname === "drive.google.com") {
+      const refused = await checkNewRecording(mediaUrl.href, access.workspaceId);
+      if (refused) return refused;
     }
 
     const { ingestMediaLink } = await import("@/lib/link-fetcher");
-    const ingested = await ingestMediaLink(rawUrl, payload.title);
+    const ingested = await ingestMediaLink(mediaUrl.href, payload.title);
 
     // Route ingested audio stream directly through speech transcription & multi-speaker diarization
     return createMeetingAction({

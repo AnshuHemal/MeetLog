@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { motion } from "motion/react";
+import { saveOrUndo } from "@/lib/save-or-undo";
 
 interface VocabularyManagerClientProps {
   workspaceSlug: string;
@@ -51,10 +52,10 @@ export function VocabularyManagerClient({
     setIsAddingTerm(true);
     try {
       const res = await addWorkspaceVocabularyTermAction(workspaceSlug, newTerm.trim(), newCategory);
-      if (res.success) {
+      if ("id" in res && res.id) {
         setTerms((prev) => [
           {
-            id: `temp-${Date.now()}`,
+            id: res.id,
             term: newTerm.trim(),
             category: newCategory,
             createdAt: new Date().toISOString(),
@@ -72,11 +73,10 @@ export function VocabularyManagerClient({
 
   const handleDeleteTerm = async (id: string) => {
     setTerms((prev) => prev.filter((t) => t.id !== id));
-    try {
-      await deleteWorkspaceVocabularyTermAction(workspaceSlug, id);
-    } catch (err) {
-      console.error("Failed to delete term:", err);
-    }
+    await saveOrUndo(
+      () => deleteWorkspaceVocabularyTermAction(workspaceSlug, id),
+      () => setTerms(terms)
+    );
   };
 
   const handleGlobalRenameSpeaker = async (speakerId: string) => {
@@ -90,13 +90,11 @@ export function VocabularyManagerClient({
     );
     setEditingSpeakerId(null);
 
-    try {
-      await globalRenameSpeakerAction(workspaceSlug, speakerId, cleanName);
-    } catch (err) {
-      console.error("Failed to rename speaker globally:", err);
-    } finally {
-      setIsRenaming(false);
-    }
+    await saveOrUndo(
+      () => globalRenameSpeakerAction(workspaceSlug, speakerId, cleanName),
+      () => setProfiles(profiles)
+    );
+    setIsRenaming(false);
   };
 
   const filteredTerms = terms.filter((t) =>

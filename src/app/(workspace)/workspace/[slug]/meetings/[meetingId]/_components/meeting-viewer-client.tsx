@@ -16,6 +16,7 @@ import { ModernWaveformVisualizer } from "@/components/meetings/modern-waveform-
 import { VolumeControl, VolumeControlHandle } from "@/components/meetings/volume-control";
 import { formatSecondsToTime, formatDurationHuman } from "@/lib/time-utils";
 import { INSIGHTS_PENDING_MESSAGE, INSIGHTS_TIMEOUT_MS } from "@/lib/insights-status";
+import { saveOrUndo } from "@/lib/save-or-undo";
 import ReactMarkdown from "react-markdown";
 
 interface Segment {
@@ -323,14 +324,13 @@ export function MeetingViewerClient({
     if (isClearingChat || isReadOnly) return;
     if (!window.confirm("Are you sure you want to clear the AI chat history for this meeting?")) return;
     setIsClearingChat(true);
-    try {
-      await clearMeetingChatAction(meeting.id, workspaceSlug);
-      setChatMessages([welcomeMessage]);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setIsClearingChat(false);
-    }
+    const previous = chatMessages;
+    setChatMessages([welcomeMessage]);
+    await saveOrUndo(
+      () => clearMeetingChatAction(meeting.id, workspaceSlug),
+      () => setChatMessages(previous)
+    );
+    setIsClearingChat(false);
   };
 
   const handleSendChatMessage = async (e?: React.FormEvent, overrideText?: string) => {
@@ -633,11 +633,10 @@ export function MeetingViewerClient({
     );
     const segment = segments.find(s => s.id === segmentId);
     const currentNote = segment?.noteText || null;
-    try {
-      await updateSegmentAnnotationAction(segmentId, meeting.id, color, currentNote, workspaceSlug);
-    } catch (e) {
-      console.error("Highlight save failed", e);
-    }
+    await saveOrUndo(
+      () => updateSegmentAnnotationAction(segmentId, meeting.id, color, currentNote, workspaceSlug),
+      () => setSegments(segments)
+    );
   };
 
   const handleSaveNote = async (segmentId: string) => {
@@ -647,17 +646,17 @@ export function MeetingViewerClient({
     const segment = segments.find(s => s.id === segmentId);
     const currentHighlight = segment?.highlightColor || null;
     setEditingNoteSegmentId(null);
-    try {
-      await updateSegmentAnnotationAction(
-        segmentId,
-        meeting.id,
-        currentHighlight,
-        editingNoteText.trim() || null,
-        workspaceSlug
-      );
-    } catch (e) {
-      console.error("Note save failed", e);
-    }
+    await saveOrUndo(
+      () =>
+        updateSegmentAnnotationAction(
+          segmentId,
+          meeting.id,
+          currentHighlight,
+          editingNoteText.trim() || null,
+          workspaceSlug
+        ),
+      () => setSegments(segments)
+    );
   };
 
   const handleDeleteNote = async (segmentId: string) => {
@@ -666,11 +665,10 @@ export function MeetingViewerClient({
     );
     const segment = segments.find(s => s.id === segmentId);
     const currentHighlight = segment?.highlightColor || null;
-    try {
-      await updateSegmentAnnotationAction(segmentId, meeting.id, currentHighlight, null, workspaceSlug);
-    } catch (e) {
-      console.error("Note delete failed", e);
-    }
+    await saveOrUndo(
+      () => updateSegmentAnnotationAction(segmentId, meeting.id, currentHighlight, null, workspaceSlug),
+      () => setSegments(segments)
+    );
   };
 
   const transcriptContainerRef = useRef<HTMLDivElement>(null);
@@ -920,12 +918,10 @@ export function MeetingViewerClient({
     setSpeakerMap((prev) => ({ ...prev, [speakerId]: editingSpeakerName.trim() }));
     setEditingSpeakerId(null);
 
-    try {
-      await renameSpeakerAction(meeting.id, speakerId, editingSpeakerName.trim(), workspaceSlug);
-    } catch (err) {
-      console.error("Rename failed", err);
-      setSpeakerMap(initialSpeakerMap);
-    }
+    await saveOrUndo(
+      () => renameSpeakerAction(meeting.id, speakerId, editingSpeakerName.trim(), workspaceSlug),
+      () => setSpeakerMap(speakerMap)
+    );
   };
 
   const handleEditSegment = async (segmentId: string) => {
@@ -944,18 +940,10 @@ export function MeetingViewerClient({
     );
     setEditingSegmentId(null);
 
-    try {
-      await editSegmentAction(
-        segmentId,
-        trimmedNewText,
-        meeting.id,
-        workspaceSlug,
-        willBeEdited
-      );
-    } catch (err) {
-      console.error("Segment text update failed", err);
-      setSegments(initialSegments);
-    }
+    await saveOrUndo(
+      () => editSegmentAction(segmentId, trimmedNewText, meeting.id, workspaceSlug, willBeEdited),
+      () => setSegments(segments)
+    );
   };
 
   const handleToggleActionItem = async (itemId: string, currentStatus: "PENDING" | "IN_PROGRESS" | "COMPLETED") => {
@@ -965,12 +953,10 @@ export function MeetingViewerClient({
       prev.map((item) => (item.id === itemId ? { ...item, status: nextStatus } : item))
     );
 
-    try {
-      await toggleActionItemAction(itemId, nextStatus === "COMPLETED", meeting.id, workspaceSlug);
-    } catch (err) {
-      console.error("Failed to toggle action item status", err);
-      setActionItems(initialActionItems);
-    }
+    await saveOrUndo(
+      () => toggleActionItemAction(itemId, nextStatus === "COMPLETED", meeting.id, workspaceSlug),
+      () => setActionItems(actionItems)
+    );
   };
 
   const formatTime = (secs: number) => {
@@ -992,9 +978,12 @@ export function MeetingViewerClient({
             <TabsTrigger value="chapters" className="text-[10px] sm:text-[11px] lg:text-xs font-semibold flex items-center justify-center gap-1 h-7 px-1 sm:px-1.5 flex-1 shrink-0 select-none whitespace-nowrap">
               <Compass className="size-3.5" /> Chapters
             </TabsTrigger>
-            <TabsTrigger value="ask-ai" className="text-[10px] sm:text-[11px] lg:text-xs font-semibold flex items-center justify-center gap-1 h-7 px-1 sm:px-1.5 flex-1 shrink-0 select-none whitespace-nowrap">
-              <Bot className="size-3.5" /> Ask AI
-            </TabsTrigger>
+            {/* Asking the AI uses the workspace's quota, so it is for members only. */}
+            {!isReadOnly && (
+              <TabsTrigger value="ask-ai" className="text-[10px] sm:text-[11px] lg:text-xs font-semibold flex items-center justify-center gap-1 h-7 px-1 sm:px-1.5 flex-1 shrink-0 select-none whitespace-nowrap">
+                <Bot className="size-3.5" /> Ask AI
+              </TabsTrigger>
+            )}
             <TabsTrigger value="actions" className="text-[10px] sm:text-[11px] lg:text-xs font-semibold flex items-center justify-center gap-1 h-7 px-1 sm:px-1.5 flex-1 shrink-0 select-none whitespace-nowrap">
               <ListTodo className="size-3.5" /> Actions
             </TabsTrigger>

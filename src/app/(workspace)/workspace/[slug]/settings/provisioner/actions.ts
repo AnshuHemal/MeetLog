@@ -2,21 +2,23 @@
 
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
+import { isAppAdmin } from "@/lib/access";
 
-async function verifyWorkspaceAccess(workspaceSlug: string, userId: string) {
+/** The key pool serves every workspace, so a workspace role is not enough to manage it. */
+async function verifyKeyPoolAccess(workspaceSlug: string, userId: string) {
   const membership = await prisma.workspaceMember.findFirst({
     where: { userId, workspace: { slug: workspaceSlug } },
+    select: { user: { select: { email: true, emailVerified: true } } },
   });
-  if (!membership) {
-    throw new Error("Unauthorized: You do not have access to this workspace.");
+  if (!membership || !isAppAdmin(membership.user)) {
+    throw new Error("Only the MeetLog administrator can manage API keys.");
   }
-  return membership;
 }
 
 export async function getProvisionedAccountsAction(workspaceSlug: string) {
   try {
     const user = await requireUser();
-    await verifyWorkspaceAccess(workspaceSlug, user.id);
+    await verifyKeyPoolAccess(workspaceSlug, user.id);
 
     const accounts = await prisma.sarvamProvisionedAccount.findMany({
       orderBy: { createdAt: "desc" },
@@ -47,7 +49,7 @@ export async function getProvisionedAccountsAction(workspaceSlug: string) {
 export async function getProvisionerStatsAction(workspaceSlug: string) {
   try {
     const user = await requireUser();
-    await verifyWorkspaceAccess(workspaceSlug, user.id);
+    await verifyKeyPoolAccess(workspaceSlug, user.id);
 
     const [totalAccounts, activeAccounts, failedAccounts, poolStats] = await Promise.all([
       prisma.sarvamProvisionedAccount.count(),
@@ -90,7 +92,7 @@ export async function getProvisionerStatsAction(workspaceSlug: string) {
 export async function deleteProvisionedAccountAction(workspaceSlug: string, accountId: string) {
   try {
     const user = await requireUser();
-    await verifyWorkspaceAccess(workspaceSlug, user.id);
+    await verifyKeyPoolAccess(workspaceSlug, user.id);
 
     const account = await prisma.sarvamProvisionedAccount.findUnique({
       where: { id: accountId },
@@ -114,7 +116,7 @@ export async function deleteProvisionedAccountAction(workspaceSlug: string, acco
 export async function deleteAllFailedAccountsAction(workspaceSlug: string) {
   try {
     const user = await requireUser();
-    await verifyWorkspaceAccess(workspaceSlug, user.id);
+    await verifyKeyPoolAccess(workspaceSlug, user.id);
 
     const failedAccounts = await prisma.sarvamProvisionedAccount.findMany({
       where: { status: "FAILED" },
@@ -140,7 +142,7 @@ export async function deleteAllFailedAccountsAction(workspaceSlug: string) {
 export async function testProvisionedKeyAction(workspaceSlug: string, keyId: string) {
   try {
     const user = await requireUser();
-    await verifyWorkspaceAccess(workspaceSlug, user.id);
+    await verifyKeyPoolAccess(workspaceSlug, user.id);
 
     const record = await prisma.apiKeyPool.findUnique({ where: { id: keyId } });
     if (!record) return { success: false, error: "Key not found." };

@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { getUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
+import { isAppAdmin } from "@/lib/access";
 import { spawn } from "child_process";
 import path from "path";
 import fs from "fs";
@@ -21,6 +22,10 @@ export async function POST(req: NextRequest) {
         status: 401,
         headers: { "Content-Type": "application/json" },
       });
+    }
+
+    if (!isAppAdmin(user)) {
+      return Response.json({ error: "Only the MeetLog administrator can manage API keys." }, { status: 403 });
     }
 
     const body = await req.json();

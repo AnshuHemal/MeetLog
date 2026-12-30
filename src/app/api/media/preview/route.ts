@@ -1,38 +1,15 @@
 import { NextResponse } from "next/server";
-import { requireUser } from "@/lib/session";
+import { getUser } from "@/lib/session";
+import { parsePublicUrl } from "@/lib/public-url";
 import axios from "axios";
 
 export const maxDuration = 30;
 
-function isPrivateIpOrHost(hostname: string): boolean {
-  const lower = hostname.toLowerCase();
-  if (
-    lower === "localhost" ||
-    lower === "127.0.0.1" ||
-    lower === "0.0.0.0" ||
-    lower === "::1" ||
-    lower.endsWith(".local") ||
-    lower.endsWith(".internal")
-  ) {
-    return true;
-  }
-
-  // Check private IP ranges
-  if (
-    /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(lower) ||
-    /^192\.168\.\d{1,3}\.\d{1,3}$/.test(lower) ||
-    /^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(lower) ||
-    /^169\.254\.\d{1,3}\.\d{1,3}$/.test(lower) // AWS/Cloud metadata
-  ) {
-    return true;
-  }
-
-  return false;
-}
-
 export async function POST(req: Request) {
   try {
-    await requireUser();
+    if (!(await getUser())) {
+      return NextResponse.json({ error: "Please sign in to continue." }, { status: 401 });
+    }
 
     const body = await req.json();
     const rawUrl = String(body?.url || "").trim();
@@ -41,25 +18,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "URL is required" }, { status: 400 });
     }
 
-    let parsedUrl: URL;
-    try {
-      parsedUrl = new URL(rawUrl);
-    } catch {
-      return NextResponse.json({ error: "Invalid URL format" }, { status: 400 });
-    }
-
-    if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
-      return NextResponse.json(
-        { error: "Only HTTP and HTTPS URLs are supported" },
-        { status: 400 }
-      );
-    }
-
-    if (isPrivateIpOrHost(parsedUrl.hostname)) {
-      return NextResponse.json(
-        { error: "Access to private or local network hosts is blocked." },
-        { status: 403 }
-      );
+    const parsedUrl = parsePublicUrl(rawUrl);
+    if (!parsedUrl) {
+      return NextResponse.json({ error: "Please enter a valid public URL." }, { status: 400 });
     }
 
     // 1. YouTube Detection

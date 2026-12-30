@@ -77,6 +77,7 @@ export default async function SharePage({ params }: SharePageProps) {
           status: meeting.status,
           summaryMarkdown: meeting.summaryMarkdown,
           chaptersJson: meeting.chaptersJson,
+          shareToken: meeting.shareToken,
         }}
         segments={meeting.segments.map((seg) => ({
           id: seg.id,

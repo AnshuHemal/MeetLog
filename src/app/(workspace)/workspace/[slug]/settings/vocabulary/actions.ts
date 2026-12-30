@@ -1,8 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { headers } from "next/headers";
+import { authorizeWorkspace } from "@/lib/access";
 import { revalidatePath } from "next/cache";
 
 export interface VocabularyItem {
@@ -20,17 +19,11 @@ export interface SpeakerProfileItem {
 
 export async function getWorkspaceVocabularyAction(workspaceSlug: string) {
   try {
-    const session = await auth.api.getSession({ headers: await headers() });
-    if (!session?.user) return { success: false, error: "Unauthorized" };
-
-    const workspace = await prisma.workspace.findUnique({
-      where: { slug: workspaceSlug },
-    });
-
-    if (!workspace) return { success: false, error: "Workspace not found." };
+    const access = await authorizeWorkspace(workspaceSlug, "VIEWER");
+    if (!access.success) return access;
 
     const terms = await prisma.workspaceVocabulary.findMany({
-      where: { workspaceId: workspace.id },
+      where: { workspaceId: access.workspaceId },
       orderBy: { createdAt: "desc" },
     });
 
@@ -54,22 +47,16 @@ export async function addWorkspaceVocabularyTermAction(
   category?: string
 ) {
   try {
-    const session = await auth.api.getSession({ headers: await headers() });
-    if (!session?.user) return { success: false, error: "Unauthorized" };
-
-    const workspace = await prisma.workspace.findUnique({
-      where: { slug: workspaceSlug },
-    });
-
-    if (!workspace) return { success: false, error: "Workspace not found." };
+    const access = await authorizeWorkspace(workspaceSlug, "MEMBER");
+    if (!access.success) return access;
 
     const cleanTerm = term.trim();
     if (!cleanTerm) return { success: false, error: "Term cannot be empty." };
 
-    await prisma.workspaceVocabulary.upsert({
+    const saved = await prisma.workspaceVocabulary.upsert({
       where: {
         workspaceId_term: {
-          workspaceId: workspace.id,
+          workspaceId: access.workspaceId,
           term: cleanTerm,
         },
       },
@@ -77,14 +64,14 @@ export async function addWorkspaceVocabularyTermAction(
         category: category || "TECH",
       },
       create: {
-        workspaceId: workspace.id,
+        workspaceId: access.workspaceId,
         term: cleanTerm,
         category: category || "TECH",
       },
     });
 
     revalidatePath(`/workspace/${workspaceSlug}/settings/vocabulary`);
-    return { success: true };
+    return { success: true, id: saved.id };
   } catch (error: any) {
     console.error("addWorkspaceVocabularyTermAction Error:", error);
     return { success: false, error: error?.message || "Failed to add term." };
@@ -96,11 +83,11 @@ export async function deleteWorkspaceVocabularyTermAction(
   vocabularyId: string
 ) {
   try {
-    const session = await auth.api.getSession({ headers: await headers() });
-    if (!session?.user) return { success: false, error: "Unauthorized" };
+    const access = await authorizeWorkspace(workspaceSlug, "MEMBER");
+    if (!access.success) return access;
 
     await prisma.workspaceVocabulary.delete({
-      where: { id: vocabularyId },
+      where: { id: vocabularyId, workspaceId: access.workspaceId },
     });
 
     revalidatePath(`/workspace/${workspaceSlug}/settings/vocabulary`);
@@ -113,17 +100,11 @@ export async function deleteWorkspaceVocabularyTermAction(
 
 export async function getWorkspaceSpeakerProfilesAction(workspaceSlug: string) {
   try {
-    const session = await auth.api.getSession({ headers: await headers() });
-    if (!session?.user) return { success: false, error: "Unauthorized" };
-
-    const workspace = await prisma.workspace.findUnique({
-      where: { slug: workspaceSlug },
-    });
-
-    if (!workspace) return { success: false, error: "Workspace not found." };
+    const access = await authorizeWorkspace(workspaceSlug, "VIEWER");
+    if (!access.success) return access;
 
     const labels = await prisma.speakerLabel.findMany({
-      where: { meeting: { workspaceId: workspace.id } },
+      where: { meeting: { workspaceId: access.workspaceId } },
     });
 
     const profilesMap: Record<string, { displayName: string; meetingsSet: Set<string> }> = {};
@@ -155,21 +136,15 @@ export async function globalRenameSpeakerAction(
   newDisplayName: string
 ) {
   try {
-    const session = await auth.api.getSession({ headers: await headers() });
-    if (!session?.user) return { success: false, error: "Unauthorized" };
-
-    const workspace = await prisma.workspace.findUnique({
-      where: { slug: workspaceSlug },
-    });
-
-    if (!workspace) return { success: false, error: "Workspace not found." };
+    const access = await authorizeWorkspace(workspaceSlug, "MEMBER");
+    if (!access.success) return access;
 
     const cleanName = newDisplayName.trim();
     if (!cleanName) return { success: false, error: "Display name cannot be empty." };
 
     await prisma.speakerLabel.updateMany({
       where: {
-        meeting: { workspaceId: workspace.id },
+        meeting: { workspaceId: access.workspaceId },
         speakerId: speakerId,
       },
       data: {

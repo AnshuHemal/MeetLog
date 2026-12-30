@@ -135,6 +135,9 @@ DATABASE_URL="postgresql://user:password@host/neondb?sslmode=require"
 BETTER_AUTH_SECRET="your-better-auth-secret"
 BETTER_AUTH_URL="http://localhost:3000"
 
+# App administrators: may manage the API key pool and connect Google Drive
+APP_ADMIN_EMAILS="you@example.com"
+
 # OAuth Providers
 GOOGLE_CLIENT_ID="your-google-client-id"
 GOOGLE_CLIENT_SECRET="your-google-client-secret"

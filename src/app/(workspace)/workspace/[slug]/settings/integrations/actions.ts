@@ -1,20 +1,8 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { requireUser } from "@/lib/session";
+import { authorizeWorkspace } from "@/lib/access";
 import { revalidatePath } from "next/cache";
-
-export async function getWorkspaceIntegrationsAction(workspaceSlug: string) {
-  const user = await requireUser();
-
-  const membership = await prisma.workspaceMember.findFirst({
-    where: { userId: user.id, workspace: { slug: workspaceSlug } },
-    include: { workspace: { include: { integrations: true } } },
-  });
-
-  if (!membership) return null;
-  return membership.workspace.integrations;
-}
 
 export async function saveIntegrationAction(
   workspaceSlug: string,
@@ -26,42 +14,30 @@ export async function saveIntegrationAction(
     teamId?: string;
   }
 ) {
-  const user = await requireUser();
-
-  const membership = await prisma.workspaceMember.findFirst({
-    where: { userId: user.id, workspace: { slug: workspaceSlug } },
-    include: { workspace: true },
-  });
-
-  if (!membership) throw new Error("Unauthorized");
+  const access = await authorizeWorkspace(workspaceSlug, "ADMIN");
+  if (!access.success) return access;
 
   await prisma.workspaceIntegration.upsert({
-    where: { workspaceId_type: { workspaceId: membership.workspaceId, type } },
-    create: { workspaceId: membership.workspaceId, type, isActive: true, ...data },
+    where: { workspaceId_type: { workspaceId: access.workspaceId, type } },
+    create: { workspaceId: access.workspaceId, type, isActive: true, ...data },
     update: { isActive: true, ...data },
   });
 
   revalidatePath(`/workspace/${workspaceSlug}/settings/integrations`);
-  return { success: true };
+  return { success: true as const };
 }
 
 export async function deleteIntegrationAction(
   workspaceSlug: string,
   type: "SLACK" | "JIRA" | "LINEAR" | "NOTION"
 ) {
-  const user = await requireUser();
-
-  const membership = await prisma.workspaceMember.findFirst({
-    where: { userId: user.id, workspace: { slug: workspaceSlug } },
-    include: { workspace: true },
-  });
-
-  if (!membership) throw new Error("Unauthorized");
+  const access = await authorizeWorkspace(workspaceSlug, "ADMIN");
+  if (!access.success) return access;
 
   await prisma.workspaceIntegration.deleteMany({
-    where: { workspaceId: membership.workspaceId, type },
+    where: { workspaceId: access.workspaceId, type },
   });
 
   revalidatePath(`/workspace/${workspaceSlug}/settings/integrations`);
-  return { success: true };
+  return { success: true as const };
 }

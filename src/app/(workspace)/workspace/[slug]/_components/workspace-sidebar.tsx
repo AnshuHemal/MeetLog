@@ -25,6 +25,7 @@ interface WorkspaceSidebarProps {
   workspace: { id: string; name: string; slug: string; logo: string | null };
   userWorkspaces: { id: string; name: string; slug: string }[];
   currentUserRole: WorkspaceRole;
+  isAppAdmin: boolean;
 }
 
 function getInitials(name: string): string {
@@ -37,6 +38,7 @@ export function WorkspaceSidebar({
   workspace,
   userWorkspaces,
   currentUserRole,
+  isAppAdmin,
 }: WorkspaceSidebarProps) {
   const pathname = usePathname();
   const { data: session } = useSession();
@@ -68,7 +70,7 @@ export function WorkspaceSidebar({
     { href: `${baseSlug}/settings`,              label: "Settings",       icon: Settings, exact: true  },
     { href: `${baseSlug}/settings/vocabulary`,   label: "AI Calibration", icon: BookOpen, exact: true  },
     { href: `${baseSlug}/settings/integrations`, label: "Integrations",   icon: Plug,     exact: true  },
-    { href: `${baseSlug}/settings/keys`,         label: "API Key Pool",   icon: KeyRound, exact: true  },
+    ...(isAppAdmin ? [{ href: `${baseSlug}/settings/keys`, label: "API Key Pool", icon: KeyRound, exact: true }] : []),
     // { href: `${baseSlug}/settings/provisioner`, label: "Key Provisioner", icon: Bot, exact: true },
   ];
 

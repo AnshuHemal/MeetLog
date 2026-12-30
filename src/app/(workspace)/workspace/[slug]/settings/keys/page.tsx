@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
+import { isAppAdmin } from "@/lib/access";
 import { getAllPoolKeys } from "@/lib/key-pool";
 import { KeysPageClient } from "./_components/keys-page-client";
 import type { Metadata } from "next";
@@ -20,6 +21,7 @@ interface PageProps {
 export default async function KeysSettingsPage({ params }: PageProps) {
   const { slug } = await params;
   const user = await requireUser();
+  if (!isAppAdmin(user)) notFound();
 
   const workspace = await prisma.workspace.findFirst({
     where: {

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
+import { isAppAdmin } from "@/lib/access";
 import { ProvisionerPageClient } from "./_components/provisioner-client";
 import type { Metadata } from "next";
 
@@ -16,6 +17,7 @@ interface PageProps {
 export default async function ProvisionerSettingsPage({ params }: PageProps) {
   const { slug } = await params;
   const user = await requireUser();
+  if (!isAppAdmin(user)) notFound();
 
   const membership = await prisma.workspaceMember.findFirst({
     where: { userId: user.id, workspace: { slug } },

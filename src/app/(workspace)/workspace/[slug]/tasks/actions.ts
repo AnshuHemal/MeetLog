@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { authorizeMeeting, authorizeWorkspace } from "@/lib/access";
 import type { ActionItemStatus, ActionItemPriority } from "@/generated/prisma/enums";
 
 export interface WorkspaceTaskItem {
@@ -76,8 +77,11 @@ export async function updateTaskStatusAction(
   workspaceSlug: string
 ) {
   try {
+    const access = await authorizeWorkspace(workspaceSlug, "MEMBER");
+    if (!access.success) return access;
+
     await prisma.actionItem.update({
-      where: { id: taskId },
+      where: { id: taskId, meeting: { workspaceId: access.workspaceId } },
       data: { status: newStatus },
     });
 
@@ -95,8 +99,11 @@ export async function updateTaskPriorityAction(
   workspaceSlug: string
 ) {
   try {
+    const access = await authorizeWorkspace(workspaceSlug, "MEMBER");
+    if (!access.success) return access;
+
     await prisma.actionItem.update({
-      where: { id: taskId },
+      where: { id: taskId, meeting: { workspaceId: access.workspaceId } },
       data: { priority: newPriority },
     });
 
@@ -116,6 +123,9 @@ export async function createTaskAction(
   priority: ActionItemPriority = "MEDIUM"
 ) {
   try {
+    const access = await authorizeMeeting(meetingId, "MEMBER");
+    if (!access.success) return access;
+
     const task = await prisma.actionItem.create({
       data: {
         meetingId,

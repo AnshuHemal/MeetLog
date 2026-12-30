@@ -1,10 +1,14 @@
 import { NextResponse } from "next/server";
-import { requireUser } from "@/lib/session";
+import { getUser } from "@/lib/session";
+import { isAppAdmin } from "@/lib/access";
 import { createDriveResumableSession } from "@/lib/gdrive";
 
 export async function POST(req: Request) {
   try {
-    await requireUser();
+    const user = await getUser();
+    if (!user) {
+      return NextResponse.json({ error: "Please sign in to continue." }, { status: 401 });
+    }
 
     const body = await req.json();
     const { fileName, fileSize, mimeType } = body;
@@ -21,6 +25,15 @@ export async function POST(req: Request) {
       fileSize: Number(fileSize),
       mimeType: mimeType || "audio/mpeg",
     });
+
+    if (!session.isDriveConfigured && !isAppAdmin(user)) {
+      console.error("[GDRIVE SESSION]", session.error);
+      return NextResponse.json({
+        isDriveConfigured: false,
+        requiresAuth: false,
+        error: "File storage is not connected right now. Please contact the MeetLog administrator.",
+      });
+    }
 
     if (!session.isDriveConfigured) {
       return NextResponse.json({

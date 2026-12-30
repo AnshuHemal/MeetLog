@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { askWorkspaceAIAction, clearWorkspaceAIChatHistoryAction, type Citation, type DBMessageItem } from "../actions";
+import { saveOrUndo } from "@/lib/save-or-undo";
 
 interface Message {
   id: string;
@@ -130,11 +131,10 @@ export function AIChatClient({
 
   async function handleClearChat() {
     setMessages([defaultWelcomeMsg]);
-    try {
-      await clearWorkspaceAIChatHistoryAction(workspaceSlug);
-    } catch (e) {
-      console.error("Failed to clear DB chat history:", e);
-    }
+    await saveOrUndo(
+      () => clearWorkspaceAIChatHistoryAction(workspaceSlug),
+      () => setMessages(messages)
+    );
   }
 
   async function handleSend(promptText?: string) {

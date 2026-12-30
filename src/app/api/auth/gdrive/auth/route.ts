@@ -1,20 +1,28 @@
+import { randomBytes } from "crypto";
 import { NextResponse } from "next/server";
-import { getGoogleDriveAuthUrl } from "@/lib/gdrive";
+import { getGoogleDriveAuthUrl, DRIVE_STATE_COOKIE } from "@/lib/gdrive";
+import { isAppAdmin } from "@/lib/access";
+import { getUser } from "@/lib/session";
 
-export async function GET(req: Request) {
+/** Starts connecting the Google Drive account that stores every workspace's recordings. */
+export async function GET() {
+  if (!isAppAdmin(await getUser())) {
+    return new Response("Only the MeetLog administrator can connect Google Drive.", { status: 403 });
+  }
+
   try {
-    const { searchParams } = new URL(req.url);
-    const redirectUri = searchParams.get("redirectUri") || undefined;
-    const state = searchParams.get("state") || searchParams.get("workspace") || undefined;
-    const isJson = searchParams.get("json") === "1";
-
-    const authUrl = getGoogleDriveAuthUrl(redirectUri, state);
-
-    if (isJson) {
-      return NextResponse.json({ url: authUrl });
-    }
-
-    return NextResponse.redirect(authUrl);
+    // The callback only accepts this one-time value from the browser that started here, so
+    // nobody can trick an administrator into connecting a different account.
+    const state = randomBytes(24).toString("hex");
+    const response = NextResponse.redirect(getGoogleDriveAuthUrl(undefined, state));
+    response.cookies.set(DRIVE_STATE_COOKIE, state, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 10 * 60,
+      path: "/api/auth/gdrive",
+    });
+    return response;
   } catch (error: any) {
     console.error("[GDRIVE AUTH INIT ERROR]", error);
     return NextResponse.json(

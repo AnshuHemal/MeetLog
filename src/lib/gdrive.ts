@@ -2,7 +2,6 @@ import axios from "axios";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
-import { prisma } from "./prisma";
 
 function cleanEnv(val?: string): string {
   if (!val) return "";
@@ -32,6 +31,9 @@ export interface DriveTokenResult {
   email?: string;
   error?: string;
 }
+
+/** Holds the one-time value that ties a Drive connection to the browser that started it. */
+export const DRIVE_STATE_COOKIE = "gdrive_oauth_state";
 
 // In-memory token cache to prevent spamming Google OAuth endpoint
 let cachedAccessToken: string | null = null;
@@ -224,7 +226,7 @@ export async function exchangeGoogleDriveAuthCode(
 
 /**
  * Automatically resolves and fetches a valid Google Drive Access Token
- * Checks cache -> Service Account -> OAuth Refresh Token -> Database fallback
+ * Checks cache -> Service Account -> OAuth Refresh Token
  */
 export async function getGoogleDriveAccessTokenDetails(): Promise<DriveTokenResult> {
   // 1. Check in-memory cache
@@ -240,28 +242,7 @@ export async function getGoogleDriveAccessTokenDetails(): Promise<DriveTokenResu
 
   const clientId = cleanEnv(process.env.GOOGLE_CLIENT_ID);
   const clientSecret = cleanEnv(process.env.GOOGLE_CLIENT_SECRET);
-  let refreshToken = cleanEnv(process.env.GOOGLE_REFRESH_TOKEN);
-
-  // 3. Database Fallback: if not in .env, check if a connected Google Account has a refresh token
-  if (!refreshToken) {
-    try {
-      const googleAccount = await prisma.account.findFirst({
-        where: {
-          providerId: "google",
-          refreshToken: { not: null },
-        },
-        orderBy: { updatedAt: "desc" },
-      });
-
-      if (googleAccount?.refreshToken) {
-        refreshToken = googleAccount.refreshToken;
-        updateEnvFile("GOOGLE_REFRESH_TOKEN", refreshToken);
-        console.log("[GDRIVE] Retrieved Google refresh token from user database account.");
-      }
-    } catch (dbErr: any) {
-      console.warn("[GDRIVE] DB account check failed:", dbErr.message);
-    }
-  }
+  const refreshToken = cleanEnv(process.env.GOOGLE_REFRESH_TOKEN);
 
   if (!clientId || !clientSecret) {
     return {
@@ -281,7 +262,7 @@ export async function getGoogleDriveAccessTokenDetails(): Promise<DriveTokenResu
     };
   }
 
-  // 4. Exchange refresh token with Google
+  // 3. Exchange refresh token with Google
   try {
     const response = await axios.post(
       "https://oauth2.googleapis.com/token",

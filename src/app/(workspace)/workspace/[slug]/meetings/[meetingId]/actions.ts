@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
+import { authorizeMeeting } from "@/lib/access";
+import { checkNewRecording } from "@/lib/recording-access";
 import crypto from "crypto";
 
 export async function renameSpeakerAction(
@@ -11,6 +13,9 @@ export async function renameSpeakerAction(
   displayName: string,
   workspaceSlug: string
 ) {
+  const access = await authorizeMeeting(meetingId, "MEMBER");
+  if (!access.success) return access;
+
   await prisma.speakerLabel.upsert({
     where: {
       meetingId_speakerId: {
@@ -39,8 +44,11 @@ export async function editSegmentAction(
   workspaceSlug: string,
   isEdited?: boolean
 ) {
+  const access = await authorizeMeeting(meetingId, "MEMBER");
+  if (!access.success) return access;
+
   await prisma.transcriptSegment.update({
-    where: { id: segmentId },
+    where: { id: segmentId, meetingId },
     data: { text, isEdited: isEdited ?? true },
   });
 
@@ -54,8 +62,11 @@ export async function toggleActionItemAction(
   meetingId: string,
   workspaceSlug: string
 ) {
+  const access = await authorizeMeeting(meetingId, "MEMBER");
+  if (!access.success) return access;
+
   await prisma.actionItem.update({
-    where: { id: actionItemId },
+    where: { id: actionItemId, meetingId },
     data: {
       status: isCompleted ? "COMPLETED" : "PENDING",
     },
@@ -71,6 +82,9 @@ export async function draftMeetingEmailAction(
   summaryMarkdown: string,
   workspaceSlug: string
 ) {
+  const access = await authorizeMeeting(meetingId, "MEMBER");
+  if (!access.success) return access;
+
   const actionItems = await prisma.actionItem.findMany({
     where: { meetingId },
   });
@@ -90,6 +104,9 @@ export async function toggleMeetingPublicAction(
   isPublic: boolean,
   workspaceSlug: string
 ) {
+  const access = await authorizeMeeting(meetingId, "MEMBER");
+  if (!access.success) return access;
+
   if (isPublic) {
     const meeting = await prisma.meeting.findUnique({
       where: { id: meetingId },
@@ -126,34 +143,22 @@ export async function askMeetingAIAction(
   userQuery: string,
   workspaceSlug: string
 ) {
-  // Find workspace to link chat message
-  const workspace = await prisma.workspace.findUnique({
-    where: { slug: workspaceSlug },
-    select: { id: true },
-  });
-
-  let userId: string | null = null;
-  try {
-    const { getSession } = await import("@/lib/session");
-    const session = await getSession();
-    if (session?.user?.id) userId = session.user.id;
-  } catch {}
+  const access = await authorizeMeeting(meetingId, "VIEWER");
+  if (!access.success) return access;
 
   // 1. Persist the user message to database
-  if (workspace) {
-    try {
-      await prisma.aIChatMessage.create({
-        data: {
-          workspaceId: workspace.id,
-          meetingId,
-          userId,
-          sender: "user",
-          text: userQuery,
-        },
-      });
-    } catch (dbErr) {
-      console.error("[ASK_AI] Failed to persist user message:", dbErr);
-    }
+  try {
+    await prisma.aIChatMessage.create({
+      data: {
+        workspaceId: access.workspaceId,
+        meetingId,
+        userId: access.user.id,
+        sender: "user",
+        text: userQuery,
+      },
+    });
+  } catch (dbErr) {
+    console.error("[ASK_AI] Failed to persist user message:", dbErr);
   }
 
   const segments = await prisma.transcriptSegment.findMany({
@@ -184,11 +189,11 @@ export async function askMeetingAIAction(
   const aiAnswer = await answerTranscriptQuestion(transcriptText, userQuery);
 
   // 2. Persist the AI response to database
-  if (workspace && aiAnswer) {
+  if (aiAnswer) {
     try {
       await prisma.aIChatMessage.create({
         data: {
-          workspaceId: workspace.id,
+          workspaceId: access.workspaceId,
           meetingId,
           userId: null,
           sender: "ai",
@@ -207,6 +212,9 @@ export async function clearMeetingChatAction(
   meetingId: string,
   workspaceSlug: string
 ) {
+  const access = await authorizeMeeting(meetingId, "MEMBER");
+  if (!access.success) return access;
+
   try {
     await prisma.aIChatMessage.deleteMany({
       where: { meetingId },
@@ -225,8 +233,11 @@ export async function updateSegmentAnnotationAction(
   noteText: string | null,
   workspaceSlug: string
 ) {
+  const access = await authorizeMeeting(meetingId, "MEMBER");
+  if (!access.success) return access;
+
   await prisma.transcriptSegment.update({
-    where: { id: segmentId },
+    where: { id: segmentId, meetingId },
     data: { highlightColor, noteText }
   });
   revalidatePath(`/workspace/${workspaceSlug}/meetings/${meetingId}`);
@@ -237,6 +248,9 @@ export async function analyzeMeetingSentimentAction(
   meetingId: string,
   workspaceSlug: string
 ) {
+  const access = await authorizeMeeting(meetingId, "MEMBER");
+  if (!access.success) return access;
+
   const segments = await prisma.transcriptSegment.findMany({
     where: { meetingId },
     select: { id: true, text: true, speakerId: true },
@@ -273,24 +287,9 @@ export async function pingUserPresenceAction(
   workspaceSlug: string
 ) {
   try {
-    const user = await requireUser();
-
-    const membership = await prisma.workspaceMember.findFirst({
-      where: { userId: user.id, workspace: { slug: workspaceSlug } },
-      select: { id: true },
-    });
-
-    if (!membership) return { success: false, activeUsers: [] };
-
-    // Verify meeting exists to prevent foreign key constraint violation
-    const meeting = await prisma.meeting.findUnique({
-      where: { id: meetingId },
-      select: { id: true },
-    });
-
-    if (!meeting) {
-      return { success: false, activeUsers: [] };
-    }
+    const access = await authorizeMeeting(meetingId, "VIEWER");
+    if (!access.success) return { success: false, activeUsers: [] };
+    const { user } = access;
 
     const now = new Date();
 
@@ -334,21 +333,12 @@ export async function pingUserPresenceAction(
 }
 
 export async function retryMeetingAction(meetingId: string, workspaceSlug: string) {
-  const user = await requireUser();
-
-  const membership = await prisma.workspaceMember.findFirst({
-    where: { userId: user.id, workspace: { slug: workspaceSlug } },
-  });
-  if (!membership) {
-    return { success: false, error: "Not a member of this workspace." };
-  }
+  const access = await authorizeMeeting(meetingId, "MEMBER");
+  if (!access.success) return access;
 
   const meeting = await prisma.meeting.findUnique({ where: { id: meetingId } });
   if (!meeting) {
     return { success: false, error: "Meeting not found." };
-  }
-  if (meeting.workspaceId !== membership.workspaceId) {
-    return { success: false, error: "Meeting does not belong to this workspace." };
   }
   if (meeting.status !== "FAILED") {
     return { success: false, error: "Only failed meetings can be retried." };
@@ -386,14 +376,8 @@ export async function retranscribeMeetingAction(
   workspaceSlug: string,
   provider: "GEMINI" | "SARVAM" = "GEMINI"
 ) {
-  const user = await requireUser();
-
-  const membership = await prisma.workspaceMember.findFirst({
-    where: { userId: user.id, workspace: { slug: workspaceSlug } },
-  });
-  if (!membership) {
-    return { success: false, error: "Not a member of this workspace." };
-  }
+  const access = await authorizeMeeting(meetingId, "MEMBER");
+  if (!access.success) return access;
 
   const meeting = await prisma.meeting.findUnique({ where: { id: meetingId } });
   if (!meeting) {
@@ -435,14 +419,8 @@ export async function retranscribeMeetingAction(
 }
 
 export async function generateSummaryAction(meetingId: string, workspaceSlug: string) {
-  const user = await requireUser();
-
-  const membership = await prisma.workspaceMember.findFirst({
-    where: { userId: user.id, workspace: { slug: workspaceSlug } },
-  });
-  if (!membership) {
-    return { success: false, error: "Not a member of this workspace." };
-  }
+  const access = await authorizeMeeting(meetingId, "MEMBER");
+  if (!access.success) return access;
 
   const meeting = await prisma.meeting.findUnique({
     where: { id: meetingId },
@@ -519,14 +497,8 @@ export async function regenerateMeetingChaptersAction(
   meetingId: string,
   workspaceSlug: string
 ) {
-  const user = await requireUser();
-
-  const membership = await prisma.workspaceMember.findFirst({
-    where: { userId: user.id, workspace: { slug: workspaceSlug } },
-  });
-  if (!membership) {
-    return { success: false, error: "Not a member of this workspace." };
-  }
+  const access = await authorizeMeeting(meetingId, "MEMBER");
+  if (!access.success) return access;
 
   const meeting = await prisma.meeting.findUnique({
     where: { id: meetingId },
@@ -578,21 +550,15 @@ export async function replaceMeetingAudioAction(
   audioUrl: string,
   durationSeconds: number,
 ) {
-  const user = await requireUser();
+  const access = await authorizeMeeting(meetingId, "MEMBER");
+  if (!access.success) return access;
 
-  const membership = await prisma.workspaceMember.findFirst({
-    where: { userId: user.id, workspace: { slug: workspaceSlug } },
-  });
-  if (!membership) {
-    return { success: false, error: "Not a member of this workspace." };
-  }
+  const refused = await checkNewRecording(audioUrl, access.workspaceId);
+  if (refused) return refused;
 
   const meeting = await prisma.meeting.findUnique({ where: { id: meetingId } });
   if (!meeting) {
     return { success: false, error: "Meeting not found." };
-  }
-  if (meeting.workspaceId !== membership.workspaceId) {
-    return { success: false, error: "Meeting does not belong to this workspace." };
   }
 
   const { startSarvamTranscriptionJob } = await import("@/lib/sarvam");
@@ -635,6 +601,9 @@ export async function syncMeetingDurationAction(
   durationSeconds: number,
   workspaceSlug: string
 ) {
+  const access = await authorizeMeeting(meetingId, "VIEWER");
+  if (!access.success) return access;
+
   if (!durationSeconds || isNaN(durationSeconds) || durationSeconds <= 0) {
     return { success: false };
   }
@@ -658,21 +627,12 @@ export async function cancelTranscriptionAction(
   meetingId: string,
   workspaceSlug: string
 ) {
-  const user = await requireUser();
-
-  const membership = await prisma.workspaceMember.findFirst({
-    where: { userId: user.id, workspace: { slug: workspaceSlug } },
-  });
-  if (!membership) {
-    return { success: false, error: "Not a member of this workspace." };
-  }
+  const access = await authorizeMeeting(meetingId, "MEMBER");
+  if (!access.success) return access;
 
   const meeting = await prisma.meeting.findUnique({ where: { id: meetingId } });
   if (!meeting) {
     return { success: false, error: "Meeting not found." };
-  }
-  if (meeting.workspaceId !== membership.workspaceId) {
-    return { success: false, error: "Meeting does not belong to this workspace." };
   }
 
   if (meeting.status === "COMPLETED") {
@@ -702,7 +662,7 @@ export async function cancelTranscriptionAction(
     meetingId,
     "warning",
     "CANCELLATION",
-    `Transcription cancelled by user (${user.name || user.email}).`
+    `Transcription cancelled by user (${access.user.name || access.user.email}).`
   );
 
   revalidatePath(`/workspace/${workspaceSlug}`);

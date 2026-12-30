@@ -35,6 +35,7 @@ interface Integration {
 interface IntegrationCardProps {
   type: IntegrationType;
   workspaceSlug: string;
+  canManage: boolean;
   existing?: Integration | null;
   logo: string;
   label: string;
@@ -49,7 +50,7 @@ interface IntegrationCardProps {
 }
 
 function IntegrationCard({
-  type, workspaceSlug, existing, logo, label, description, docsUrl, fields
+  type, workspaceSlug, canManage, existing, logo, label, description, docsUrl, fields
 }: IntegrationCardProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -76,7 +77,8 @@ function IntegrationCard({
       try {
         const data: Record<string, string> = {};
         fields.forEach((f) => { if (formData[f.key]) data[f.key] = formData[f.key]; });
-        await saveIntegrationAction(workspaceSlug, type, data);
+        const res = await saveIntegrationAction(workspaceSlug, type, data);
+        if (!res.success) return showToast("error", res.error);
         showToast("success", `${label} connected successfully!`);
         setIsOpen(false);
       } catch {
@@ -89,7 +91,8 @@ function IntegrationCard({
     setIsDeleting(true);
     startTransition(async () => {
       try {
-        await deleteIntegrationAction(workspaceSlug, type);
+        const res = await deleteIntegrationAction(workspaceSlug, type);
+        if (!res.success) return showToast("error", res.error);
         showToast("success", `${label} disconnected.`);
       } catch {
         showToast("error", "Failed to disconnect.");
@@ -141,7 +144,7 @@ function IntegrationCard({
           <p className="text-xs text-muted-foreground mt-0.5 truncate">{description}</p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        {canManage && <div className="flex items-center gap-2 shrink-0">
           {isConnected && (
             <Button
               variant="ghost"
@@ -163,7 +166,7 @@ function IntegrationCard({
             {isOpen ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
             {isConnected ? "Configure" : "Connect"}
           </Button>
-        </div>
+        </div>}
       </div>
 
       <AnimatePresence>
@@ -221,15 +224,17 @@ function GoogleDriveIntegrationCard() {
   const [status, setStatus] = useState<"loading" | "connected" | "disconnected">("loading");
   const [email, setEmail] = useState<string | null>(null);
   const [isAuthorizing, setIsAuthorizing] = useState(false);
+  const [canConnect, setCanConnect] = useState(false);
 
   const fetchStatus = () => {
     setStatus("loading");
     fetch("/api/auth/gdrive/status")
       .then((r) => r.json())
       .then((d) => {
+        setCanConnect(Boolean(d.canConnect));
         if (d.isAuthorized) {
           setStatus("connected");
-          setEmail(d.email || "Connected");
+          setEmail(d.email || null);
         } else {
           setStatus("disconnected");
           setEmail(null);
@@ -320,7 +325,7 @@ function GoogleDriveIntegrationCard() {
             <RefreshCw className={`size-3.5 ${status === "loading" ? "animate-spin" : ""}`} />
           </Button>
 
-          <Button
+          {canConnect && <Button
             size="sm"
             className="h-8 text-xs gap-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold"
             onClick={handleConnect}
@@ -328,7 +333,7 @@ function GoogleDriveIntegrationCard() {
           >
             {isAuthorizing ? <Loader2 className="size-3.5 animate-spin" /> : <ExternalLink className="size-3.5" />}
             {status === "connected" ? "Re-authorize (1-Click)" : "Connect with 1-Click"}
-          </Button>
+          </Button>}
         </div>
       </div>
     </motion.div>
@@ -337,6 +342,8 @@ function GoogleDriveIntegrationCard() {
 
 interface IntegrationsPageClientProps {
   workspaceSlug: string;
+  /** Owners and admins of the workspace. */
+  canManage: boolean;
   integrations: Integration[];
 }
 
@@ -417,7 +424,7 @@ const INTEGRATION_CONFIGS = [
   },
 ];
 
-export function IntegrationsPageClient({ workspaceSlug, integrations }: IntegrationsPageClientProps) {
+export function IntegrationsPageClient({ workspaceSlug, canManage, integrations }: IntegrationsPageClientProps) {
   const getExisting = (type: IntegrationType) =>
     integrations.find((i) => i.type === type) ?? null;
 
@@ -448,6 +455,7 @@ export function IntegrationsPageClient({ workspaceSlug, integrations }: Integrat
             <IntegrationCard
               key={config.type}
               workspaceSlug={workspaceSlug}
+              canManage={canManage}
               existing={getExisting(config.type)}
               {...config}
             />

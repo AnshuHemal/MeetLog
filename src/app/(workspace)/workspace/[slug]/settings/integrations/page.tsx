@@ -28,14 +28,18 @@ export default async function IntegrationsPage({ params }: PageProps) {
 
   if (!membership) notFound();
 
+  const canManage = membership.role === "OWNER" || membership.role === "ADMIN";
+
   return (
     <IntegrationsPageClient
       workspaceSlug={slug}
+      canManage={canManage}
       integrations={membership.workspace.integrations.map((i) => ({
         id: i.id,
         type: i.type,
-        webhookUrl: i.webhookUrl,
-        apiKey: i.apiKey,
+        // Credentials only reach the browser of people who may change them.
+        webhookUrl: canManage ? i.webhookUrl : null,
+        apiKey: canManage ? i.apiKey : null,
         projectKey: i.projectKey,
         teamId: i.teamId,
         isActive: i.isActive,

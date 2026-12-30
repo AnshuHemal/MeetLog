@@ -8,6 +8,7 @@ import { ProcessingPlaceholder } from "./_components/processing-placeholder";
 import { FailedMeetingView } from "./_components/failed-meeting-view";
 import { CancelledMeetingView } from "./_components/cancelled-meeting-view";
 import { areInsightsPending } from "@/lib/insights-status";
+import { authorizeMeeting } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -18,6 +19,9 @@ interface MeetingPageProps {
 
 export async function generateMetadata({ params }: MeetingPageProps): Promise<Metadata> {
   const { meetingId } = await params;
+  const access = await authorizeMeeting(meetingId, "VIEWER");
+  if (!access.success) return { title: "Meeting Transcription" };
+
   const meeting = await prisma.meeting.findUnique({
     where: { id: meetingId },
     select: { title: true },
@@ -37,8 +41,8 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
   if (!membership) notFound();
 
   const [meeting, chatMessages] = await Promise.all([
-    prisma.meeting.findUnique({
-      where: { id: meetingId },
+    prisma.meeting.findFirst({
+      where: { id: meetingId, workspaceId: membership.workspaceId },
       include: {
         segments: {
           orderBy: { index: "asc" },
@@ -50,7 +54,7 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
       },
     }),
     prisma.aIChatMessage.findMany({
-      where: { meetingId },
+      where: { meetingId, workspaceId: membership.workspaceId },
       orderBy: { createdAt: "asc" },
     }).catch((err) => {
       console.warn("[PAGE] Chat messages load non-fatal warning:", err?.message);

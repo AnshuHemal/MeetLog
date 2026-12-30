@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
+import { authorizeWorkspaceById } from "@/lib/access";
 import { sendInviteEmail } from "@/lib/email";
 import { siteConfig } from "@/config/site";
 import { randomBytes } from "crypto";
@@ -175,7 +176,8 @@ export async function revokeWorkspaceInvite(
 }
 
 export async function getPendingInvitations(workspaceId: string) {
-  await requireUser();
+  const access = await authorizeWorkspaceById(workspaceId, "ADMIN");
+  if (!access.success) return [];
 
   return prisma.invitation.findMany({
     where: {

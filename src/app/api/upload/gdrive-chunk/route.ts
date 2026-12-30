@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
-import { requireUser } from "@/lib/session";
+import { getUser } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
 export async function POST(req: Request) {
   try {
-    await requireUser();
+    if (!(await getUser())) {
+      return NextResponse.json({ error: "Please sign in to continue." }, { status: 401 });
+    }
 
     const uploadUrl = req.headers.get("x-upload-url");
     const contentRange = req.headers.get("x-content-range");
@@ -16,6 +18,11 @@ export async function POST(req: Request) {
         { error: "x-upload-url and x-content-range headers are required." },
         { status: 400 }
       );
+    }
+
+    // Only pass data on to Google Drive uploads, never to an address the caller made up.
+    if (!uploadUrl.startsWith("https://www.googleapis.com/upload/drive/")) {
+      return NextResponse.json({ error: "Invalid upload address." }, { status: 400 });
     }
 
     const chunkArrayBuffer = await req.arrayBuffer();

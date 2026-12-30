@@ -2,6 +2,7 @@
 
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
+import { isAppAdmin } from "@/lib/access";
 import {
   getAllPoolKeys,
   addPoolKey,
@@ -11,25 +12,21 @@ import {
 } from "@/lib/key-pool";
 import axios from "axios";
 
-async function verifyWorkspaceAccess(workspaceSlug: string, userId: string) {
+/** The key pool serves every workspace, so a workspace role is not enough to manage it. */
+async function verifyKeyPoolAccess(workspaceSlug: string, userId: string) {
   const membership = await prisma.workspaceMember.findFirst({
-    where: {
-      userId,
-      workspace: { slug: workspaceSlug },
-    },
+    where: { userId, workspace: { slug: workspaceSlug } },
+    select: { user: { select: { email: true, emailVerified: true } } },
   });
-
-  if (!membership) {
-    throw new Error("Unauthorized: You do not have access to this workspace.");
+  if (!membership || !isAppAdmin(membership.user)) {
+    throw new Error("Only the MeetLog administrator can manage API keys.");
   }
-
-  return membership;
 }
 
 export async function getPoolKeysAction(workspaceSlug: string) {
   try {
     const user = await requireUser();
-    await verifyWorkspaceAccess(workspaceSlug, user.id);
+    await verifyKeyPoolAccess(workspaceSlug, user.id);
 
     const keys = await getAllPoolKeys();
 
@@ -61,7 +58,7 @@ export async function addPoolKeyAction(
 ) {
   try {
     const user = await requireUser();
-    await verifyWorkspaceAccess(workspaceSlug, user.id);
+    await verifyKeyPoolAccess(workspaceSlug, user.id);
 
     if (!data.key || !data.key.trim()) {
       return { success: false, error: "API Key cannot be empty." };
@@ -95,7 +92,7 @@ export async function addPoolKeyAction(
 export async function deletePoolKeyAction(workspaceSlug: string, keyId: string) {
   try {
     const user = await requireUser();
-    await verifyWorkspaceAccess(workspaceSlug, user.id);
+    await verifyKeyPoolAccess(workspaceSlug, user.id);
 
     await deletePoolKey(keyId);
     return { success: true };
@@ -112,7 +109,7 @@ export async function togglePoolKeyStatusAction(
 ) {
   try {
     const user = await requireUser();
-    await verifyWorkspaceAccess(workspaceSlug, user.id);
+    await verifyKeyPoolAccess(workspaceSlug, user.id);
 
     await togglePoolKeyStatus(keyId, status);
     return { success: true };
@@ -125,7 +122,7 @@ export async function togglePoolKeyStatusAction(
 export async function testPoolKeyAction(workspaceSlug: string, keyId: string) {
   try {
     const user = await requireUser();
-    await verifyWorkspaceAccess(workspaceSlug, user.id);
+    await verifyKeyPoolAccess(workspaceSlug, user.id);
 
     const record = await prisma.apiKeyPool.findUnique({
       where: { id: keyId },
@@ -277,7 +274,7 @@ export async function testPoolKeyAction(workspaceSlug: string, keyId: string) {
 export async function deleteExpiredPoolKeysAction(workspaceSlug: string) {
   try {
     const user = await requireUser();
-    await verifyWorkspaceAccess(workspaceSlug, user.id);
+    await verifyKeyPoolAccess(workspaceSlug, user.id);
 
     const deleted = await prisma.apiKeyPool.deleteMany({
       where: {
@@ -295,7 +292,7 @@ export async function deleteExpiredPoolKeysAction(workspaceSlug: string) {
 export async function testAllPoolKeysAction(workspaceSlug: string) {
   try {
     const user = await requireUser();
-    await verifyWorkspaceAccess(workspaceSlug, user.id);
+    await verifyKeyPoolAccess(workspaceSlug, user.id);
 
     const keys = await prisma.apiKeyPool.findMany();
     const results: Record<string, { success: boolean; status: string; msg: string }> = {};
@@ -372,7 +369,7 @@ export async function testAllPoolKeysAction(workspaceSlug: string) {
 export async function getBoomlifyCreditStatsAction(workspaceSlug: string) {
   try {
     const user = await requireUser();
-    await verifyWorkspaceAccess(workspaceSlug, user.id);
+    await verifyKeyPoolAccess(workspaceSlug, user.id);
 
     const apiKey = process.env.BOOMLIFY_API_KEY || "api_f3b8c315c649d7a8ece99a8460dddbfe1585a0f70ec5efad1424a20f2bcec445";
     const res = await axios.get("https://v1.boomlify.com/api/v1/account/usage", {
@@ -405,7 +402,7 @@ export async function getBoomlifyCreditStatsAction(workspaceSlug: string) {
 export async function resetAllRateLimitsAction(workspaceSlug: string) {
   try {
     const user = await requireUser();
-    await verifyWorkspaceAccess(workspaceSlug, user.id);
+    await verifyKeyPoolAccess(workspaceSlug, user.id);
 
     const { resetAllRateLimitedKeys } = await import("@/lib/key-pool");
     const count = await resetAllRateLimitedKeys();
@@ -423,7 +420,7 @@ export async function bulkAddPoolKeysAction(
 ) {
   try {
     const user = await requireUser();
-    await verifyWorkspaceAccess(workspaceSlug, user.id);
+    await verifyKeyPoolAccess(workspaceSlug, user.id);
 
     if (!data.rawKeysText || !data.rawKeysText.trim()) {
       return { success: false, error: "Please provide at least one API key." };
@@ -480,7 +477,7 @@ export async function bulkAddPoolKeysAction(
 export async function getParallelEngineStatsAction(workspaceSlug: string) {
   try {
     const user = await requireUser();
-    await verifyWorkspaceAccess(workspaceSlug, user.id);
+    await verifyKeyPoolAccess(workspaceSlug, user.id);
 
     const { getTotalAvailableKeyCount, getAllActiveKeys } = await import("@/lib/key-pool");
     const counts = await getTotalAvailableKeyCount("GEMINI");

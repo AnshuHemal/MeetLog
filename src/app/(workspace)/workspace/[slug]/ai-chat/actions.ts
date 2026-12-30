@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { headers } from "next/headers";
+import { authorizeWorkspace } from "@/lib/access";
 import { generateGeminiContent } from "@/lib/gemini";
 import { revalidatePath } from "next/cache";
 
@@ -82,18 +83,12 @@ export async function getWorkspaceAIChatMessagesAction(workspaceSlug: string) {
 
 export async function clearWorkspaceAIChatHistoryAction(workspaceSlug: string) {
   try {
-    const session = await auth.api.getSession({ headers: await headers() });
-    if (!session?.user) return { success: false, error: "Unauthorized" };
+    const access = await authorizeWorkspace(workspaceSlug, "MEMBER");
+    if (!access.success) return access;
 
-    const workspace = await prisma.workspace.findUnique({
-      where: { slug: workspaceSlug },
+    await prisma.aIChatMessage.deleteMany({
+      where: { workspaceId: access.workspaceId },
     });
-
-    if (workspace) {
-      await prisma.aIChatMessage.deleteMany({
-        where: { workspaceId: workspace.id },
-      });
-    }
 
     revalidatePath(`/workspace/${workspaceSlug}/ai-chat`);
     return { success: true };

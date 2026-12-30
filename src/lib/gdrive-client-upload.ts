@@ -65,6 +65,8 @@ export async function uploadAudioToGoogleDrive(
 
   if (!sessionData.isDriveConfigured || !sessionData.uploadUrl) {
     const driveError = sessionData.error || sessionData.message || "Google Drive authorization required.";
+    // Only the administrator can connect Drive; everyone else just gets the message.
+    if (sessionData.requiresAuth === false) throw new Error(driveError);
     throw new DriveAuthRequiredError(driveError, sessionData.authUrl || "/api/auth/gdrive/auth");
   }
 

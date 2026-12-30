@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { authorizeMeeting } from "@/lib/access";
 import { getSarvamJobStatus } from "@/lib/sarvam";
 import { processCompletedTranscription, markAsFailed } from "@/lib/transcription-processor";
 import { getMeetingLogs } from "@/lib/pipeline-logger";
@@ -30,6 +31,11 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
   const { meetingId } = await params;
 
   try {
+    const access = await authorizeMeeting(meetingId, "VIEWER");
+    if (!access.success) {
+      return NextResponse.json({ error: access.error }, { status: 404 });
+    }
+
     const meeting = await prisma.meeting.findUnique({
       where: { id: meetingId },
     });

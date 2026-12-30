@@ -30,6 +30,7 @@ import {
   type WorkspaceTaskItem
 } from "../actions";
 import type { ActionItemStatus, ActionItemPriority } from "@/generated/prisma/enums";
+import { saveOrUndo } from "@/lib/save-or-undo";
 
 interface TasksKanbanClientProps {
   workspaceSlug: string;
@@ -274,11 +275,10 @@ export function TasksKanbanClient({
       prev.map((t) => (t.id === taskId ? { ...t, status: newStatus } : t))
     );
 
-    try {
-      await updateTaskStatusAction(taskId, newStatus, workspaceSlug);
-    } catch (err) {
-      console.error("Move task error:", err);
-    }
+    await saveOrUndo(
+      () => updateTaskStatusAction(taskId, newStatus, workspaceSlug),
+      () => setTasks(tasks)
+    );
   }
 
   async function handlePriorityChange(taskId: string, newPriority: ActionItemPriority) {
@@ -286,11 +286,10 @@ export function TasksKanbanClient({
       prev.map((t) => (t.id === taskId ? { ...t, priority: newPriority } : t))
     );
 
-    try {
-      await updateTaskPriorityAction(taskId, newPriority, workspaceSlug);
-    } catch (err) {
-      console.error("Priority change error:", err);
-    }
+    await saveOrUndo(
+      () => updateTaskPriorityAction(taskId, newPriority, workspaceSlug),
+      () => setTasks(tasks)
+    );
   }
 
   function handleDragStart(event: DragStartEvent) {

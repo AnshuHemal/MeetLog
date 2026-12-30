@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireUser } from "@/lib/session";
+import { canPlayRecording } from "@/lib/recording-access";
 import { getGoogleDriveAccessToken } from "@/lib/gdrive";
-import { prisma } from "@/lib/prisma";
 
 export const maxDuration = 300;
 
@@ -14,29 +13,8 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "fileId parameter is required" }, { status: 400 });
     }
 
-    let isAuthorized = false;
-    try {
-      await requireUser();
-      isAuthorized = true;
-    } catch (authError) {
-      const shareToken = searchParams.get("shareToken");
-      if (shareToken) {
-        const publicMeeting = await prisma.meeting.findFirst({
-          where: {
-            shareToken,
-            isPublic: true,
-          },
-          select: { audioUrl: true },
-        });
-
-        if (publicMeeting && publicMeeting.audioUrl.includes(fileId)) {
-          isAuthorized = true;
-        }
-      }
-    }
-
-    if (!isAuthorized) {
-      return NextResponse.json({ error: "Unauthorized access to this resource." }, { status: 401 });
+    if (!(await canPlayRecording(fileId, searchParams.get("shareToken")))) {
+      return NextResponse.json({ error: "Recording not found." }, { status: 404 });
     }
 
     const accessToken = await getGoogleDriveAccessToken();
@@ -72,7 +50,7 @@ export async function GET(req: Request) {
     const responseHeaders = new Headers();
     responseHeaders.set("Content-Type", gdriveResponse.headers.get("Content-Type") || "audio/mpeg");
     responseHeaders.set("Accept-Ranges", "bytes");
-    responseHeaders.set("Cache-Control", "public, max-age=604800, stale-while-revalidate=86400");
+    responseHeaders.set("Cache-Control", "private, max-age=604800");
 
     const etag = gdriveResponse.headers.get("ETag");
     if (etag) {

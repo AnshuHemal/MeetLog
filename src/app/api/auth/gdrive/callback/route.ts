@@ -1,11 +1,26 @@
-import { NextResponse } from "next/server";
-import { exchangeGoogleDriveAuthCode } from "@/lib/gdrive";
+import { NextRequest, NextResponse } from "next/server";
+import { exchangeGoogleDriveAuthCode, DRIVE_STATE_COOKIE } from "@/lib/gdrive";
+import { isAppAdmin } from "@/lib/access";
+import { getUser } from "@/lib/session";
 
-export async function GET(req: Request) {
+/** These pages show text that comes from the address bar and from Google. */
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+}
+
+export async function GET(req: NextRequest) {
   const url = new URL(req.url);
   const code = url.searchParams.get("code");
   const error = url.searchParams.get("error");
   const state = url.searchParams.get("state");
+
+  const expectedState = req.cookies.get(DRIVE_STATE_COOKIE)?.value;
+  if (!isAppAdmin(await getUser()) || !expectedState || state !== expectedState) {
+    return new Response(
+      "This Google Drive connection was not started by the MeetLog administrator, or it has expired. Please start again from Integrations.",
+      { status: 403 }
+    );
+  }
 
   if (error) {
     const html = `<!DOCTYPE html>
@@ -26,7 +41,7 @@ export async function GET(req: Request) {
   <div class="card">
     <div class="icon">✕</div>
     <h2>Authorization Denied</h2>
-    <p>${error}</p>
+    <p>${escapeHtml(error)}</p>
     <button onclick="window.close()">Close Window</button>
   </div>
 </body>
@@ -59,7 +74,7 @@ export async function GET(req: Request) {
   <div class="card">
     <div class="icon">✕</div>
     <h2>Authentication Failed</h2>
-    <p>${result.error || "Failed to exchange tokens with Google."}</p>
+    <p>${escapeHtml(result.error || "Failed to exchange tokens with Google.")}</p>
     <button onclick="window.close()">Close Window</button>
   </div>
 </body>
@@ -86,7 +101,7 @@ export async function GET(req: Request) {
   <div class="card">
     <div class="icon">✓</div>
     <h2>Google Drive Connected!</h2>
-    <div class="badge">Connected: ${result.email || "Authorized User"}</div>
+    <div class="badge">Connected: ${escapeHtml(result.email || "Authorized User")}</div>
     <p>Your Google Drive OAuth refresh token has been securely synchronized with MeetLog.</p>
     <div class="subtext">This window will automatically close in 2 seconds...</div>
   </div>
@@ -94,7 +109,7 @@ export async function GET(req: Request) {
   <script>
     try {
       if (window.opener) {
-        window.opener.postMessage({ type: "GDRIVE_AUTH_SUCCESS", email: "${result.email || ''}" }, "*");
+        window.opener.postMessage({ type: "GDRIVE_AUTH_SUCCESS", email: "${escapeHtml(result.email || "")}" }, window.location.origin);
       }
     } catch(e) {}
     setTimeout(function() {

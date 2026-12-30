@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
+import { isAppAdmin } from "@/lib/access";
 import { WorkspaceSidebar } from "./_components/workspace-sidebar";
 import { WorkspaceProvider } from "@/components/providers/workspace-provider";
 import { MobileSidebarProvider } from "@/components/providers/mobile-sidebar-provider";
@@ -75,6 +76,7 @@ export default async function WorkspaceLayout({
               }}
               userWorkspaces={userWorkspaces.map((m) => m.workspace)}
               currentUserRole={membership.role as WorkspaceRole}
+              isAppAdmin={isAppAdmin(user)}
             />
             <div className="flex flex-1 flex-col overflow-hidden">
               {children}
