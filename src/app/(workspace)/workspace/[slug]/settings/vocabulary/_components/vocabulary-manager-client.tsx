@@ -107,7 +107,7 @@ export function VocabularyManagerClient({
   );
 
   return (
-    <div className="flex-1 overflow-y-auto bg-background p-6 space-y-8 w-full animate-in fade-in duration-300">
+    <div className="flex-1 overflow-y-auto bg-background p-4 space-y-6 w-full sm:p-6 sm:space-y-8 animate-in fade-in duration-300">
       
       {}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-6">
@@ -118,7 +118,7 @@ export function VocabularyManagerClient({
               AI Calibration
             </span>
           </div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-foreground mt-2">
+          <h1 className="text-xl font-extrabold tracking-tight text-foreground mt-2 sm:text-2xl">
             Speaker Profiles & Custom Dictionary
           </h1>
           <p className="text-xs text-muted-foreground mt-1">
@@ -129,21 +129,21 @@ export function VocabularyManagerClient({
 
       {}
       <Tabs defaultValue="speakers" className="space-y-6">
-        <TabsList className="bg-muted/40 p-1 border border-border rounded-xl">
+        <TabsList className="w-full pointer-coarse:h-11! bg-muted/40 p-1 border border-border rounded-xl sm:w-fit">
           <TabsTrigger value="speakers" className="text-xs font-bold gap-2 cursor-pointer">
             <Users className="size-4" />
-            <span>Speaker Profile Manager ({profiles.length})</span>
+            <span>Speaker<span className="sm:hidden">s</span><span className="hidden sm:inline"> Profile Manager</span> ({profiles.length})</span>
           </TabsTrigger>
           <TabsTrigger value="vocabulary" className="text-xs font-bold gap-2 cursor-pointer">
             <BookOpen className="size-4" />
-            <span>Custom Vocabulary ({terms.length})</span>
+            <span><span className="hidden sm:inline">Custom </span>Vocabulary ({terms.length})</span>
           </TabsTrigger>
         </TabsList>
 
         {}
         <TabsContent value="speakers" className="space-y-6 focus-visible:ring-0">
-          <div className="flex items-center justify-between gap-4">
-            <div className="relative flex-1 max-w-sm">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <div className="relative w-full sm:max-w-sm sm:flex-1">
               <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
               <Input
                 placeholder="Search speaker profile or ID..."
@@ -289,7 +289,7 @@ export function VocabularyManagerClient({
                 <button
                   type="button"
                   onClick={() => handleDeleteTerm(term.id)}
-                  className="size-7 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all cursor-pointer"
+                  className="size-7 rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 flex items-center justify-center opacity-0 group-hover:opacity-100 pointer-coarse:size-9 pointer-coarse:opacity-100 transition-all cursor-pointer"
                   title="Remove from dictionary"
                 >
                   <Trash2 className="size-3.5" />

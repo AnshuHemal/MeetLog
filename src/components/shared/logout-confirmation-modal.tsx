@@ -6,6 +6,7 @@ import { LogOut, X, AlertTriangle, Loader2, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { signOut } from "@/lib/auth-client";
+import { discardSharedRecording } from "@/lib/pwa/shared-recording";
 
 interface LogoutConfirmationModalProps {
   open: boolean;
@@ -60,6 +61,7 @@ export function LogoutConfirmationModal({
   async function handleConfirmLogout() {
     try {
       setIsLoggingOut(true);
+      await discardSharedRecording().catch(() => {});
       await signOut({
         fetchOptions: {
           onSuccess: () => {

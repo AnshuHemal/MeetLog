@@ -13,6 +13,7 @@
     "db:studio": "prisma studio",
     "db:reset": "prisma migrate reset",
     "gdrive:token": "node scripts/get-gdrive-token.mjs",
+    "pwa:assets": "node scripts/generate-pwa-assets.mjs",
     "postinstall": "prisma generate"
   },
   "dependencies": {

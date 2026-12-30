@@ -16,6 +16,9 @@ import {
 import { motion, AnimatePresence } from "motion/react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { useTextFieldFocused } from "@/hooks/use-text-field-focused";
+import { cn } from "@/lib/utils";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -48,7 +51,11 @@ export function GlobalTranscriptionDock({ workspaceSlug }: GlobalTranscriptionDo
   const [activeJobs, setActiveJobs] = useState<ActiveMeetingJob[]>([]);
   const [selectedJobToCancel, setSelectedJobToCancel] = useState<ActiveMeetingJob | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
-  const [isMinimized, setIsMinimized] = useState(false);
+  // Starts closed on phones, where the open card would hide the page.
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
+  const [isOpenChoice, setIsOpenChoice] = useState<boolean | null>(null);
+  const isMinimized = !(isOpenChoice ?? isDesktop);
+  const isTyping = useTextFieldFocused();
 
   // Poll for any active transcription jobs in this workspace
   useEffect(() => {
@@ -84,6 +91,7 @@ export function GlobalTranscriptionDock({ workspaceSlug }: GlobalTranscriptionDo
   }
 
   const primaryJob = visibleJobs[0];
+  const isMeetingOpen = /\/meetings\/[^/]+/.test(pathname); // The player is at the bottom there
 
   const handleCancelJob = async () => {
     if (!selectedJobToCancel) return;
@@ -109,14 +117,17 @@ export function GlobalTranscriptionDock({ workspaceSlug }: GlobalTranscriptionDo
 
   return (
     <>
-      <aside aria-label="Active transcription progress" className="fixed bottom-5 right-5 z-50 pointer-events-auto">
+      <aside
+        aria-label="Active transcription progress"
+        className={cn("shrink-0 lg:fixed lg:bottom-5 lg:right-5 lg:z-50", (isMeetingOpen || isTyping) && "max-lg:hidden")}
+      >
         <AnimatePresence>
           <motion.div
             initial={{ opacity: 0, y: 20, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.95 }}
             transition={{ duration: 0.25, ease: "easeOut" }}
-            className="w-80 sm:w-96 rounded-2xl border border-primary/25 bg-card/95 backdrop-blur-md shadow-2xl p-4 space-y-3 relative overflow-hidden"
+            className="relative space-y-3 overflow-hidden border-t border-primary/25 bg-card/95 px-4 py-2 backdrop-blur-md lg:w-96 lg:rounded-2xl lg:border lg:p-4 lg:shadow-2xl"
           >
             {/* Ambient Background Glow */}
             <div
@@ -132,15 +143,21 @@ export function GlobalTranscriptionDock({ workspaceSlug }: GlobalTranscriptionDo
                   <span className="relative inline-flex rounded-full size-2.5 bg-primary" />
                 </span>
                 <span className="text-xs font-bold text-foreground tracking-tight truncate">
-                  Active Transcription ({visibleJobs.length})
+                  {isMinimized ? primaryJob.title : `Active Transcription (${visibleJobs.length})`}
                 </span>
+                {isMinimized && (
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {visibleJobs.length > 1 ? `+${visibleJobs.length - 1} more` : "Transcribing..."}
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => setIsMinimized((v) => !v)}
-                  className="p-1 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
+                  onClick={() => setIsOpenChoice(isMinimized)}
+                  aria-label={isMinimized ? "Show details" : "Hide details"}
+                  className="flex size-9 items-center justify-center lg:size-6 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors"
                   title={isMinimized ? "Expand" : "Minimize"}
                 >
                   {isMinimized ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}

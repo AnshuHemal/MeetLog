@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { FileAudio, PlayCircle, AlertCircle, Loader2, List, LayoutGrid, Plus } from "lucide-react";
 import axios from "axios";
+import { LocalTime } from "@/components/shared/local-time";
 import { Button } from "@/components/ui/button";
 import { useViewMode } from "@/hooks/use-view-mode";
 
@@ -164,7 +165,7 @@ export function MeetingsList({ initialMeetings, workspaceSlug }: MeetingsListPro
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-muted-foreground">
                     <span>Duration: {formatDuration(meeting.durationSeconds)}</span>
                     <span>•</span>
-                    <span>{formatUploadedDateTime(meeting.createdAt)}</span>
+                    <LocalTime>{formatUploadedDateTime(meeting.createdAt)}</LocalTime>
                     {meeting.numSpeakers && (
                       <>
                         <span>•</span>
@@ -238,7 +239,7 @@ export function MeetingsList({ initialMeetings, workspaceSlug }: MeetingsListPro
           ))}
         </div>
       ) : (
-        <div className="grid gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+        <div className="grid gap-3 sm:gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
           {meetings.map((meeting) => {
             const isCompleted = meeting.status === "COMPLETED";
             const isTranscribing = meeting.status === "TRANSCRIBING";
@@ -249,7 +250,7 @@ export function MeetingsList({ initialMeetings, workspaceSlug }: MeetingsListPro
             return (
               <div
                 key={meeting.id}
-                className="flex flex-col rounded-xl border border-border bg-card p-5 hover:border-primary/50 transition-all hover:shadow-xs h-[210px] justify-between group"
+                className="flex flex-col rounded-xl border border-border bg-card p-5 hover:border-primary/50 transition-all hover:shadow-xs sm:h-[210px] justify-between group"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -286,7 +287,7 @@ export function MeetingsList({ initialMeetings, workspaceSlug }: MeetingsListPro
                     </div>
                   </div>
 
-                  <div className="mt-4">
+                  <div className="mt-3 mb-3 sm:mb-0 sm:mt-4">
                     {(isCompleted || isTranscribing || isQueued || isCancelled) ? (
                       <Link
                         href={`/workspace/${workspaceSlug}/meetings/${meeting.id}`}
@@ -301,12 +302,12 @@ export function MeetingsList({ initialMeetings, workspaceSlug }: MeetingsListPro
                       </span>
                     )}
                     <p className="text-xs text-muted-foreground mt-2 font-medium">
-                      {formatUploadedDateTime(meeting.createdAt)}
+                      <LocalTime>{formatUploadedDateTime(meeting.createdAt)}</LocalTime>
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between border-t border-border pt-4 mt-auto">
+                <div className="flex items-center justify-between border-t border-border pt-3 mt-auto sm:pt-4">
                   <span className="text-xs text-muted-foreground font-semibold">
                     {formatDuration(meeting.durationSeconds)}
                   </span>

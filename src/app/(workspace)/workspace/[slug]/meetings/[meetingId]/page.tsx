@@ -71,8 +71,9 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
           workspaceName={membership.workspace.name}
           workspaceSlug={slug}
           pageTitle={meeting.title}
+          backHref={`/workspace/${slug}/meetings`}
         />
-        <main className="flex-1 flex items-center justify-center p-6">
+        <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
           <ProcessingPlaceholder 
             meetingId={meetingId} 
             workspaceSlug={slug} 
@@ -90,8 +91,9 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
           workspaceName={membership.workspace.name}
           workspaceSlug={slug}
           pageTitle={meeting.title}
+          backHref={`/workspace/${slug}/meetings`}
         />
-        <main className="flex-1 flex items-center justify-center p-6">
+        <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
           <FailedMeetingView
             meetingId={meetingId}
             workspaceSlug={slug}
@@ -110,8 +112,9 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
           workspaceName={membership.workspace.name}
           workspaceSlug={slug}
           pageTitle={meeting.title}
+          backHref={`/workspace/${slug}/meetings`}
         />
-        <main className="flex-1 flex items-center justify-center p-6">
+        <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
           <CancelledMeetingView
             meetingId={meetingId}
             workspaceSlug={slug}
@@ -133,11 +136,13 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
     : (meeting.segments.reduce((max, s) => Math.max(max, s.endTime || 0), 0) || 0);
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden">
+    <div className="flex flex-1 flex-col overflow-hidden pt-safe lg:pt-0">
+      {/* On phones the viewer's own header has the title and the back button. */}
       <WorkspaceTopbar
         workspaceName={membership.workspace.name}
         workspaceSlug={slug}
         pageTitle={meeting.title}
+        className="hidden lg:block"
       />
       <MeetingViewerClient
         meeting={{

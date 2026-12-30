@@ -14,6 +14,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
+import { LocalTime } from "@/components/shared/local-time";
 import { Button } from "@/components/ui/button";
 
 export interface TerminalLogEntry {
@@ -194,7 +195,7 @@ export function PipelineTerminal({
               >
                 {/* Timestamp */}
                 <span className="text-[10px] text-zinc-500 shrink-0 select-none pt-0.5">
-                  [{log.timestamp}]
+                  [<LocalTime>{log.timestamp}</LocalTime>]
                 </span>
 
                 {/* Category Badge */}

@@ -72,6 +72,22 @@ Built with **Next.js 15**, **React 19**, **Neon Serverless PostgreSQL**, and a *
 - **Dynamic Health Monitoring**: Background health pinging, rate-limit cooldown management, and automatic exhaustion detection.
 - **Grid & List Storage View**: Clean, full-width management table with responsive layout switching and persistent preferences.
 
+### 3. 📱 Installable Mobile App (PWA)
+- **Install:** On Android, tap *Install* when MeetLog suggests it. On iPhone, tap *Share* → *Add to Home Screen*. The *More* menu has an *Install app* button too.
+- **Made for touch:** Bottom tab bar, swipeable sheets and task board, lock-screen playback controls.
+- **Record and share:** The screen stays on while recording. On Android, voice notes, videos and links can be shared straight to MeetLog from other apps.
+- **Offline:** Shows its own offline page and reconnects by itself. Meetings are never stored on the device.
+
+| What | Where |
+| --- | --- |
+| Settings, colors and cache names | `src/config/pwa.ts` |
+| Install data and home screen shortcuts | `src/app/manifest.ts`, `src/app/launch/route.ts` |
+| Service worker | `src/lib/pwa/service-worker.js`, served by `src/app/sw.js/route.ts` |
+| Install, update and offline messages | `src/components/pwa/` |
+| Icons and launch screens | Run `npm run pwa:assets` after changing the logo |
+
+The service worker only runs in production builds. To try it locally, use `npm run build` and `npm start`.
+
 ---
 
 ## 🏗️ System Architecture

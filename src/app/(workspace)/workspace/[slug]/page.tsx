@@ -8,6 +8,7 @@ import { FadeIn } from "@/components/motion/fade-in";
 import { WorkspaceTopbar } from "./_components/workspace-topbar";
 import { Button } from "@/components/ui/button";
 import { MeetingsList } from "./_components/meetings-list";
+import { InstallSuggestion } from "@/components/pwa/install-suggestion";
 
 interface WorkspacePageProps {
   params: Promise<{ slug: string }>;
@@ -82,11 +83,13 @@ export default async function WorkspacePage({ params }: WorkspacePageProps) {
         pageTitle="Dashboard"
       />
 
-      <main className="flex-1 p-6 w-full">
+      <InstallSuggestion />
+
+      <main className="flex-1 p-4 w-full sm:p-6">
         {}
-        <FadeIn direction="down" className="mb-8 flex items-center justify-between">
+        <FadeIn direction="down" className="mb-5 flex items-center justify-between sm:mb-8">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
               Welcome back{user.name ? `, ${user.name.split(" ")[0]}` : ""}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -102,18 +105,18 @@ export default async function WorkspacePage({ params }: WorkspacePageProps) {
         </FadeIn>
 
         {}
-        <FadeIn delay={0.05} className="mb-8">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <FadeIn delay={0.05} className="mb-6 sm:mb-8">
+          <div className="grid grid-cols-3 gap-2 sm:gap-4">
             {stats.map(({ label, value, icon: Icon, description }) => (
-              <div key={label} className="rounded-xl border border-border bg-card p-5">
+              <div key={label} className="flex flex-col justify-between rounded-xl border border-border bg-card p-3 sm:p-5">
                 <div className="flex items-center justify-between">
-                  <p className="text-sm font-medium text-muted-foreground">{label}</p>
-                  <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10">
+                  <p className="text-xs font-medium text-muted-foreground sm:text-sm">{label}</p>
+                  <div className="hidden size-9 sm:flex items-center justify-center rounded-lg bg-primary/10">
                     <Icon className={cn("size-4 text-primary", label === "Active Jobs" && transcribingMeetings.length > 0 && "animate-spin")} />
                   </div>
                 </div>
-                <p className="mt-3 text-3xl font-bold tracking-tight text-foreground">{value}</p>
-                <p className="mt-1 text-xs text-muted-foreground">{description}</p>
+                <p className="mt-2 text-base font-bold tracking-tight text-foreground sm:mt-3 sm:text-3xl">{value}</p>
+                <p className="mt-1 hidden text-xs sm:block text-muted-foreground">{description}</p>
               </div>
             ))}
           </div>

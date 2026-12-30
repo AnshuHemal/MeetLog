@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { isAppAdmin } from "@/lib/access";
 import { getAllPoolKeys } from "@/lib/key-pool";
+import { WorkspaceTopbar } from "../../_components/workspace-topbar";
 import { KeysPageClient } from "./_components/keys-page-client";
 import type { Metadata } from "next";
 
@@ -64,5 +65,15 @@ export default async function KeysSettingsPage({ params }: PageProps) {
     createdAt: k.createdAt.toISOString(),
   }));
 
-  return <KeysPageClient workspaceSlug={workspace.slug} initialKeys={initialKeys} />;
+  return (
+    <div className="flex flex-1 flex-col overflow-hidden">
+      <WorkspaceTopbar
+        workspaceName={workspace.name}
+        workspaceSlug={workspace.slug}
+        pageTitle="API Key Pool"
+        className="lg:hidden"
+      />
+      <KeysPageClient workspaceSlug={workspace.slug} initialKeys={initialKeys} />
+    </div>
+  );
 }

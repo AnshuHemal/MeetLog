@@ -4,11 +4,22 @@ import React, { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Mic, Square, Pause, Play, RotateCcw, Volume2, Sparkles, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useLeaveWarning } from "@/hooks/use-leave-warning";
+import { useWakeLock } from "@/hooks/use-wake-lock";
 
 interface AudioStudioRecorderProps {
   onRecordingComplete: (recordedFile: File, durationSeconds: number) => void;
   disabled?: boolean;
+  /** Tells the page when leaving would lose a recording. */
+  onCapturingChange?: (isCapturing: boolean) => void;
 }
+
+/** Chrome and Firefox record WebM. iPhones record MP4, and must not be labelled as WebM. */
+const RECORDING_FORMATS = [
+  { mimeType: "audio/webm;codecs=opus", type: "audio/webm", extension: "webm" },
+  { mimeType: "audio/mp4", type: "audio/mp4", extension: "m4a" },
+  { mimeType: "audio/webm", type: "audio/webm", extension: "webm" },
+];
 
 function formatTimer(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
@@ -19,6 +30,7 @@ function formatTimer(totalSeconds: number): string {
 export function AudioStudioRecorder({
   onRecordingComplete,
   disabled = false,
+  onCapturingChange,
 }: AudioStudioRecorderProps) {
   const [recordingState, setRecordingState] = useState<"idle" | "recording" | "paused" | "stopped">("idle");
   const [timerSeconds, setTimerSeconds] = useState(0);
@@ -33,6 +45,14 @@ export function AudioStudioRecorder({
   const analyserRef = useRef<AnalyserNode | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
+
+  const isCapturing = recordingState === "recording" || recordingState === "paused";
+  useWakeLock(isCapturing);
+  useLeaveWarning(isCapturing, "Leave this page and lose the recording?");
+
+  useEffect(() => {
+    onCapturingChange?.(isCapturing);
+  }, [isCapturing, onCapturingChange]);
 
   useEffect(() => {
     if (recordingState === "recording") {
@@ -141,11 +161,8 @@ export function AudioStudioRecorder({
       });
       mediaStreamRef.current = stream;
 
-      const options = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-        ? { mimeType: "audio/webm;codecs=opus" }
-        : undefined;
-
-      const mediaRecorder = new MediaRecorder(stream, options);
+      const format = RECORDING_FORMATS.find(({ mimeType }) => MediaRecorder.isTypeSupported(mimeType));
+      const mediaRecorder = new MediaRecorder(stream, format && { mimeType: format.mimeType });
       mediaRecorderRef.current = mediaRecorder;
 
       mediaRecorder.ondataavailable = (e) => {
@@ -158,9 +175,10 @@ export function AudioStudioRecorder({
         stopCanvasAnimation();
         cleanupAudioNodes();
 
-        const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+        const { type, extension } = format ?? RECORDING_FORMATS[0];
+        const audioBlob = new Blob(audioChunksRef.current, { type });
         const nowStr = new Date().toISOString().replace(/[:.]/g, "-");
-        const file = new File([audioBlob], `Studio_Recording_${nowStr}.webm`, { type: "audio/webm" });
+        const file = new File([audioBlob], `Studio_Recording_${nowStr}.${extension}`, { type });
 
         setRecordingState("stopped");
         onRecordingComplete(file, timerSeconds);
@@ -213,7 +231,7 @@ export function AudioStudioRecorder({
   }
 
   return (
-    <div className="flex flex-col items-center justify-center border-2 border-dashed border-primary/30 rounded-2xl p-8 bg-card/80 shadow-xs space-y-6 relative overflow-hidden">
+    <div className="flex flex-col items-center justify-center border-2 border-dashed border-primary/30 rounded-2xl p-4 sm:p-8 bg-card/80 shadow-xs space-y-6 relative overflow-hidden">
       
       {}
       <div className="flex items-center justify-between w-full">
@@ -239,7 +257,7 @@ export function AudioStudioRecorder({
           <div className="flex flex-col items-center justify-center text-center space-y-2">
             <Mic className="size-8 text-primary/40 animate-pulse" />
             <p className="text-xs font-semibold text-muted-foreground">
-              Click "Start Studio Record" to capture audio directly from your microphone
+              Start recording to capture audio directly from your microphone
             </p>
           </div>
         )}
@@ -279,14 +297,20 @@ export function AudioStudioRecorder({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-medium bg-background/60 p-2.5 rounded-lg border border-border">
             <div className="flex items-center gap-2">
               <span className="flex size-4 items-center justify-center rounded-full bg-primary/20 text-primary text-[9px] font-bold">1</span>
-              <span>Click lock/tune icon near URL bar</span>
+              <span>Open this site&apos;s settings in your browser</span>
             </div>
             <div className="flex items-center gap-2">
               <span className="flex size-4 items-center justify-center rounded-full bg-primary/20 text-primary text-[9px] font-bold">2</span>
-              <span>Set Microphone to <strong>Allow</strong> & click Try Again</span>
+              <span>Set Microphone to <strong>Allow</strong>, then Try Again</span>
             </div>
           </div>
         </div>
+      )}
+
+      {isCapturing && (
+        <p className="hidden text-center text-xs text-muted-foreground pointer-coarse:block">
+          Keep MeetLog open while recording. Your screen stays on.
+        </p>
       )}
 
       {}

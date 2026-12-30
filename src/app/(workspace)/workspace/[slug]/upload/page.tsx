@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
   UploadCloud,
   FileAudio,
@@ -18,7 +18,7 @@ import {
   Link2,
   ClipboardPaste,
 } from "lucide-react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 
 function YoutubeIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
@@ -37,18 +37,41 @@ import { createMeetingAction, importMeetingFromLinkAction } from "./actions";
 import { FadeIn } from "@/components/motion/fade-in";
 import { uploadAudioToGoogleDrive, DriveAuthRequiredError } from "@/lib/gdrive-client-upload";
 import { AudioStudioRecorder } from "@/components/shared/audio-studio-recorder";
+import { useLeaveWarning } from "@/hooks/use-leave-warning";
+import { useWakeLock } from "@/hooks/use-wake-lock";
+import { takeSharedRecording } from "@/lib/pwa/shared-recording";
+import { cn } from "@/lib/utils";
 import {
   PipelineTerminal,
   TerminalLogEntry,
   formatTerminalTimestamp,
 } from "@/components/shared/pipeline-terminal";
 
+const UPLOAD_TABS = [
+  { value: "upload", label: "Upload File", shortLabel: "File", icon: UploadCloud, iconClass: "text-primary" },
+  { value: "link", label: "Import Link", shortLabel: "Link", icon: Link2, iconClass: "text-blue-500" },
+  { value: "studio", label: "Live Studio Record", shortLabel: "Record", icon: Mic, iconClass: "text-red-500" },
+] as const;
+
+type UploadTab = (typeof UPLOAD_TABS)[number]["value"];
+
+function toUploadTab(value: string | null): UploadTab {
+  return UPLOAD_TABS.find((tab) => tab.value === value)?.value ?? "upload";
+}
+
 export default function UploadMeetingPage() {
   const params = useParams();
   const router = useRouter();
   const slug = params.slug as string;
 
-  const [activeTab, setActiveTab] = useState<"upload" | "link" | "studio">("upload");
+  const searchParams = useSearchParams();
+  const [activeTab, setActiveTab] = useState<UploadTab>(() => toUploadTab(searchParams.get("tab")));
+  const [isRecording, setIsRecording] = useState(false);
+  const [shareNotice, setShareNotice] = useState<{ isProblem: boolean; text: string } | null>(
+    searchParams.get("problem") === "share"
+      ? { isProblem: true, text: "The shared recording did not arrive. Please choose it here instead." }
+      : null
+  );
   const [provider, setProvider] = useState<"GEMINI" | "SARVAM">("GEMINI");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -158,6 +181,28 @@ export default function UploadMeetingPage() {
     return () => window.removeEventListener("message", handleMessage);
   }, []);
 
+  // Something shared from another app, such as a voice note or a video link
+  useEffect(() => {
+    takeSharedRecording()
+      .then((shared) => {
+        if (!shared) return;
+        if (shared.file) {
+          setActiveTab("upload");
+          setFile(shared.file);
+          setTitle(shared.title || shared.file.name.replace(/\.[^/.]+$/, ""));
+          setShareNotice({ isProblem: false, text: "Recording received. Check the title, then start." });
+        } else if (shared.link) {
+          setActiveTab("link");
+          if (shared.title) setTitle(shared.title);
+          handleUrlChange(shared.link);
+          setShareNotice({ isProblem: false, text: "Link received. Check the title, then start." });
+        }
+      })
+      .catch(() => setShareNotice({ isProblem: true, text: "The shared recording could not be opened. Please choose it here instead." }));
+    // Runs once: the shared recording is handed over a single time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleOpenGdriveAuth = () => {
     setIsAuthorizingGdrive(true);
     addLog("info", "oauth", "Opening Google OAuth authorization window...");
@@ -194,6 +239,10 @@ export default function UploadMeetingPage() {
     uploadState === "uploading" ||
     uploadState === "submitting" ||
     uploadState === "success";
+
+  const isSending = uploadState === "uploading" || uploadState === "submitting";
+  useWakeLock(isSending);
+  useLeaveWarning(isSending);
 
   const canSubmit =
     isHydrated &&
@@ -414,60 +463,72 @@ export default function UploadMeetingPage() {
         pageTitle="Upload Meeting"
       />
 
-      <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 w-full mx-auto space-y-6">
+      <main className="flex-1 px-4 sm:px-6 lg:px-8 py-4 sm:py-6 w-full mx-auto space-y-4 sm:space-y-6">
         <FadeIn direction="down" className="mb-2">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex flex-col justify-between sm:gap-4 md:flex-row md:items-center">
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">Meeting Intelligence Studio</h1>
-              <p className="text-sm text-muted-foreground mt-1">
+              <h1 className="text-2xl font-bold tracking-tight text-foreground max-sm:sr-only">Meeting Intelligence Studio</h1>
+              <p className="hidden sm:block text-sm text-muted-foreground mt-1">
                 Upload existing audio files or record live in-browser using our Studio Audio Spectrum Visualizer.
               </p>
             </div>
 
-            {/* Toggle Switch */}
-            <div className="flex items-center gap-1.5 p-1 rounded-xl border border-border bg-muted/40 shrink-0 self-start md:self-auto shadow-2xs">
-              <button
-                type="button"
-                onClick={() => setActiveTab("upload")}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  activeTab === "upload"
-                    ? "bg-card text-foreground shadow-xs border border-border"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <UploadCloud className="size-3.5 text-primary" />
-                <span>Upload File</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("link")}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  activeTab === "link"
-                    ? "bg-card text-foreground shadow-xs border border-border"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <Link2 className="size-3.5 text-blue-500" />
-                <span>Import Link</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("studio")}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  activeTab === "studio"
-                    ? "bg-card text-foreground shadow-xs border border-border"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <Mic className="size-3.5 text-red-500 animate-pulse" />
-                <span>Live Studio Record</span>
-              </button>
+            <div className="flex w-full items-center gap-1 rounded-xl border border-border bg-muted/40 p-1 shadow-2xs md:w-auto md:shrink-0">
+              {UPLOAD_TABS.map(({ value, label, shortLabel, icon: Icon, iconClass }) => (
+                <button
+                  key={value}
+                  type="button"
+                  disabled={isRecording}
+                  aria-pressed={activeTab === value}
+                  onClick={() => setActiveTab(value)}
+                  className={cn(
+                    "relative flex h-10 flex-1 items-center justify-center gap-2 rounded-lg px-3 text-xs font-bold transition-colors md:h-8 md:flex-none",
+                    activeTab === value ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+                    isRecording && activeTab !== value && "opacity-50",
+                  )}
+                >
+                  {activeTab === value && (
+                    <motion.span
+                      layoutId="upload-tab"
+                      transition={{ type: "spring", stiffness: 480, damping: 36 }}
+                      className="absolute inset-0 rounded-lg border border-border bg-card shadow-xs"
+                    />
+                  )}
+                  <Icon className={cn("relative size-3.5", iconClass)} />
+                  <span className="relative sm:hidden">{shortLabel}</span>
+                  <span className="relative hidden sm:inline">{label}</span>
+                </button>
+              ))}
             </div>
           </div>
         </FadeIn>
 
+        <AnimatePresence>
+          {shareNotice && (
+            <motion.div
+              role="status"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="overflow-hidden"
+            >
+              <div
+                className={cn(
+                  "flex items-center gap-2.5 rounded-xl border p-3 text-sm font-medium",
+                  shareNotice.isProblem
+                    ? "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                    : "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300",
+                )}
+              >
+                {shareNotice.isProblem ? <AlertCircle className="size-4 shrink-0" /> : <CheckCircle2 className="size-4 shrink-0" />}
+                {shareNotice.text}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         <FadeIn delay={0.05}>
-          <form onSubmit={handleSubmit} className="space-y-6 rounded-xl border border-border bg-card p-6 shadow-xs">
+          <form onSubmit={handleSubmit} className="space-y-6 rounded-xl border border-border bg-card p-4 shadow-xs sm:p-6">
 
             {/* ─── Top 2-Column Section (Audio + Details) ───────────────────── */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -487,7 +548,7 @@ export default function UploadMeetingPage() {
                     onDragOver={handleDragOver}
                     onDrop={handleDrop}
                     onClick={() => fileInputRef.current?.click()}
-                    className={`flex-1 flex flex-col items-center justify-center border-2 border-dashed rounded-xl p-8 cursor-pointer transition-all min-h-[230px] ${
+                    className={`flex-1 flex flex-col items-center justify-center border-2 border-dashed rounded-xl p-5 cursor-pointer transition-all min-h-[200px] sm:min-h-[230px] sm:p-8 ${
                       file
                         ? isVideoFile(file)
                           ? "border-purple-500/50 bg-purple-500/5"
@@ -575,7 +636,8 @@ export default function UploadMeetingPage() {
                           <UploadCloud className="size-6 text-primary animate-bounce" />
                         </div>
                         <p className="text-sm font-semibold text-foreground">
-                          Drag &amp; drop audio or video here, or click to browse
+                          <span className="pointer-coarse:hidden">Drag &amp; drop audio or video here, or click to browse</span>
+                          <span className="hidden pointer-coarse:inline">Tap to choose a recording</span>
                         </p>
                         <p className="text-xs text-muted-foreground mt-1 max-w-xs">
                           Supports MP4, WEBM, M4A, MOV, MKV, MP3, WAV (Up to 2GB / 6 Hours)
@@ -720,6 +782,7 @@ export default function UploadMeetingPage() {
                 ) : (
                   <AudioStudioRecorder
                     onRecordingComplete={handleStudioRecordingComplete}
+                    onCapturingChange={setIsRecording}
                     disabled={isBusy}
                   />
                 )}
@@ -778,7 +841,7 @@ export default function UploadMeetingPage() {
                   <Cpu className="size-4 text-primary" />
                   <span>AI Transcription & Diarization Engine</span>
                 </Label>
-                <span className="text-xs text-muted-foreground">Select processing pipeline</span>
+                <span className="hidden text-xs text-muted-foreground sm:inline">Select processing pipeline</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -944,7 +1007,7 @@ export default function UploadMeetingPage() {
               </div>
             )}
 
-            <div className="flex items-center justify-end gap-3 border-t border-border pt-4">
+            <div className="flex items-center justify-end gap-3 border-t border-border pt-4 max-sm:[&>button]:h-11 max-sm:[&>button:last-child]:flex-1">
               <Button
                 type="button"
                 variant="ghost"

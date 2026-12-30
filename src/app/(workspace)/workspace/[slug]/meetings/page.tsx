@@ -46,7 +46,7 @@ export default async function MeetingsPage({ params }: MeetingsPageProps) {
         pageTitle="Meetings"
       />
 
-      <main className="flex-1 p-6 w-full">
+      <main className="flex-1 p-4 w-full sm:p-6">
         <MeetingsListClient meetings={meetings} slug={slug} />
       </main>
     </div>

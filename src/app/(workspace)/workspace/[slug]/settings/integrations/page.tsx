@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
+import { WorkspaceTopbar } from "../../_components/workspace-topbar";
 import { IntegrationsPageClient } from "./_components/integrations-page-client";
 import type { Metadata } from "next";
 
@@ -31,7 +32,14 @@ export default async function IntegrationsPage({ params }: PageProps) {
   const canManage = membership.role === "OWNER" || membership.role === "ADMIN";
 
   return (
-    <IntegrationsPageClient
+    <div className="flex flex-1 flex-col overflow-hidden">
+      <WorkspaceTopbar
+        workspaceName={membership.workspace.name}
+        workspaceSlug={slug}
+        pageTitle="Integrations"
+        className="lg:hidden"
+      />
+      <IntegrationsPageClient
       workspaceSlug={slug}
       canManage={canManage}
       integrations={membership.workspace.integrations.map((i) => ({
@@ -44,6 +52,7 @@ export default async function IntegrationsPage({ params }: PageProps) {
         teamId: i.teamId,
         isActive: i.isActive,
       }))}
-    />
+      />
+    </div>
   );
 }

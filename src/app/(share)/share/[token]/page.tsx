@@ -52,9 +52,9 @@ export default async function SharePage({ params }: SharePageProps) {
   const effectiveDuration = maxSegmentEnd > 0 ? Math.round(maxSegmentEnd) : (meeting.durationSeconds || 0);
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-background">
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-background px-safe pt-safe">
       {}
-      <header className="flex h-14 items-center justify-between border-b border-border bg-card px-6 shrink-0">
+      <header className="flex h-14 items-center justify-between border-b border-border bg-card px-4 shrink-0 sm:px-6">
         <div className="flex items-center gap-2">
           <Logo asLink={false} size={24} />
           <span className="text-[10px] font-bold bg-primary/10 text-primary px-2.5 py-0.5 rounded-full border border-primary/20">SHARED VIEW</span>

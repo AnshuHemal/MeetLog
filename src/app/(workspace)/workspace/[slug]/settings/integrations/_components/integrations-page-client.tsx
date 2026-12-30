@@ -289,13 +289,13 @@ function GoogleDriveIntegrationCard() {
       animate={{ opacity: 1, y: 0 }}
       className="relative border border-border rounded-xl bg-card overflow-hidden"
     >
-      <div className="flex items-center gap-4 p-4">
+      <div className="flex flex-wrap items-center gap-4 p-4 sm:flex-nowrap">
         <div className="size-11 rounded-xl border border-blue-500/20 bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 text-xl font-bold">
           <HardDrive className="size-5" />
         </div>
 
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1 basis-48">
+          <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-bold text-foreground">Google Drive Cloud Storage</h3>
             {status === "connected" && (
               <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full">
@@ -430,7 +430,7 @@ export function IntegrationsPageClient({ workspaceSlug, canManage, integrations 
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="max-w-2xl mx-auto px-6 py-8 space-y-6">
+      <div className="max-w-2xl mx-auto px-4 py-5 space-y-6 sm:px-6 sm:py-8">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
             <div className="size-8 rounded-lg bg-primary/10 flex items-center justify-center">

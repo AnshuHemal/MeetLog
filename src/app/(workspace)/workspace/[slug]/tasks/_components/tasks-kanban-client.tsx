@@ -6,7 +6,8 @@ import { motion, AnimatePresence } from "motion/react";
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useSensor,
   useSensors,
   useDroppable,
@@ -73,7 +74,7 @@ function DroppableColumn({
   return (
     <div
       ref={setNodeRef}
-      className={`flex flex-col h-full rounded-2xl border transition-all duration-200 overflow-hidden ${
+      className={`flex min-w-0 snap-start flex-col h-full rounded-2xl border transition-all duration-200 overflow-hidden ${
         isOver
           ? "border-primary ring-2 ring-primary/30 bg-primary/5 shadow-lg scale-[1.01]"
           : "border-border bg-card/60 shadow-2xs"
@@ -149,7 +150,7 @@ function DraggableTaskCard({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
-                className={`px-2 py-0.5 rounded border text-[10px] font-extrabold uppercase tracking-wider ${pStyle.bg} ${pStyle.text} cursor-pointer flex items-center gap-1`}
+                className={`px-2 py-0.5 pointer-coarse:py-2 rounded border text-[10px] font-extrabold uppercase tracking-wider ${pStyle.bg} ${pStyle.text} cursor-pointer flex items-center gap-1`}
               >
                 <Flag className="size-2.5" />
                 <span>{pStyle.label}</span>
@@ -198,7 +199,7 @@ function DraggableTaskCard({
             <Button
               size="icon"
               variant="ghost"
-              className="size-6 text-muted-foreground hover:text-foreground cursor-pointer"
+              className="size-9 text-muted-foreground hover:text-foreground cursor-pointer lg:size-6"
               title="Move Left"
               onClick={() =>
                 onMoveTask(
@@ -215,7 +216,7 @@ function DraggableTaskCard({
             <Button
               size="icon"
               variant="ghost"
-              className="size-6 text-muted-foreground hover:text-primary cursor-pointer"
+              className="size-9 text-muted-foreground hover:text-primary cursor-pointer lg:size-6"
               title="Move Right"
               onClick={() =>
                 onMoveTask(
@@ -245,11 +246,9 @@ export function TasksKanbanClient({
   const [activeId, setActiveId] = useState<string | null>(null);
 
   const sensors = useSensors(
-    useSensor(PointerSensor, {
-      activationConstraint: {
-        distance: 5,
-      },
-    })
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    // A short hold, so that swiping still scrolls the board
+    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } })
   );
 
   const [showModal, setShowModal] = useState(false);
@@ -349,16 +348,16 @@ export function TasksKanbanClient({
     <div className="flex-1 flex flex-col h-full bg-background overflow-hidden animate-in fade-in duration-300">
       
       {}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border p-6 bg-card shrink-0 shadow-2xs">
-        <div>
-          <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-4 border-b border-border px-4 py-3 bg-card shrink-0 shadow-2xs sm:p-6">
+        <div className="min-w-0">
+          <div className="hidden items-center gap-2 sm:flex">
             <CheckSquare className="size-5 text-primary" />
             <span className="text-[11px] font-bold text-primary uppercase tracking-widest bg-primary/10 px-2 py-0.5 rounded-md">
               Execution Hub
             </span>
           </div>
-          <h1 className="text-2xl font-extrabold text-foreground mt-1">{workspaceName} Tasks Board</h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <h1 className="truncate text-lg font-extrabold text-foreground sm:mt-1 sm:text-2xl"><span className="hidden sm:inline">{workspaceName} </span>Tasks Board</h1>
+          <p className="hidden text-xs text-muted-foreground mt-0.5 sm:block">
             Manage AI-extracted action items across all workspace meetings in unified drag-and-drop Kanban swimlanes.
           </p>
         </div>
@@ -375,25 +374,26 @@ export function TasksKanbanClient({
       </div>
 
       {}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-6 py-3.5 border-b border-border bg-muted/20 shrink-0">
-        <div className="flex items-center gap-2 flex-1 max-w-md">
+      <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-border bg-muted/20 shrink-0 sm:gap-3 sm:px-6 sm:py-3.5">
+        <div className="flex min-w-0 items-center gap-2 flex-1 max-w-md">
           <Search className="size-4 text-muted-foreground shrink-0" />
           <Input
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Filter tasks by keyword or meeting title..."
-            className="h-8 text-xs bg-background border-border"
+            className="h-9 text-xs bg-background border-border lg:h-8"
           />
         </div>
 
         <div className="flex items-center gap-3">
-          <span className="text-xs text-muted-foreground font-semibold flex items-center gap-1">
+          <span className="hidden text-xs text-muted-foreground font-semibold items-center gap-1 sm:flex">
             <Filter className="size-3.5" /> Filter Assignee:
           </span>
           <select
             value={filterAssignee}
             onChange={(e) => setFilterAssignee(e.target.value)}
-            className="h-8 text-xs bg-background border border-border rounded-md px-2 font-medium text-foreground outline-none focus:ring-1 focus:ring-primary"
+            aria-label="Filter by assignee"
+            className="h-9 max-w-36 text-xs sm:max-w-none lg:h-8 bg-background border border-border rounded-md px-2 font-medium text-foreground outline-none focus:ring-1 focus:ring-primary"
           >
             <option value="all">All Assignees ({tasks.length})</option>
             {assignees.map((name) => (
@@ -408,11 +408,17 @@ export function TasksKanbanClient({
       {}
       <DndContext
         sensors={sensors}
+        autoScroll={{ acceleration: 3 }} // The default skips a whole column on phones
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
       >
-        <div className="flex-1 overflow-x-auto p-6 scrollbar-thin">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 h-full min-w-[800px]">
+        <div
+          className={`flex-1 overflow-x-auto p-4 scroll-px-4 scrollbar-none lg:p-6 ${
+            activeId ? "" : "max-lg:snap-x max-lg:snap-mandatory"
+          }`}
+        >
+          {/* Phones show one column at a time with the next one peeking in */}
+          <div className="grid h-full grid-flow-col auto-cols-[86%] grid-rows-[minmax(0,1fr)] gap-3 sm:auto-cols-[46%] lg:min-w-[800px] lg:auto-cols-fr lg:gap-6">
             {COLUMNS.map((col) => {
               const columnTasks = filteredTasks.filter((t) => t.status === col.status);
 
@@ -462,7 +468,7 @@ export function TasksKanbanClient({
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl space-y-4"
+              className="max-h-full w-full max-w-md overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-2xl space-y-4 sm:p-6"
             >
               <h3 className="text-lg font-bold text-foreground">Create New Action Item</h3>
 

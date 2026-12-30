@@ -4,6 +4,7 @@ import React, { useState, useTransition } from "react";
 import Link from "next/link";
 import { Search, FileAudio, PlayCircle, Plus, AlertCircle, RefreshCw, List, LayoutGrid, Loader2, MoreHorizontal, Ban } from "lucide-react";
 import { toast } from "sonner";
+import { LocalTime } from "@/components/shared/local-time";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FadeIn } from "@/components/motion/fade-in";
@@ -95,9 +96,9 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
   });
 
   return (
-    <div className="space-y-6">
-      {}
-      <FadeIn direction="down" className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="space-y-4 sm:space-y-6">
+      {/* On phones the top bar has the title and the tab bar has the upload button */}
+      <FadeIn direction="down" className="hidden sm:flex sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Recordings Library</h1>
           <p className="text-sm text-muted-foreground mt-1">
@@ -112,7 +113,7 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
       </FadeIn>
 
       {}
-      <FadeIn delay={0.05} className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border border-border bg-card p-4 rounded-xl shadow-xs">
+      <FadeIn delay={0.05} className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border border-border bg-card p-3 rounded-xl shadow-xs sm:p-4">
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -124,14 +125,14 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
         </div>
 
         {}
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           {}
-          <div className="flex flex-wrap items-center gap-1.5 bg-muted p-1 rounded-lg">
+          <div className="flex min-w-0 items-center gap-1 overflow-x-auto scrollbar-none bg-muted p-1 rounded-lg lg:gap-1.5">
             {(["ALL", "COMPLETED", "TRANSCRIBING", "FAILED", "CANCELLED"] as const).map((filter) => (
               <button
                 key={filter}
                 onClick={() => setStatusFilter(filter)}
-                className={`px-3 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                className={`shrink-0 px-3 py-2 text-xs font-semibold rounded-md transition-all cursor-pointer lg:py-1 ${
                   statusFilter === filter
                     ? "bg-background text-foreground shadow-xs"
                     : "text-muted-foreground hover:text-foreground"
@@ -143,7 +144,7 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
           </div>
 
           {}
-          <div className="flex items-center gap-1 border-l border-border pl-3">
+          <div className="flex shrink-0 items-center gap-1 border-l border-border pl-3">
             <Button
               variant={viewMode === "list" ? "secondary" : "ghost"}
               size="icon"
@@ -214,7 +215,7 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-muted-foreground">
                       <span>Duration: {formatDuration(meeting.durationSeconds)}</span>
                       <span>•</span>
-                      <span>{formatUploadedDateTime(meeting.createdAt)}</span>
+                      <LocalTime>{formatUploadedDateTime(meeting.createdAt)}</LocalTime>
                       {meeting.numSpeakers && (
                         <>
                           <span>•</span>
@@ -325,7 +326,7 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
             ))}
           </div>
         ) : (
-          <div className="grid gap-6 grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+          <div className="grid gap-3 grid-cols-1 sm:gap-6 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
             {filteredMeetings.map((meeting) => {
               const isCompleted = meeting.status === "COMPLETED";
               const isTranscribing = meeting.status === "TRANSCRIBING" || meeting.status === "UPLOADED";
@@ -335,7 +336,7 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
               return (
                 <div
                   key={meeting.id}
-                  className="flex flex-col rounded-xl border border-border bg-card p-5 hover:border-primary/50 transition-all hover:shadow-xs h-[210px] justify-between group"
+                  className="flex flex-col rounded-xl border border-border bg-card p-4 hover:border-primary/50 transition-all hover:shadow-xs justify-between group sm:h-[210px] sm:p-5"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
@@ -367,7 +368,7 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
                       </div>
                     </div>
 
-                    <div className="mt-4">
+                    <div className="mt-3 mb-3 sm:mb-0 sm:mt-4">
                       {(isCompleted || isTranscribing || isCancelled) ? (
                         <Link
                           href={`/workspace/${slug}/meetings/${meeting.id}`}
@@ -382,12 +383,12 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
                         </span>
                       )}
                       <p className="text-xs text-muted-foreground mt-2 font-medium">
-                        {formatUploadedDateTime(meeting.createdAt)}
+                        <LocalTime>{formatUploadedDateTime(meeting.createdAt)}</LocalTime>
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between border-t border-border pt-4 mt-auto">
+                  <div className="flex items-center justify-between border-t border-border pt-3 mt-auto sm:pt-4">
                     <span className="text-xs text-muted-foreground font-semibold">
                       {formatDuration(meeting.durationSeconds)}
                     </span>

@@ -76,7 +76,7 @@ export function AnalyticsClient({
   }
 
   return (
-    <div className="flex-1 overflow-y-auto bg-background p-6 space-y-8 w-full animate-in fade-in duration-300">
+    <div className="flex-1 overflow-y-auto bg-background p-4 space-y-6 w-full sm:p-6 sm:space-y-8 animate-in fade-in duration-300">
       
       {}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-6">
@@ -87,7 +87,7 @@ export function AnalyticsClient({
               Executive Dashboard
             </span>
           </div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-foreground mt-2">
+          <h1 className="text-xl font-extrabold tracking-tight text-foreground mt-2 sm:text-2xl">
             Workspace Intelligence & Team Metrics
           </h1>
           <p className="text-xs text-muted-foreground mt-1">
@@ -111,7 +111,7 @@ export function AnalyticsClient({
       </div>
 
       {}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="bg-card border border-border p-5 rounded-2xl shadow-2xs space-y-2">
           <div className="flex items-center justify-between">
@@ -163,7 +163,7 @@ export function AnalyticsClient({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         
         {}
-        <div className="bg-card border border-border p-6 rounded-2xl shadow-2xs space-y-6 flex flex-col justify-between">
+        <div className="bg-card border border-border p-4 rounded-2xl sm:p-6 shadow-2xs space-y-6 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -218,7 +218,7 @@ export function AnalyticsClient({
         </div>
 
         {}
-        <div className="bg-card border border-border p-6 rounded-2xl shadow-2xs space-y-6">
+        <div className="bg-card border border-border p-4 rounded-2xl sm:p-6 shadow-2xs space-y-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <TrendingUp className="size-5 text-emerald-500" />
@@ -251,7 +251,7 @@ export function AnalyticsClient({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         
         {}
-        <div className="bg-card border border-border p-6 rounded-2xl shadow-2xs space-y-4 lg:col-span-2">
+        <div className="bg-card border border-border p-4 rounded-2xl sm:p-6 shadow-2xs space-y-4 lg:col-span-2">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <PieChart className="size-5 text-purple-500" />
@@ -279,7 +279,7 @@ export function AnalyticsClient({
         </div>
 
         {}
-        <div className="bg-card border border-border p-6 rounded-2xl shadow-2xs space-y-4 flex flex-col justify-between">
+        <div className="bg-card border border-border p-4 rounded-2xl sm:p-6 shadow-2xs space-y-4 flex flex-col justify-between">
           <div>
             <div className="flex items-center gap-2">
               <ShieldAlert className="size-5 text-amber-500" />

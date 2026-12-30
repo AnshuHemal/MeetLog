@@ -17,6 +17,8 @@ import { VolumeControl, VolumeControlHandle } from "@/components/meetings/volume
 import { formatSecondsToTime, formatDurationHuman } from "@/lib/time-utils";
 import { INSIGHTS_PENDING_MESSAGE, INSIGHTS_TIMEOUT_MS } from "@/lib/insights-status";
 import { saveOrUndo } from "@/lib/save-or-undo";
+import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
+import { useMediaSession } from "@/hooks/use-media-session";
 import ReactMarkdown from "react-markdown";
 
 interface Segment {
@@ -383,6 +385,8 @@ export function MeetingViewerClient({
 
   const [activeUsers, setActiveUsers] = useState<Array<{ id: string; name: string; image: string | null; email: string }>>([]);
   const [mobileInsightsOpen, setMobileInsightsOpen] = useState(false);
+  // Touch screens have no hover, so a tap shows the tools of one sentence.
+  const [tappedSegmentId, setTappedSegmentId] = useState<string | null>(null);
 
   useEffect(() => {
     if (isReadOnly) return;
@@ -831,6 +835,14 @@ export function MeetingViewerClient({
     const target = Math.min(audioDuration, currentTime + 10);
     seekTo(target);
   };
+
+  useMediaSession({
+    title: meeting.title,
+    isPlaying,
+    onTogglePlay: togglePlay,
+    onSkipBackward: skipBackward,
+    onSkipForward: skipForward,
+  });
 
   const handleTimelineChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const time = parseFloat(e.target.value);
@@ -1522,23 +1534,30 @@ export function MeetingViewerClient({
           
           {}
           {/* Header Topbar */}
-          <div className="flex items-center justify-between border-b border-border px-6 py-3 shrink-0 bg-muted/20 gap-4">
-            <div className="flex items-center gap-2 min-w-0 shrink-0">
-              <Button variant="ghost" size="icon" asChild className="size-8 shrink-0">
-                <Link href={`/workspace/${workspaceSlug}`}>
-                  <ChevronLeft className="size-4" />
-                </Link>
-              </Button>
-              <h2 className="text-sm font-semibold text-foreground truncate max-w-[160px] sm:max-w-[220px] lg:max-w-xs">{meeting.title}</h2>
+          {/* On phones and tablets this wraps into two rows: title and actions, then search and toggles. */}
+          <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/20 px-3 py-2 shrink-0 lg:flex-nowrap lg:justify-between lg:gap-4 lg:px-6 lg:py-3">
+            <div className="order-1 flex min-w-0 flex-1 items-center gap-1 lg:order-none lg:flex-initial lg:gap-2">
+              {!isReadOnly && (
+                <Button variant="ghost" size="icon" asChild className="size-10 shrink-0 lg:size-8">
+                  <Link href={`/workspace/${workspaceSlug}/meetings`} aria-label="Back to meetings">
+                    <ChevronLeft className="size-5 lg:size-4" />
+                  </Link>
+                </Button>
+              )}
+              {/* On most desktops the bar above already shows the title, and this row needs the space. */}
+              <h2 className={`truncate text-[15px] font-semibold text-foreground lg:max-w-xs lg:text-sm ${isReadOnly ? "" : "lg:hidden 2xl:block"}`}>
+                {meeting.title}
+              </h2>
             </div>
+            <div aria-hidden className="order-3 h-0 basis-full lg:hidden" />
             
-            <div className="flex items-center gap-2 justify-end min-w-0 flex-1">
+            <div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:items-center lg:justify-end lg:gap-2">
               {/* Auto Scroll Toggle */}
               <Button
                 onClick={() => setAutoScroll(!autoScroll)}
                 variant="ghost"
                 size="sm"
-                className={`h-8 text-xs flex items-center gap-1.5 cursor-pointer px-2.5 rounded-lg border shrink-0 transition-all ${
+                className={`order-5 h-9 text-xs flex items-center gap-1.5 cursor-pointer px-2.5 rounded-lg border shrink-0 transition-all lg:order-none lg:h-8 ${
                   autoScroll
                     ? "bg-primary/10 text-primary border-primary/20 hover:bg-primary/15"
                     : "bg-card text-muted-foreground border-border hover:bg-muted/10"
@@ -1549,7 +1568,7 @@ export function MeetingViewerClient({
                   {autoScroll && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>}
                   <span className={`relative inline-flex rounded-full h-2 w-2 ${autoScroll ? "bg-primary" : "bg-muted-foreground/60"}`}></span>
                 </span>
-                <span className="text-[11px] font-semibold hidden md:inline">Follow Text</span>
+                <span className="text-[11px] font-semibold lg:max-xl:hidden">Follow<span className="hidden xl:inline"> Text</span></span>
               </Button>
 
               {/* Toggle Video Player if Video Recording */}
@@ -1558,7 +1577,7 @@ export function MeetingViewerClient({
                   onClick={() => setShowVideo(!showVideo)}
                   variant="ghost"
                   size="sm"
-                  className={`h-8 text-xs flex items-center gap-1.5 cursor-pointer px-2.5 rounded-lg border shrink-0 transition-all ${
+                  className={`order-5 h-9 text-xs flex items-center gap-1.5 cursor-pointer px-2.5 rounded-lg border shrink-0 transition-all lg:order-none lg:h-8 ${
                     showVideo
                       ? "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30 hover:bg-purple-500/15"
                       : "bg-card text-muted-foreground border-border hover:bg-muted/10"
@@ -1571,11 +1590,11 @@ export function MeetingViewerClient({
               )}
 
               {/* Search Bar with dedicated responsive width and focus expansion */}
-              <div className="relative w-40 sm:w-52 md:w-64 transition-all focus-within:w-52 sm:focus-within:w-72 shrink-0">
-                <Search className="absolute left-2.5 top-2.5 size-3.5 text-muted-foreground pointer-events-none" />
+              <div className="relative order-4 min-w-0 flex-1 transition-all lg:order-none lg:w-64 lg:flex-initial lg:focus-within:w-72">
+                <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground pointer-events-none" />
                 <Input
                   placeholder="Search transcript..."
-                  className="pl-8 pr-7 h-8 text-xs bg-card w-full"
+                  className="pl-8 pr-7 h-9 text-xs bg-card w-full lg:h-8"
                   value={searchInputValue}
                   onChange={(e) => setSearchInputValue(e.target.value)}
                 />
@@ -1586,7 +1605,7 @@ export function MeetingViewerClient({
                       setDebouncedSearchQuery("");
                       setIsSearching(false);
                     }}
-                    className="absolute right-2 top-2 size-4 text-muted-foreground hover:text-foreground text-xs font-bold rounded-full flex items-center justify-center cursor-pointer"
+                    className="absolute right-0 top-1/2 size-8 -translate-y-1/2 text-muted-foreground hover:text-foreground text-xs font-bold rounded-full flex items-center justify-center cursor-pointer"
                     title="Clear search"
                   >
                     ×
@@ -1596,7 +1615,7 @@ export function MeetingViewerClient({
 
               {}
               {!isReadOnly && activeUsers.length > 0 && (
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="hidden items-center gap-1 shrink-0 xl:flex">
                   <div className="flex -space-x-1.5 overflow-hidden">
                     {activeUsers.slice(0, 3).map((user) => (
                       <Avatar key={user.id} className="size-6 border-2 border-background ring-1 ring-border shadow-xs" title={user.name}>
@@ -1623,7 +1642,8 @@ export function MeetingViewerClient({
                   disabled={isRetranscribing}
                   variant="outline"
                   size="sm"
-                  className="h-8 text-xs flex items-center gap-1.5 cursor-pointer bg-card px-2.5 border-border hover:border-primary/50 hover:bg-primary/5 transition-all text-foreground"
+                  className="order-2 h-9 text-xs flex items-center gap-1.5 cursor-pointer bg-card px-2.5 border-border hover:border-primary/50 hover:bg-primary/5 transition-all text-foreground lg:order-none lg:h-8"
+                  aria-label="Re-transcribe"
                   title="Transcribe this recording again"
                 >
                   {isRetranscribing ? (
@@ -1631,25 +1651,26 @@ export function MeetingViewerClient({
                   ) : (
                     <Sparkles className="size-3.5 text-primary" />
                   )}
-                  <span className="hidden sm:inline font-medium">Re-transcribe</span>
+                  <span className="hidden 2xl:inline font-medium">Re-transcribe</span>
                 </Button>
               )}
 
               {!isReadOnly && (
-                <div className="relative">
+                <div className="relative order-2 lg:order-none">
                   <Button
                     onClick={() => setShowShareMenu(!showShareMenu)}
                     variant="outline"
                     size="sm"
-                    className="h-8 text-xs flex items-center gap-1.5 cursor-pointer bg-card px-2.5"
+                    className="h-9 text-xs flex items-center gap-1.5 cursor-pointer bg-card px-2.5 lg:h-8"
+                    aria-label="Share"
                     title="Share Meeting"
                   >
                     <Share className="size-3.5 text-muted-foreground" />
-                    <span className="hidden sm:inline">Share</span>
+                    <span className="hidden 2xl:inline">Share</span>
                   </Button>
 
                   {showShareMenu && (
-                    <div className="absolute right-0 mt-2 w-72 rounded-xl border border-border bg-card p-4 shadow-lg z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+                    <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-1.5rem)] max-sm:-right-11 rounded-xl border border-border bg-card p-4 shadow-lg z-50 animate-in fade-in slide-in-from-top-1 duration-150">
                       <div className="space-y-4">
                         <div className="flex items-center justify-between border-b border-border pb-2.5">
                           <span className="text-xs font-bold text-foreground">Share this meeting</span>
@@ -1714,11 +1735,12 @@ export function MeetingViewerClient({
                   onClick={() => setIsExportModalOpen(true)}
                   variant="outline"
                   size="sm"
-                  className="h-8 text-xs flex items-center gap-1.5 cursor-pointer bg-card px-2.5 rounded-lg border-border hover:border-primary/50 hover:bg-primary/5 transition-all text-foreground shadow-xs"
+                  className="order-2 h-9 text-xs flex items-center gap-1.5 cursor-pointer bg-card px-2.5 rounded-lg border-border hover:border-primary/50 hover:bg-primary/5 transition-all text-foreground shadow-xs lg:order-none lg:h-8"
+                  aria-label="Export"
                   title="Export Meeting Document (.doc, .pdf, .md) for MoM & AI Analysis"
                 >
                   <Download className="size-3.5 text-primary" />
-                  <span className="hidden sm:inline font-semibold">Export</span>
+                  <span className="hidden 2xl:inline font-semibold">Export</span>
                 </Button>
               )}
             </div>
@@ -1726,11 +1748,11 @@ export function MeetingViewerClient({
 
           {}
           {allSpeakers.length > 1 && (
-            <div className="flex items-center gap-2 px-6 py-2.5 bg-muted/10 border-b border-border shrink-0 text-xs overflow-x-auto scrollbar-none">
-              <span className="text-muted-foreground font-semibold shrink-0 mr-1">Filter speakers:</span>
+            <div className="flex items-center gap-2 px-3 py-2.5 bg-muted/10 border-b border-border shrink-0 text-xs overflow-x-auto scrollbar-none lg:px-6">
+              <span className="hidden text-muted-foreground font-semibold shrink-0 mr-1 lg:inline">Filter speakers:</span>
               <button
                 onClick={() => setSelectedSpeakers([])}
-                className={`px-3 py-1 rounded-full font-bold transition-all shrink-0 cursor-pointer ${
+                className={`px-3 py-1 pointer-coarse:py-2 rounded-full font-bold transition-all shrink-0 cursor-pointer ${
                   selectedSpeakers.length === 0
                     ? "bg-primary text-primary-foreground shadow-xs"
                     : "bg-secondary text-secondary-foreground hover:bg-muted"
@@ -1751,7 +1773,7 @@ export function MeetingViewerClient({
                           : [...prev, sp.id]
                       );
                     }}
-                    className={`px-3 py-1 rounded-full font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1.5 border text-xs ${
+                    className={`px-3 py-1 pointer-coarse:py-2 rounded-full font-bold transition-all shrink-0 cursor-pointer flex items-center gap-1.5 border text-xs ${
                       isCurrentlySpeaking
                         ? "ring-2 ring-primary ring-offset-1 scale-[1.02] shadow-xs"
                         : ""
@@ -1773,7 +1795,7 @@ export function MeetingViewerClient({
           {}
           <div
             ref={transcriptContainerRef}
-            className="flex-1 overflow-y-auto px-6 py-6 space-y-6 relative"
+            className="flex-1 overflow-y-auto px-3 py-4 space-y-3 relative lg:px-6 lg:py-6 lg:space-y-6"
           >
             {/* ─── Synchronized Video Studio Screen ─── */}
             {isVideoMedia && showVideo && (
@@ -1849,7 +1871,7 @@ export function MeetingViewerClient({
 
             {}
             {isSearching && (
-              <div className="sticky top-0 z-30 -mx-6 -mt-6 mb-4 px-6 pt-3 pb-2.5 bg-background/95 backdrop-blur-md border-b border-primary/20 shadow-xs animate-in fade-in duration-150">
+              <div className="sticky top-0 z-30 -mx-3 -mt-4 mb-4 px-3 pt-3 pb-2.5 lg:-mx-6 lg:-mt-6 lg:px-6 bg-background/95 backdrop-blur-md border-b border-primary/20 shadow-xs animate-in fade-in duration-150">
                 <div className="flex items-center justify-between text-xs text-primary font-semibold mb-1.5">
                   <span className="flex items-center gap-2">
                     <Loader2 className="size-3.5 animate-spin text-primary" />
@@ -1866,7 +1888,7 @@ export function MeetingViewerClient({
 
             {}
             {!isSearching && debouncedSearchQuery.length >= 2 && (
-              <div className="sticky top-0 z-30 -mx-6 -mt-6 mb-4 px-6 py-2.5 bg-background/95 backdrop-blur-md border-b border-border flex items-center justify-between shadow-xs animate-in fade-in duration-150">
+              <div className="sticky top-0 z-30 -mx-3 -mt-4 mb-4 px-3 py-2.5 lg:-mx-6 lg:-mt-6 lg:px-6 bg-background/95 backdrop-blur-md border-b border-border flex items-center justify-between shadow-xs animate-in fade-in duration-150">
                 <div className="flex items-center gap-2 text-xs">
                   <span className="font-semibold text-foreground">
                     Found <span className="text-primary font-bold">{filteredSegments.length}</span> matching {filteredSegments.length === 1 ? "sentence" : "sentences"} for &ldquo;<span className="text-primary font-bold">{debouncedSearchQuery}</span>&rdquo;
@@ -1927,7 +1949,10 @@ export function MeetingViewerClient({
                 <div
                   key={seg.id}
                   id={`segment-${seg.id}`}
-                  className={`group flex items-start gap-4 rounded-xl p-3 border transition-all duration-200 ${highlightClasses}`}
+                  onClick={() => {
+                    if (window.matchMedia("(pointer: coarse)").matches) setTappedSegmentId(seg.id);
+                  }}
+                  className={`group flex items-start gap-3 rounded-xl p-3 border transition-all duration-200 lg:gap-4 ${highlightClasses}`}
                 >
                   {}
                   <button
@@ -1971,8 +1996,8 @@ export function MeetingViewerClient({
                   </button>
 
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-4 border-b border-border/40 pb-1.5 mb-1.5">
-                      <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border/40 pb-1.5 mb-1.5">
+                      <div className="flex min-w-0 items-center gap-2">
                         {}
                         {!isReadOnly && editingSpeakerId === seg.speakerId ? (
                           <div className="flex items-center gap-1.5 mt-0.5">
@@ -2003,7 +2028,7 @@ export function MeetingViewerClient({
                                 setEditingSpeakerName(displayName);
                               }
                             }}
-                            className={`font-bold text-xs hover:text-primary transition-colors cursor-pointer ${
+                            className={`truncate font-bold text-xs hover:text-primary transition-colors cursor-pointer ${
                               isActive ? "text-primary scale-[1.02] transform origin-left" : "text-foreground"
                             }`}
                           >
@@ -2036,7 +2061,13 @@ export function MeetingViewerClient({
 
                       {}
                       {!isReadOnly && (
-                        <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div
+                          className={`items-center gap-1.5 transition-opacity max-lg:w-full max-lg:flex-wrap ${
+                            tappedSegmentId === seg.id
+                              ? "flex animate-in fade-in slide-in-from-top-1 duration-200"
+                              : "hidden opacity-0 group-hover:opacity-100 lg:flex"
+                          }`}
+                        >
                           {}
                           <button
                             onClick={() =>
@@ -2048,7 +2079,7 @@ export function MeetingViewerClient({
                                 speakerName: displayName,
                               })
                             }
-                            className="h-6 px-2 text-[10px] font-bold gap-1 rounded-md border border-border bg-card hover:bg-primary/10 hover:text-primary hover:border-primary/30 transition-colors flex items-center cursor-pointer shadow-2xs"
+                            className="h-9 px-3 text-xs font-bold gap-1 rounded-md border border-border bg-card hover:bg-primary/10 hover:text-primary hover:border-primary/30 transition-colors flex items-center cursor-pointer shadow-2xs lg:h-6 lg:px-2 lg:text-[10px]"
                             title="Create Shareable Audio Clip"
                           >
                             <Scissors className="size-3 text-primary" />
@@ -2056,31 +2087,31 @@ export function MeetingViewerClient({
                           </button>
 
                           {}
-                          <div className="flex items-center gap-1 border border-border bg-card px-1.5 py-0.5 rounded-lg shadow-2xs">
+                          <div className="flex h-9 items-center gap-2 border border-border bg-card px-2 rounded-lg shadow-2xs lg:h-auto lg:gap-1 lg:px-1.5 lg:py-0.5">
                             <button
                               onClick={() => handleSaveHighlight(seg.id, "yellow")}
-                              className={`size-3 rounded-full bg-yellow-400 hover:scale-125 transition-transform cursor-pointer border ${
+                              className={`size-5 lg:size-3 rounded-full bg-yellow-400 hover:scale-125 transition-transform cursor-pointer border ${
                                 seg.highlightColor === "yellow" ? "ring-2 ring-primary ring-offset-1" : "border-border/30"
                               }`}
                               title="Highlight Yellow"
                             />
                             <button
                               onClick={() => handleSaveHighlight(seg.id, "pink")}
-                              className={`size-3 rounded-full bg-pink-400 hover:scale-125 transition-transform cursor-pointer border ${
+                              className={`size-5 lg:size-3 rounded-full bg-pink-400 hover:scale-125 transition-transform cursor-pointer border ${
                                 seg.highlightColor === "pink" ? "ring-2 ring-primary ring-offset-1" : "border-border/30"
                               }`}
                               title="Highlight Pink"
                             />
                             <button
                               onClick={() => handleSaveHighlight(seg.id, "green")}
-                              className={`size-3 rounded-full bg-emerald-400 hover:scale-125 transition-transform cursor-pointer border ${
+                              className={`size-5 lg:size-3 rounded-full bg-emerald-400 hover:scale-125 transition-transform cursor-pointer border ${
                                 seg.highlightColor === "green" ? "ring-2 ring-primary ring-offset-1" : "border-border/30"
                               }`}
                               title="Highlight Green"
                             />
                             <button
                               onClick={() => handleSaveHighlight(seg.id, "blue")}
-                              className={`size-3 rounded-full bg-sky-400 hover:scale-125 transition-transform cursor-pointer border ${
+                              className={`size-5 lg:size-3 rounded-full bg-sky-400 hover:scale-125 transition-transform cursor-pointer border ${
                                 seg.highlightColor === "blue" ? "ring-2 ring-primary ring-offset-1" : "border-border/30"
                               }`}
                               title="Highlight Blue"
@@ -2088,7 +2119,7 @@ export function MeetingViewerClient({
                             {seg.highlightColor && (
                               <button
                                 onClick={() => handleSaveHighlight(seg.id, null)}
-                                className="size-3 rounded-full bg-muted border border-border hover:bg-muted-foreground/30 flex items-center justify-center cursor-pointer"
+                                className="size-5 lg:size-3 rounded-full bg-muted border border-border hover:bg-muted-foreground/30 flex items-center justify-center cursor-pointer"
                                 title="Clear Highlight"
                               >
                                 <Trash2 className="size-2 text-muted-foreground" />
@@ -2104,7 +2135,7 @@ export function MeetingViewerClient({
                               setEditingNoteSegmentId(seg.id);
                               setEditingNoteText(seg.noteText || "");
                             }}
-                            className={`size-6 rounded-md cursor-pointer hover:bg-muted ${
+                            className={`size-9 lg:size-6 rounded-md cursor-pointer hover:bg-muted ${
                               seg.noteText ? "text-primary bg-primary/5" : "text-muted-foreground"
                             }`}
                             title={seg.noteText ? "Edit sticky note" : "Add sticky note"}
@@ -2120,7 +2151,7 @@ export function MeetingViewerClient({
                               setEditingSegmentId(seg.id);
                               setEditingSegmentText(seg.text);
                             }}
-                            className="size-6 rounded-md cursor-pointer hover:bg-muted text-muted-foreground"
+                            className="size-9 lg:size-6 rounded-md cursor-pointer hover:bg-muted text-muted-foreground"
                             title="Edit text"
                           >
                             <Edit2 className="size-3" />
@@ -2196,7 +2227,7 @@ export function MeetingViewerClient({
                             <p className="leading-relaxed select-text">{seg.noteText}</p>
                           </div>
                           {!isReadOnly && (
-                            <div className="flex items-center gap-0.5 shrink-0 ml-1 opacity-0 group-hover/note:opacity-100 transition-opacity duration-150">
+                            <div className="flex items-center gap-0.5 shrink-0 ml-1 opacity-0 group-hover/note:opacity-100 pointer-coarse:opacity-100 transition-opacity duration-150">
                               {}
                               <button
                                 onClick={() => {
@@ -2260,65 +2291,34 @@ export function MeetingViewerClient({
         </div>
 
         {}
-        <div className="w-[480px] hidden md:flex flex-col border-l border-border bg-muted/10 overflow-hidden">
+        <div className="hidden w-[380px] flex-col border-l border-border bg-muted/10 overflow-hidden lg:flex xl:w-[480px]">
           {renderInsightsDashboard()}
         </div>
 
       </div>
 
       {}
-      {!isReadOnly && (
-        <div className="md:hidden fixed bottom-28 right-4 z-40">
-          <Button
-            onClick={() => setMobileInsightsOpen(true)}
-            className="rounded-full shadow-lg bg-primary text-primary-foreground hover:bg-primary/95 flex items-center gap-1.5 h-10 px-4 text-xs font-bold cursor-pointer animate-pulse ring-4 ring-primary/10"
-          >
-            <Sparkles className="size-4" />
-            <span>AI Insights</span>
-          </Button>
-        </div>
-      )}
+      <Drawer open={mobileInsightsOpen} onOpenChange={setMobileInsightsOpen}>
+        <DrawerContent className="h-[82dvh] max-h-[82dvh]! rounded-t-3xl! border-border bg-card lg:hidden">
+          <DrawerTitle className="px-5 pb-2 pt-3 text-base font-bold">Insights</DrawerTitle>
+          <DrawerDescription className="sr-only">Summary, chapters and action items of this meeting</DrawerDescription>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden pb-safe">{renderInsightsDashboard()}</div>
+        </DrawerContent>
+      </Drawer>
 
-      {}
-      {mobileInsightsOpen && (
-        <div className="md:hidden fixed inset-0 z-50 flex items-end justify-center">
-          {}
-          <div
-            className="absolute inset-0 bg-background/60 backdrop-blur-xs transition-opacity duration-300 animate-in fade-in"
-            onClick={() => setMobileInsightsOpen(false)}
-          />
-          {}
-          <div className="relative w-full bg-card border-t border-border rounded-t-2xl shadow-2xl flex flex-col h-[70vh] max-h-[80vh] z-10 animate-in slide-in-from-bottom duration-300">
-            {}
-            <div className="flex items-center justify-between px-5 py-3 border-b border-border bg-muted/20 shrink-0">
-              <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">AI Insights & Dashboard</span>
-              <button
-                onClick={() => setMobileInsightsOpen(false)}
-                className="text-xs font-bold text-muted-foreground hover:text-foreground cursor-pointer px-2 py-1 rounded bg-muted/60"
-              >
-                Close
-              </button>
-            </div>
-
-            {}
-            <div className="flex-1 overflow-y-auto flex flex-col">
-              {renderInsightsDashboard()}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {}
-      <footer className="h-24 md:h-20 border-t border-border bg-card px-4 md:px-6 flex flex-col md:flex-row items-center justify-center md:justify-between gap-2 md:gap-4 shrink-0">
+      {/* Phones: timeline on top, buttons below. Desktops: one row. */}
+      <footer className="shrink-0 border-t border-border bg-card px-4 pb-safe lg:px-6">
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-x-3 gap-y-1 py-2 lg:flex lg:h-20 lg:justify-between lg:gap-4 lg:py-0">
         
         {}
-        <div className="flex items-center justify-between md:justify-start w-full md:w-auto gap-3 shrink-0">
-          <div className="flex items-center gap-1.5">
+        <div className="col-start-2 row-start-2 flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-3 lg:gap-1.5">
             <Button
               onClick={skipBackward}
               variant="ghost"
               size="icon"
-              className="size-8 rounded-full text-muted-foreground hover:text-foreground cursor-pointer"
+              className="size-10 rounded-full text-muted-foreground hover:text-foreground cursor-pointer lg:size-8"
+              aria-label="Back 10 seconds"
               title="Skip backward 10s (ArrowLeft)"
             >
               <RotateCcw className="size-4.5" />
@@ -2327,7 +2327,7 @@ export function MeetingViewerClient({
             <Button
               onClick={togglePlay}
               size="icon"
-              className="size-11 rounded-full bg-primary text-primary-foreground hover:bg-primary/95 flex items-center justify-center shrink-0 shadow cursor-pointer transition-transform active:scale-95"
+              className="size-12 rounded-full bg-primary text-primary-foreground hover:bg-primary/95 flex items-center justify-center shrink-0 shadow cursor-pointer transition-transform active:scale-95"
               aria-label={isPlaying ? "Pause" : "Play"}
               title="Play/Pause (Spacebar)"
             >
@@ -2344,22 +2344,23 @@ export function MeetingViewerClient({
               onClick={skipForward}
               variant="ghost"
               size="icon"
-              className="size-8 rounded-full text-muted-foreground hover:text-foreground cursor-pointer"
+              className="size-10 rounded-full text-muted-foreground hover:text-foreground cursor-pointer lg:size-8"
+              aria-label="Forward 10 seconds"
               title="Skip forward 10s (ArrowRight)"
             >
               <RotateCw className="size-4.5" />
             </Button>
           </div>
           
-          <div className="text-right md:text-left min-w-0">
-            <p className="hidden md:block text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">Currently Playing</p>
-            <p className="text-xs font-semibold truncate text-foreground w-[120px] sm:w-[150px]" title={meeting.title}>{meeting.title}</p>
+          <div className="hidden min-w-0 lg:block">
+            <p className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">Currently Playing</p>
+            <p className="text-xs font-semibold truncate text-foreground w-[150px]" title={meeting.title}>{meeting.title}</p>
           </div>
         </div>
 
         {}
-        <div className="w-full flex-1 flex items-center gap-3">
-          <span className="text-xs font-semibold font-mono text-muted-foreground min-w-[54px] text-right shrink-0 select-none">
+        <div className="col-span-3 row-start-1 flex w-full flex-1 items-center gap-2 lg:gap-3">
+          <span className="text-xs font-semibold font-mono text-muted-foreground min-w-[42px] lg:min-w-[54px] text-right shrink-0 select-none">
             {formatTime(currentTime)}
           </span>
           
@@ -2373,24 +2374,37 @@ export function MeetingViewerClient({
             />
           </div>
 
-          <span className="text-xs font-semibold font-mono text-muted-foreground min-w-[54px] shrink-0 select-none">
+          <span className="text-xs font-semibold font-mono text-muted-foreground min-w-[42px] lg:min-w-[54px] shrink-0 select-none">
             {formatTime(audioDuration)}
           </span>
         </div>
 
         {/* Playback Speed & Volume */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="col-start-1 row-start-2 flex items-center gap-2 shrink-0">
           <Button
             onClick={togglePlaybackSpeed}
             variant="outline"
             size="sm"
-            className="h-8 px-2 text-xs font-mono font-bold rounded-lg border-border bg-card hover:bg-muted text-foreground cursor-pointer transition-all shrink-0"
+            className="h-9 min-w-12 px-2 text-xs lg:h-8 lg:min-w-0 font-mono font-bold rounded-lg border-border bg-card hover:bg-muted text-foreground cursor-pointer transition-all shrink-0"
             title="Change Playback Speed (1x, 1.25x, 1.5x, 2x, 0.75x)"
           >
             {playbackSpeed}x
           </Button>
-          <VolumeControl ref={volumeControlRef} audioRef={audioRef} initialVolume={0.8} />
+          {/* Phones have their own volume buttons */}
+          <div className="hidden lg:block">
+            <VolumeControl ref={volumeControlRef} audioRef={audioRef} initialVolume={0.8} />
+          </div>
         </div>
+
+        <Button
+          onClick={() => setMobileInsightsOpen(true)}
+          size="sm"
+          className="col-start-3 row-start-2 h-9 gap-1.5 justify-self-end rounded-lg px-3 text-xs font-semibold lg:hidden"
+        >
+          <Sparkles className="size-3.5" />
+          Insights
+        </Button>
+      </div>
 
       </footer>
 

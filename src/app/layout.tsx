@@ -6,6 +6,9 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { getUserTheme } from "@/lib/theme-actions";
 import { NavigationProgress } from "@/components/shared/navigation-progress";
+import { InstallEventCapture } from "@/components/pwa/install-event-capture";
+import { PwaProvider } from "@/components/pwa/pwa-provider";
+import { PWA_COLORS, appleSplashScreens } from "@/config/pwa";
 import { siteConfig } from "@/config/site";
 import "./globals.css";
 
@@ -85,21 +88,35 @@ export const metadata: Metadata = {
   icons: {
     icon: [
       { url: "/logo.svg", type: "image/svg+xml" },
-      { url: "/logo.svg", sizes: "any" },
+      { url: "/icons/favicon-32.png", sizes: "32x32", type: "image/png" },
     ],
-    shortcut: "/logo.svg",
-    apple: "/logo.svg",
+    shortcut: "/icons/favicon-32.png",
+    apple: { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }, // iPhones ignore SVG icons
   },
+
+  appleWebApp: {
+    capable: true,
+    title: siteConfig.name,
+    statusBarStyle: "default",
+    startupImage: appleSplashScreens.map(({ width, height, ratio }) => ({
+      url: `/splash/apple-splash-${width * ratio}x${height * ratio}.png`,
+      media: `(device-width: ${width}px) and (device-height: ${height}px) and (-webkit-device-pixel-ratio: ${ratio}) and (orientation: portrait)`,
+    })),
+  },
+  // Next.js writes only the newer name of this tag; iPhones need this one for the launch screens.
+  other: { "apple-mobile-web-app-capable": "yes" },
 };
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
+    { media: "(prefers-color-scheme: light)", color: PWA_COLORS.light },
+    { media: "(prefers-color-scheme: dark)", color: PWA_COLORS.dark },
   ],
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
 };
 
 const jsonLd = {
@@ -153,6 +170,7 @@ export default async function RootLayout({
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
+        <InstallEventCapture />
       </head>
       <body
         className="min-h-full flex flex-col bg-background text-foreground"
@@ -170,7 +188,7 @@ export default async function RootLayout({
             <NavigationProgress />
           </Suspense>
 
-          {children}
+          <PwaProvider>{children}</PwaProvider>
         </ThemeProvider>
 
         {}

@@ -7,6 +7,7 @@ import {
   Sparkles, Send, Bot, User, ArrowRight, Clock,
   Loader2, RefreshCw, FileText, CheckCircle2, MessageSquare, ExternalLink
 } from "lucide-react";
+import { LocalTime } from "@/components/shared/local-time";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -194,19 +195,19 @@ export function AIChatClient({
     <div className="flex-1 flex flex-col h-full bg-background overflow-hidden animate-in fade-in duration-300">
       
       {}
-      <div className="flex items-center justify-between border-b border-border p-6 bg-card shrink-0 shadow-2xs">
-        <div className="flex items-center gap-3">
-          <div className="size-10 rounded-xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center shadow-xs">
+      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 bg-card shrink-0 shadow-2xs sm:p-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="size-10 shrink-0 rounded-xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center shadow-xs">
             <Sparkles className="size-5" />
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="text-xl font-extrabold text-foreground">{workspaceName} AI Assistant</h1>
-              <span className="text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full uppercase tracking-wider">
+              <h1 className="truncate text-base font-extrabold text-foreground sm:text-xl">{workspaceName} AI Assistant</h1>
+              <span className="hidden shrink-0 text-[10px] font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full uppercase tracking-wider md:inline">
                 RAG Database Sync
               </span>
             </div>
-            <p className="text-xs text-muted-foreground mt-0.5">
+            <p className="hidden text-xs text-muted-foreground mt-0.5 sm:block">
               Synthesizes insights across all recorded transcripts with interactive timestamp citations.
             </p>
           </div>
@@ -215,16 +216,17 @@ export function AIChatClient({
         <Button
           variant="outline"
           size="sm"
-          className="h-8 text-xs gap-1.5 cursor-pointer"
+          className="h-9 shrink-0 text-xs gap-1.5 cursor-pointer sm:h-8"
+          aria-label="Clear chat"
           onClick={handleClearChat}
         >
           <RefreshCw className="size-3.5" />
-          <span>Clear Chat</span>
+          <span className="hidden sm:inline">Clear Chat</span>
         </Button>
       </div>
 
       {}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto p-6 space-y-6 w-full">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-5 space-y-6 w-full sm:p-6">
         
         {}
         {messages.length <= 1 && (
@@ -254,7 +256,7 @@ export function AIChatClient({
             {}
             <div className="flex items-center justify-center my-4">
               <span className="text-[11px] font-bold text-muted-foreground bg-muted/60 border border-border px-3 py-1 rounded-full shadow-3xs uppercase tracking-wider">
-                {group.dateLabel}
+                <LocalTime>{group.dateLabel}</LocalTime>
               </span>
             </div>
 
@@ -284,7 +286,7 @@ export function AIChatClient({
                     <span className="text-xs font-bold text-foreground">
                       {msg.sender === "user" ? "You" : "Workspace AI"}
                     </span>
-                    <span className="text-[10px] text-muted-foreground font-mono">{formatTimeOnly(msg.createdAt)}</span>
+                    <LocalTime className="text-[10px] text-muted-foreground font-mono">{formatTimeOnly(msg.createdAt)}</LocalTime>
                   </div>
 
                   <div
@@ -342,13 +344,13 @@ export function AIChatClient({
       </div>
 
       {}
-      <div className="border-t border-border p-4 bg-card shrink-0 w-full">
+      <div className="border-t border-border p-3 bg-card shrink-0 w-full sm:p-4">
         <form
           onSubmit={(e) => {
             e.preventDefault();
             handleSend();
           }}
-          className="flex items-center gap-3 w-full"
+          className="flex items-center gap-2 w-full sm:gap-3"
         >
           <Input
             value={input}
@@ -360,9 +362,10 @@ export function AIChatClient({
           <Button
             type="submit"
             disabled={!input.trim() || loading}
-            className="h-11 px-5 font-bold gap-2 shrink-0 cursor-pointer"
+            aria-label="Ask AI"
+            className="h-11 px-3.5 font-bold gap-2 shrink-0 cursor-pointer sm:px-5"
           >
-            <span>Ask AI</span>
+            <span className="hidden sm:inline">Ask AI</span>
             {loading ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
           </Button>
         </form>

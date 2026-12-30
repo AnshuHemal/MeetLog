@@ -2,12 +2,10 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { isAppAdmin } from "@/lib/access";
-import { WorkspaceSidebar } from "./_components/workspace-sidebar";
+import { WorkspaceShell } from "./_components/workspace-shell";
 import { WorkspaceProvider } from "@/components/providers/workspace-provider";
-import { MobileSidebarProvider } from "@/components/providers/mobile-sidebar-provider";
 import type { WorkspaceRole } from "@/generated/prisma/enums";
 import { GlobalShortcutsProvider } from "@/components/shared/global-shortcuts-provider";
-import { GlobalTranscriptionDock } from "@/components/shared/global-transcription-dock";
 
 interface WorkspaceLayoutProps {
   children: React.ReactNode;
@@ -64,27 +62,21 @@ export default async function WorkspaceLayout({
         members:       memberList,
       }}
     >
-      <MobileSidebarProvider>
-        <GlobalShortcutsProvider>
-          <div className="flex h-screen overflow-hidden">
-            <WorkspaceSidebar
-              workspace={{
-                id: workspace.id,
-                name: workspace.name,
-                slug: workspace.slug,
-                logo: workspace.logo,
-              }}
-              userWorkspaces={userWorkspaces.map((m) => m.workspace)}
-              currentUserRole={membership.role as WorkspaceRole}
-              isAppAdmin={isAppAdmin(user)}
-            />
-            <div className="flex flex-1 flex-col overflow-hidden">
-              {children}
-            </div>
-          </div>
-          <GlobalTranscriptionDock workspaceSlug={workspace.slug} />
-        </GlobalShortcutsProvider>
-      </MobileSidebarProvider>
+      <GlobalShortcutsProvider>
+        <WorkspaceShell
+          workspace={{
+            id: workspace.id,
+            name: workspace.name,
+            slug: workspace.slug,
+            logo: workspace.logo,
+          }}
+          userWorkspaces={userWorkspaces.map((m) => m.workspace)}
+          isAppAdmin={isAppAdmin(user)}
+          user={{ name: user.name, email: user.email, image: user.image }}
+        >
+          {children}
+        </WorkspaceShell>
+      </GlobalShortcutsProvider>
     </WorkspaceProvider>
   );
 }

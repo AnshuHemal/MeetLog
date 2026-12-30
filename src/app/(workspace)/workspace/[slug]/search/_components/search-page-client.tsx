@@ -80,7 +80,7 @@ export function SearchPageClient({ workspaceSlug, workspaceName }: SearchPageCli
         pageTitle="Global Search"
       />
 
-      <main className="max-w-4xl mx-auto w-full px-6 py-8 space-y-6">
+      <main className="max-w-4xl mx-auto w-full px-4 py-5 space-y-6 sm:px-6 sm:py-8">
         {}
         <div className="space-y-4">
           <div className="relative">
@@ -108,7 +108,7 @@ export function SearchPageClient({ workspaceSlug, workspaceName }: SearchPageCli
         {query.trim() && (
           <div className="space-y-6">
             {}
-            <div className="flex border-b border-border gap-6">
+            <div className="flex gap-6 overflow-x-auto border-b border-border scrollbar-none">
               {[
                 { id: "all", label: "All Results" },
                 { id: "meetings", label: `Meetings (${results.meetings.length})` },
@@ -117,7 +117,7 @@ export function SearchPageClient({ workspaceSlug, workspaceName }: SearchPageCli
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id as any)}
-                  className={`pb-2.5 text-sm font-semibold border-b-2 transition-all cursor-pointer relative ${
+                  className={`shrink-0 pb-2.5 pt-1 text-sm font-semibold border-b-2 transition-all cursor-pointer relative ${
                     activeTab === tab.id
                       ? "border-primary text-foreground"
                       : "border-transparent text-muted-foreground hover:text-foreground"
@@ -195,7 +195,7 @@ export function SearchPageClient({ workspaceSlug, workspaceName }: SearchPageCli
                         className="group block p-4 rounded-xl border border-border bg-card hover:border-primary/30 hover:bg-muted/5 transition-all shadow-2xs"
                       >
                         <div className="flex items-center justify-between gap-4">
-                          <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+                          <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-xs font-semibold text-muted-foreground">
                             <span className="text-foreground font-bold">{seg.speakerName}</span>
                             <span>in</span>
                             <span className="text-primary hover:underline">{seg.meetingTitle}</span>
