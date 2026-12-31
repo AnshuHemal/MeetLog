@@ -15,6 +15,12 @@ export function formatBucket({ start }: Bucket, { unit }: Period): string {
 /** The full name: "October 2026", or "6 Oct – 12 Oct 2026". */
 export function formatBucketTitle({ start, end }: Bucket, { unit }: Period): string {
   if (unit === "month") return start.toLocaleDateString(undefined, { month: "long", year: "numeric" });
-  const lastDay = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1);
-  return `${start.toLocaleDateString(undefined, { day: "numeric", month: "short" })} – ${lastDay.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`;
+  return formatRange(start, new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1));
+}
+
+/** "5 Oct – 31 Dec 2026". The first year is only written when it is another one. */
+export function formatRange(from: Date, to: Date): string {
+  const year = from.getFullYear() === to.getFullYear() ? undefined : "numeric";
+  const first = from.toLocaleDateString(undefined, { day: "numeric", month: "short", year });
+  return `${first} – ${to.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}`;
 }

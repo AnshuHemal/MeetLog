@@ -46,7 +46,7 @@ export function SpeakingTime({ summary: { people, unnamedShare, meetingSpeakers 
           }))}
         />
       ) : (
-        <ul className="-mt-3 divide-y divide-border">
+        <ul className="-mt-3 grid items-start @2xl/card:grid-cols-2 @2xl/card:gap-x-12">
           {meetingSpeakers.slice(0, SHOWN_MEETINGS).map((meeting) => (
             <MeetingRow key={meeting.id} meeting={meeting} workspaceSlug={workspaceSlug} />
           ))}
@@ -75,7 +75,7 @@ function MeetingRow({ meeting: { id, title, at, speakers }, workspaceSlug }: { m
   const [isOpen, setIsOpen] = useState(false);
 
   return (
-    <li className="py-3">
+    <li className="min-w-0 border-b border-border py-3.5">
       <button type="button" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)} className="group block w-full text-left">
         <span className="flex items-baseline justify-between gap-3 text-sm">
           <span className="min-w-0 truncate font-medium text-foreground">{title}</span>

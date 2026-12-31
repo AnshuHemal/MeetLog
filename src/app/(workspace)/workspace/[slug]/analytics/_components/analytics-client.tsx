@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ArrowRight, BarChart2, CalendarX2, UploadCloud } from "lucide-react";
+import { ArrowRight, AudioLines, BarChart2, CalendarX2, CircleCheck, Clock, Timer, UploadCloud } from "lucide-react";
 import { FadeIn } from "@/components/motion/fade-in";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import type { AnalyticsFacts } from "@/lib/analytics/facts";
 import { getStartPeriod, PERIODS, summarize, type AnalyticsSummary, type Period } from "@/lib/analytics/summary";
 import { cn } from "@/lib/utils";
 import { ColumnChart } from "./column-chart";
-import { formatBucket, formatBucketTitle, formatHours, QUIET_COLOR } from "./format";
+import { formatBucket, formatBucketTitle, formatHours, formatRange, QUIET_COLOR } from "./format";
 import { RankedBars } from "./ranked-bars";
 import { Segments } from "./segments";
 import { SpeakingTime } from "./speaking-time";
@@ -35,7 +35,7 @@ export function AnalyticsClient(props: AnalyticsClientProps) {
   const isBrowser = useSyncExternalStore(noSubscription, () => true, () => false);
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:px-6 sm:py-8">
+    <div className="@container/page w-full p-4 sm:p-6">
       {props.facts.meetings.length === 0 && props.facts.tasks.length === 0 ? (
         <EmptyState
           icon={BarChart2}
@@ -67,13 +67,19 @@ function Dashboard({ workspaceSlug, facts, canEdit }: AnalyticsClientProps) {
   const isEmpty = summary.current.meetings === 0 && summary.tasksTotal === 0;
 
   return (
-    <div className="space-y-5 sm:space-y-6">
-      <Segments
-        label="Period"
-        options={PERIODS.map(({ key, label }) => ({ value: key, label }))}
-        value={period.key}
-        onChange={(key) => setPeriod(PERIODS.find((option) => option.key === key) ?? period)}
-      />
+    <div className="space-y-4 sm:space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">Last {period.label}</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">{formatRange(summary.meetingTime[0].start, now)}</p>
+        </div>
+        <Segments
+          label="Period"
+          options={PERIODS.map(({ key, label }) => ({ value: key, label }))}
+          value={period.key}
+          onChange={(key) => setPeriod(PERIODS.find((option) => option.key === key) ?? period)}
+        />
+      </div>
 
       {isEmpty ? (
         <EmptyState
@@ -85,11 +91,11 @@ function Dashboard({ workspaceSlug, facts, canEdit }: AnalyticsClientProps) {
       ) : (
         <>
           <Totals summary={summary} period={period} />
-          <div className="grid gap-5 sm:gap-6 lg:grid-cols-2">
+          <div className="grid gap-4 sm:gap-6 @4xl/page:grid-cols-12">
             <MeetingTimeCard summary={summary} period={period} />
             <TasksCard summary={summary} period={period} />
             {summary.meetingSpeakers.length > 0 && (
-              <Card title="Speaking time" description="Estimated from the times in the transcripts." delay={0.15}>
+              <Card title="Speaking time" description="Estimated from the times in the transcripts." delay={0.15} width="large">
                 <SpeakingTime summary={summary} workspaceSlug={workspaceSlug} canEdit={canEdit} />
               </Card>
             )}
@@ -115,23 +121,35 @@ function Totals({ summary: { current, previous, tasksDone, tasksTotal }, period 
   };
 
   const tiles = [
-    { label: "Meetings", value: String(current.meetings), note: compare(current.meetings, previous.meetings, String, "more", "fewer") },
-    { label: "Recorded time", value: formatHours(current.seconds), note: compare(current.seconds, previous.seconds, formatHours, "more", "less") },
-    { label: "Average length", value: formatHours(average(current)), note: compare(average(current), average(previous), formatHours, "longer", "shorter") },
+    { icon: AudioLines, label: "Meetings", value: String(current.meetings), note: compare(current.meetings, previous.meetings, String, "more", "fewer") },
+    { icon: Clock, label: "Recorded time", value: formatHours(current.seconds), note: compare(current.seconds, previous.seconds, formatHours, "more", "less") },
+    { icon: Timer, label: "Average length", value: formatHours(average(current)), note: compare(average(current), average(previous), formatHours, "longer", "shorter") },
     {
+      icon: CircleCheck,
       label: "Tasks done",
       value: tasksTotal > 0 ? `${tasksDone} of ${tasksTotal}` : "0",
       note: tasksTotal > 0 ? `${Math.round((tasksDone / tasksTotal) * 100)}% of the tasks from this period` : "No tasks in this period",
+      progress: tasksTotal > 0 ? tasksDone / tasksTotal : undefined,
     },
   ];
 
   return (
-    <dl className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-      {tiles.map(({ label, value, note }, index) => (
+    <dl className="grid grid-cols-2 gap-3 sm:gap-6 @4xl/page:grid-cols-4">
+      {tiles.map(({ icon: Icon, label, value, note, progress }, index) => (
         <FadeIn key={label} delay={index * 0.04} className="rounded-2xl border border-border bg-card p-4 sm:p-5">
-          <dt className="text-sm text-muted-foreground">{label}</dt>
+          <dt className="flex items-center justify-between gap-1 text-[13px] text-muted-foreground sm:gap-2 sm:text-sm">
+            {label}
+            <span aria-hidden className="hidden size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary @sm/page:flex sm:size-9">
+              <Icon className="size-4 sm:size-4.5" />
+            </span>
+          </dt>
           <dd>
-            <span className="mt-1 block text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{value}</span>
+            <span className="mt-2 block text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{value}</span>
+            {progress !== undefined && (
+              <span aria-hidden className="mt-2.5 block h-1.5 overflow-hidden rounded-full bg-primary/15">
+                <span className="block h-full rounded-full bg-primary transition-[width] duration-500" style={{ width: `${progress * 100}%` }} />
+              </span>
+            )}
             <span className="mt-1.5 block text-xs leading-4 text-muted-foreground text-pretty">{note}</span>
           </dd>
         </FadeIn>
@@ -142,7 +160,7 @@ function Totals({ summary: { current, previous, tasksDone, tasksTotal }, period 
 
 function MeetingTimeCard({ summary: { meetingTime, current }, period }: { summary: AnalyticsSummary; period: Period }) {
   return (
-    <Card title="Meeting time" description={`On average ${formatHours(current.seconds / period.count)} per ${period.unit}.`} delay={0.05}>
+    <Card title="Meeting time" description={`On average ${formatHours(current.seconds / period.count)} per ${period.unit}.`} delay={0.05} width="large">
       <ColumnChart
         key={period.key}
         caption={`Recorded meeting time for each ${period.unit} of the last ${period.label}`}
@@ -167,7 +185,7 @@ function MeetingTimeCard({ summary: { meetingTime, current }, period }: { summar
 
 function TasksCard({ summary: { tasks, tasksTotal }, period }: { summary: AnalyticsSummary; period: Period }) {
   return (
-    <Card title="Tasks" description={`By the ${period.unit} they came up, and what became of them.`} delay={0.1}>
+    <Card title="Tasks" description={`By the ${period.unit} they came up, and what became of them.`} delay={0.1} width="small">
       {tasksTotal === 0 ? (
         <p className="py-14 text-center text-sm text-muted-foreground">No tasks in this period</p>
       ) : (
@@ -193,9 +211,11 @@ function TasksCard({ summary: { tasks, tasksTotal }, period }: { summary: Analyt
   );
 }
 
-function OpenTasksCard({ summary: { openTasks, tasksTotal }, workspaceSlug }: { summary: AnalyticsSummary; workspaceSlug: string }) {
+function OpenTasksCard({ summary: { openTasks, tasksTotal, meetingSpeakers }, workspaceSlug }: { summary: AnalyticsSummary; workspaceSlug: string }) {
+  const isAlone = meetingSpeakers.length === 0;
+
   return (
-    <Card title="Open tasks by person" description="From the meetings of this period." delay={0.2}>
+    <Card title="Open tasks by person" description="From the meetings of this period." delay={0.2} width={isAlone ? "full" : "small"}>
       {openTasks.length === 0 ? (
         <p className="py-14 text-center text-sm text-muted-foreground">{tasksTotal > 0 ? "All tasks are done" : "No tasks in this period"}</p>
       ) : (
@@ -218,16 +238,30 @@ function OpenTasksCard({ summary: { openTasks, tasksTotal }, workspaceSlug }: { 
   );
 }
 
+const CARD_WIDTHS = {
+  large: "@4xl/page:col-span-7",
+  small: "@4xl/page:col-span-5",
+  full: "@4xl/page:col-span-12",
+};
+
 interface CardProps {
   title: string;
   description: string;
   delay: number;
+  /** How much of a row it takes on a wide page. */
+  width: keyof typeof CARD_WIDTHS;
   children: React.ReactNode;
 }
 
-function Card({ title, description, delay, children }: CardProps) {
+function Card({ title, description, delay, width, children }: CardProps) {
   return (
-    <FadeIn delay={delay} className="min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-6">
+    <FadeIn
+      delay={delay}
+      className={cn(
+        "@container/card flex min-w-0 flex-col rounded-2xl border border-border bg-card p-4 sm:p-6",
+        CARD_WIDTHS[width],
+      )}
+    >
       <h2 className="text-base font-semibold text-foreground">{title}</h2>
       <p className="mb-5 mt-0.5 text-sm text-muted-foreground">{description}</p>
       {children}
@@ -237,17 +271,19 @@ function Card({ title, description, delay, children }: CardProps) {
 
 function LoadingDashboard() {
   return (
-    <div aria-hidden className="space-y-5 sm:space-y-6">
-      <Skeleton className="h-11 w-72 rounded-xl" />
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+    <div aria-hidden className="space-y-4 sm:space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+        <Skeleton className="h-13 w-48 rounded-xl" />
+        <Skeleton className="h-11 w-72 rounded-xl" />
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:gap-6 @4xl/page:grid-cols-4">
         {[0, 1, 2, 3].map((tile) => (
-          <Skeleton key={tile} className="h-31 rounded-2xl" />
+          <Skeleton key={tile} className="h-36 rounded-2xl" />
         ))}
       </div>
-      <div className="grid gap-5 sm:gap-6 lg:grid-cols-2">
-        {[0, 1].map((card) => (
-          <Skeleton key={card} className={cn("h-80 rounded-2xl", card === 1 && "max-lg:hidden")} />
-        ))}
+      <div className="grid gap-4 sm:gap-6 @4xl/page:grid-cols-12">
+        <Skeleton className="h-96 rounded-2xl @4xl/page:col-span-7" />
+        <Skeleton className="hidden h-96 rounded-2xl @4xl/page:col-span-5 @4xl/page:block" />
       </div>
     </div>
   );

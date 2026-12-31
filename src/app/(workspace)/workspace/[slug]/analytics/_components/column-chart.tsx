@@ -32,7 +32,8 @@ interface ColumnChartProps {
   caption: string;
 }
 
-const PLOT_HEIGHT = 176;
+/** Taller where the page is wide. */
+const PLOT_HEIGHT = "h-44 @4xl/page:h-64";
 const MAX_LINES = 4;
 /** Between the parts of one column. */
 const GAP = 2;
@@ -49,10 +50,10 @@ export function ColumnChart({ columns, series, steps, formatTick, caption }: Col
   const activeIndex = columns.findIndex(({ key }) => key === activeKey);
   const active = columns[activeIndex];
   const position = (activeIndex + 0.5) / columns.length;
-  const labelEvery = columns.length > 6 ? 3 : 1; // More do not fit next to each other on a phone
+  const labelEvery = columns.length > 6 ? 3 : 1; // On narrow charts, where not all fit next to each other
 
   return (
-    <figure>
+    <figure className="@container/chart mt-auto">
       {series.length > 1 && (
         <div aria-hidden className="mb-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
           {series.map(({ label, color }) => (
@@ -65,7 +66,7 @@ export function ColumnChart({ columns, series, steps, formatTick, caption }: Col
       )}
 
       <div className="flex gap-2">
-        <div aria-hidden className="relative w-12 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground" style={{ height: PLOT_HEIGHT }}>
+        <div aria-hidden className={cn("relative w-12 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground", PLOT_HEIGHT)}>
           {Array.from({ length: lineCount + 1 }, (_, line) => (
             <span key={line} className="absolute right-0 -translate-y-1/2 whitespace-nowrap" style={{ top: `${100 - (line / lineCount) * 100}%` }}>
               {formatTick(line * step)}
@@ -74,7 +75,7 @@ export function ColumnChart({ columns, series, steps, formatTick, caption }: Col
         </div>
 
         <div className="relative min-w-0 flex-1">
-          <div aria-hidden className="absolute inset-x-0 top-0" style={{ height: PLOT_HEIGHT }}>
+          <div aria-hidden className={cn("absolute inset-x-0 top-0", PLOT_HEIGHT)}>
             {Array.from({ length: lineCount + 1 }, (_, line) => (
               <span key={line} className="absolute inset-x-0 h-px bg-border" style={{ top: `${(line / lineCount) * 100}%` }} />
             ))}
@@ -92,7 +93,7 @@ export function ColumnChart({ columns, series, steps, formatTick, caption }: Col
                 onClick={() => setActiveKey(key)}
                 className="group flex min-w-0 flex-1 flex-col items-center rounded-md outline-none focus-visible:bg-primary/10"
               >
-                <span className={cn("flex w-full flex-col-reverse items-center rounded-t-md transition-colors", key === activeKey && "bg-muted-foreground/10")} style={{ height: PLOT_HEIGHT }}>
+                <span className={cn("flex w-full flex-col-reverse items-center rounded-t-md transition-colors", PLOT_HEIGHT, key === activeKey && "bg-muted-foreground/10")}>
                   {values.map((value, i) =>
                     value > 0 ? (
                       <motion.span
@@ -102,7 +103,7 @@ export function ColumnChart({ columns, series, steps, formatTick, caption }: Col
                         transition={{ duration: 0.45, ease: [0.25, 0.1, 0.25, 1], delay: index * 0.015 }}
                         // The gap to the part below is taken from this part, so the total height stays true.
                         style={{ paddingBottom: values.slice(0, i).some((below) => below > 0) ? GAP : 0 }}
-                        className="block w-3/5 max-w-6 shrink-0"
+                        className="block w-3/5 max-w-6 shrink-0 @2xl/chart:max-w-8"
                       >
                         <span className={cn("block h-full", series[i].color, values.slice(i + 1).every((above) => above === 0) && "rounded-t")} />
                       </motion.span>
@@ -110,7 +111,7 @@ export function ColumnChart({ columns, series, steps, formatTick, caption }: Col
                   )}
                 </span>
                 <span aria-hidden className={cn("mt-2 h-4 whitespace-nowrap text-[11px] leading-4", key === activeKey ? "font-medium text-foreground" : "text-muted-foreground")}>
-                  {(columns.length - 1 - index) % labelEvery === 0 ? label : ""}
+                  <span className={cn((columns.length - 1 - index) % labelEvery !== 0 && "hidden @2xl/chart:inline")}>{label}</span>
                 </span>
               </button>
             ))}
