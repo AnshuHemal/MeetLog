@@ -1,4 +1,4 @@
-import { AudioLines, FileText, LifeBuoy, Smartphone, Users, type LucideIcon } from "lucide-react";
+import { AudioLines, FileText, LifeBuoy, Settings, Smartphone, Users, type LucideIcon } from "lucide-react";
 
 export interface HelpQuestion {
   question: string;
@@ -95,12 +95,31 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       {
         question: "Who can see my meetings?",
-        answer: "Every member of your workspace can open its meetings. Viewers can only read. Members can also upload, edit and delete. Owners and admins can also change the integrations.",
+        answer: "Every member of your workspace can open its meetings. Viewers can only read. Members can also upload, edit and delete. Owners and admins can also change the integrations and the name of the workspace, and only owners can delete it.",
       },
       {
         question: "How do I delete a meeting?",
         answer: "This also deletes the recording and cannot be undone. Viewers cannot delete meetings.",
         steps: ["Open Meetings and tap the three dots on the meeting.", "Choose Delete recording and confirm."],
+      },
+    ],
+  },
+  {
+    id: "account",
+    title: "Your account and workspace",
+    icon: Settings,
+    questions: [
+      {
+        question: "How do I change my name or password?",
+        answer: "Open Settings, change it and choose Save. If you forgot your password, get a code by email there. A new password signs you out on all your other devices.",
+      },
+      {
+        question: "How do I rename my workspace?",
+        answer: "Open Settings and change the name under Workspace. Links to your meetings keep working. Only owners and admins can do this.",
+      },
+      {
+        question: "How do I delete my workspace or my account?",
+        answer: "Both are at the end of Settings. MeetLog first shows what will be deleted, and it cannot be undone. If others use a workspace that you own, it stays and one of them becomes the owner.",
       },
     ],
   },

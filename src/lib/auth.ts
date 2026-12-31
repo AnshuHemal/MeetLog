@@ -7,11 +7,11 @@ import { prisma } from "@/lib/prisma";
 import { sendOTPEmail } from "@/lib/email";
 
 const OTP_LENGTH = 6;
-const OTP_EXPIRES_IN = 600;
+export const OTP_EXPIRES_IN = 600;
 const OTP_CHARSET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 /** randomInt cannot be predicted from earlier codes, which Math.random can. */
-function generateOTP(): string {
+export function generateOTP(): string {
   return Array.from({ length: OTP_LENGTH }, () => OTP_CHARSET[randomInt(OTP_CHARSET.length)]).join("");
 }
 

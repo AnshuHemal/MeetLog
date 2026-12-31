@@ -40,7 +40,7 @@ export function MobileMenuSheet({ workspace, userWorkspaces, isAppAdmin, user }:
   const [showLogout, setShowLogout] = useState(false);
 
   const nav = getWorkspaceNav(workspace.slug, isAppAdmin);
-  const tiles = [nav.tasks, nav.analytics, nav.search, nav.integrations, nav.vocabulary, nav.apiKeys].filter(
+  const tiles = [nav.tasks, nav.analytics, nav.search, nav.integrations, nav.vocabulary, nav.settings, nav.apiKeys].filter(
     (item): item is NavItem => item !== null,
   );
 

@@ -127,14 +127,16 @@ export function WorkspaceSidebar({
         </Link>
 
         <div className="mt-1 flex items-center gap-2 rounded-md px-2.5 py-1.5">
-          <Avatar className="size-7 shrink-0">
-            <AvatarImage src={user.image ?? undefined} alt="" />
-            <AvatarFallback className="text-sm font-semibold">{getInitials(user.name || user.email)}</AvatarFallback>
-          </Avatar>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-sm font-semibold text-sidebar-foreground">{user.name}</span>
-            <span className="truncate text-[10px] text-muted-foreground">{user.email}</span>
-          </div>
+          <Link href={nav.settings.href} title="Your account" className="group flex min-w-0 flex-1 items-center gap-2">
+            <Avatar className="size-7 shrink-0">
+              <AvatarImage src={user.image ?? undefined} alt="" />
+              <AvatarFallback className="text-sm font-semibold">{getInitials(user.name || user.email)}</AvatarFallback>
+            </Avatar>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-sm font-semibold text-sidebar-foreground group-hover:text-primary">{user.name}</span>
+              <span className="truncate text-[10px] text-muted-foreground">{user.email}</span>
+            </span>
+          </Link>
           <Button
             variant="ghost"
             size="icon"

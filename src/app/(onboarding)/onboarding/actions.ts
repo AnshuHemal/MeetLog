@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { sendWorkspaceInvite } from "@/lib/invite-actions";
+import { findWorkspaceNameProblem } from "@/lib/workspace-name";
 
 export interface ActionResult<T = void> {
   success: boolean;
@@ -43,9 +44,8 @@ export async function createWorkspace(
   const fieldErrors: Record<string, string> = {};
 
   const name = input.name.trim();
-  if (!name) fieldErrors.name = "Workspace name is required.";
-  else if (name.length < 2) fieldErrors.name = "Name must be at least 2 characters.";
-  else if (name.length > 64) fieldErrors.name = "Name must be 64 characters or fewer.";
+  const nameProblem = findWorkspaceNameProblem(name);
+  if (nameProblem) fieldErrors.name = nameProblem;
 
   const slug = input.slug.trim().toLowerCase();
   if (!slug) fieldErrors.slug = "URL slug is required.";

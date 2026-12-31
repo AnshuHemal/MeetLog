@@ -442,6 +442,7 @@ export async function deleteGoogleDriveFile(urlOrId: string): Promise<boolean> {
   console.log(`[GDRIVE] Deleting file ${fileId} from Google Drive...`);
   try {
     await axios.delete(`https://www.googleapis.com/drive/v3/files/${fileId}`, {
+      timeout: 15000,
       headers: {
         Authorization: `Bearer ${accessToken}`,
       },

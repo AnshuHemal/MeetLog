@@ -1,5 +1,5 @@
 import { PUSH_CHECK_INTERVAL_MS, PUSH_DEVICE_KEY } from "@/config/pwa";
-import { removeDeviceAction, saveDeviceAction, type DeviceSubscription } from "@/lib/push/actions";
+import { removeDeviceAction, removeOtherDevicesAction, saveDeviceAction, type DeviceSubscription } from "@/lib/push/actions";
 
 /** This device's side of notifications: registering with the phone's push service and our server. */
 
@@ -54,12 +54,20 @@ export async function turnOnPush(publicKey: string, userId: string): Promise<boo
   return saved;
 }
 
+/** Without a service worker, "ready" would wait forever. */
+async function findSubscription(): Promise<PushSubscription | null> {
+  const registration = await navigator.serviceWorker?.getRegistration();
+  return (await registration?.pushManager?.getSubscription()) ?? null;
+}
+
+export async function turnOffPushOnOtherDevices(): Promise<void> {
+  await removeOtherDevicesAction((await findSubscription())?.endpoint ?? null);
+}
+
 /** Also called when signing out, so the next person on this device does not get the messages. */
 export async function turnOffPush(): Promise<void> {
   localStorage.removeItem(PUSH_DEVICE_KEY);
-  // Without a service worker, "ready" would wait forever.
-  const registration = await navigator.serviceWorker?.getRegistration();
-  const subscription = await registration?.pushManager?.getSubscription();
+  const subscription = await findSubscription();
   if (!subscription) return;
   await Promise.allSettled([removeDeviceAction(subscription.endpoint), subscription.unsubscribe()]);
 }

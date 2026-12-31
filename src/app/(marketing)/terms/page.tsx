@@ -96,7 +96,7 @@ const SECTIONS: LegalSection[] = [
     id: "ending",
     title: "Ending your use",
     content: (
-      <p>You can stop at any time and ask us to delete your account. We may pause or close an account that breaks these terms or puts others at risk, and will tell you first where we reasonably can.</p>
+      <p>You can stop at any time and delete your account in Settings. We may pause or close an account that breaks these terms or puts others at risk, and will tell you first where we reasonably can.</p>
     ),
   },
   {

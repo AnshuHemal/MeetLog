@@ -34,7 +34,7 @@ export async function sendEmail({
 interface SendOTPEmailOptions {
   to: string;
   otp: string;
-  type: "email-verification" | "sign-in" | "forget-password" | "change-email";
+  type: "email-verification" | "sign-in" | "forget-password" | "change-email" | "delete-account";
 }
 
 export async function sendOTPEmail({ to, otp, type }: SendOTPEmailOptions) {
@@ -71,6 +71,7 @@ function getSubject(type: SendOTPEmailOptions["type"]): string {
     case "sign-in":            return `Your ${siteConfig.name} sign-in code`;
     case "forget-password":    return `Reset your ${siteConfig.name} password`;
     case "change-email":       return `Confirm your new ${siteConfig.name} email`;
+    case "delete-account":     return `Delete your ${siteConfig.name} account`;
   }
 }
 
@@ -80,6 +81,7 @@ function getHeading(type: SendOTPEmailOptions["type"]): string {
     case "sign-in":            return "Your sign-in code";
     case "forget-password":    return "Reset your password";
     case "change-email":       return "Confirm your new email";
+    case "delete-account":     return "Delete your account";
   }
 }
 
@@ -93,7 +95,16 @@ function getBody(type: SendOTPEmailOptions["type"]): string {
       return `Enter the code below to reset your ${siteConfig.name} password.`;
     case "change-email":
       return `Enter the code below to confirm your new email address on your ${siteConfig.name} account.`;
+    case "delete-account":
+      return `Enter the code below to delete your ${siteConfig.name} account and everything in it. This cannot be undone.`;
   }
+}
+
+/** What to do if somebody else asked for the code. */
+function getWarning(type: SendOTPEmailOptions["type"]): string {
+  return type === "delete-account"
+    ? "If you didn't request this, someone else may be signed in to your account. Keep this code to yourself and change your password."
+    : "If you didn't request this, you can safely ignore this email.";
 }
 
 function buildOTPEmailHTML({
@@ -135,7 +146,7 @@ function buildOTPEmailHTML({
               </tr>
             </table>
             <p style="margin:0 0 8px;font-size:13px;color:#a1a1aa;">This code expires in <strong style="color:#71717a;">10 minutes</strong>.</p>
-            <p style="margin:0;font-size:13px;color:#a1a1aa;">If you didn't request this, you can safely ignore this email.</p>
+            <p style="margin:0;font-size:13px;color:#a1a1aa;">${getWarning(type)}</p>
           </td>
         </tr>
         <tr>

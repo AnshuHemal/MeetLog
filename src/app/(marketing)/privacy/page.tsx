@@ -110,7 +110,7 @@ const SECTIONS: LegalSection[] = [
     content: (
       <>
         <p>We keep your data until you delete it. Deleting a meeting from the Meetings list removes its transcript, summary, tasks and the recording itself. This cannot be undone. Answers from Ask AI that mention the meeting stay until you clear that conversation, and backup copies can remain for a short time.</p>
-        <p>To delete your account, or to get a copy of your data or have it corrected, contact <ContactLink />.</p>
+        <p>You can delete your account in Settings, and owners can delete a whole workspace there, with all its meetings and recordings. If others use a workspace that you own, it stays and one of them becomes the owner. To get a copy of your data or have it corrected, contact <ContactLink />.</p>
       </>
     ),
   },
@@ -146,7 +146,7 @@ export default function PrivacyPage() {
         { icon: Users, title: "Visible to your workspace", text: "Only members can open a meeting, unless one of them shares a link." },
         { icon: Cpu, title: "Processed by AI services", text: "Google or Sarvam AI listens to the recording to write it down. Do not upload secrets." },
         { icon: Ban, title: "No ads, no selling", text: "Your data is used to run MeetLog, not to advertise to you." },
-        { icon: Trash2, title: "Yours to delete", text: "Deleting a meeting removes its recording and transcript too." },
+        { icon: Trash2, title: "Yours to delete", text: "Delete a meeting, a workspace or your whole account, recordings included." },
       ]}
       sections={SECTIONS}
     />

@@ -70,6 +70,13 @@ export async function removeDeviceAction(endpoint: string): Promise<void> {
   await prisma.pushSubscription.deleteMany({ where: { endpoint: String(endpoint) } });
 }
 
+/** After a new password: devices that were signed out must not get the titles of meetings anymore. */
+export async function removeOtherDevicesAction(currentEndpoint: string | null): Promise<void> {
+  const user = await getUser();
+  if (!user) return;
+  await prisma.pushSubscription.deleteMany({ where: { userId: user.id, endpoint: { not: String(currentEndpoint) } } });
+}
+
 /** For someone who did not start the transcription, but is waiting for it too. */
 export async function watchTranscriptAction(meetingId: string): Promise<{ success: boolean }> {
   const access = await authorizeMeeting(meetingId, "VIEWER");
