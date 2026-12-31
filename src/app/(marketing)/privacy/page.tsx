@@ -99,7 +99,7 @@ const SECTIONS: LegalSection[] = [
     title: "Cookies and browser storage",
     content: (
       <>
-        <p>We only use what the app needs: a cookie that keeps you signed in for up to 7 days, and small settings such as your theme, your last workspace, recent searches and whether this device gets notifications.</p>
+        <p>We only use what the app needs: a cookie that keeps you signed in for up to 7 days, and small settings such as your theme, your last workspace and whether this device gets notifications.</p>
         <p>There are no advertising cookies, and our visit statistics work without cookies.</p>
       </>
     ),

@@ -153,7 +153,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                     <div className="text-center py-10">
                       <Search className="size-7 text-muted-foreground mx-auto mb-2" />
                       <p className="text-sm font-bold text-foreground">No matches found</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">Try keywords like summary, tasks, or names.</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">Try another word from a title or from what was said.</p>
                     </div>
                   )}
 

@@ -89,7 +89,7 @@ export function SearchPageClient({ workspaceSlug, workspaceName }: SearchPageCli
             <Input
               ref={inputRef}
               type="text"
-              placeholder="Search across all meeting summaries, titles, and spoken transcripts..."
+              placeholder="Search titles, descriptions and everything that was said..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="pl-11 pr-12 h-12 text-sm bg-card border-border focus-visible:ring-primary shadow-xs rounded-xl"
@@ -228,8 +228,8 @@ export function SearchPageClient({ workspaceSlug, workspaceName }: SearchPageCli
                 <p>Find specific sentences spoken, such as "pricing", "deadline", or "design".</p>
               </div>
               <div className="space-y-1">
-                <p className="font-semibold text-foreground">Filter by Speakers</p>
-                <p>Locate what a specific speaker said by typing their name or identifier.</p>
+                <p className="font-semibold text-foreground">Jump to the Moment</p>
+                <p>Open a transcript match to go to that exact moment of the recording.</p>
               </div>
               <div className="space-y-1">
                 <p className="font-semibold text-foreground">Track Meeting Topics</p>
