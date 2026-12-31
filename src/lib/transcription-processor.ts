@@ -8,6 +8,7 @@ import {
   SarvamTranscriptSegment,
 } from "@/lib/sarvam";
 import { transcribeMeetingWithGemini } from "@/lib/gemini-transcribe";
+import { replaceAiTasks } from "@/lib/tasks/server";
 import { generateMeetingInsights, generateMeetingChapters } from "@/lib/gemini";
 import { collectUniqueSpeakerIds, normalizeSpeakerId } from "@/lib/speaker-id";
 import { notifyMeetingFailed } from "@/lib/dead-letter";
@@ -489,18 +490,7 @@ async function saveSummary(meetingId: string, entries: SarvamTranscriptSegment[]
         data: { summaryMarkdown: insights.summary },
       });
 
-      if (insights.actionItems && insights.actionItems.length > 0) {
-        await tx.actionItem.deleteMany({ where: { meetingId } });
-        await tx.actionItem.createMany({
-          data: insights.actionItems.map((item) => ({
-            meetingId,
-            taskDescription: item.task,
-            assigneeName: item.assignee || null,
-            priority: "MEDIUM",
-            status: "PENDING",
-          })),
-        });
-      }
+      if (insights.actionItems?.length > 0) await replaceAiTasks(tx, meetingId, insights.actionItems);
     },
     { timeout: 30000, maxWait: 10000 }
   );

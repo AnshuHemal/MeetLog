@@ -9,9 +9,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { renameSpeakerAction, editSegmentAction, toggleActionItemAction, draftMeetingEmailAction, toggleMeetingPublicAction, updateSegmentAnnotationAction, pingUserPresenceAction, syncMeetingDurationAction, retranscribeMeetingAction, generateSummaryAction, regenerateMeetingChaptersAction } from "../actions";
+import { renameSpeakerAction, editSegmentAction, draftMeetingEmailAction, toggleMeetingPublicAction, updateSegmentAnnotationAction, pingUserPresenceAction, syncMeetingDurationAction, retranscribeMeetingAction, generateSummaryAction, regenerateMeetingChaptersAction } from "../actions";
 import { AudioSnippetClipperModal } from "@/components/meetings/audio-snippet-clipper";
 import { MeetingChat } from "@/components/chat/meeting-chat";
+import { MeetingTasks } from "@/components/tasks/meeting-tasks";
+import { isDefaultSpeakerName } from "@/lib/speaker-id";
+import type { Task } from "@/lib/tasks/types";
 import { RenameMeetingButton } from "@/components/meetings/rename-meeting-dialog";
 import { MeetingExportModal } from "@/components/meetings/meeting-export-modal";
 import { ModernWaveformVisualizer } from "@/components/meetings/modern-waveform-visualizer";
@@ -114,13 +117,6 @@ function highlightMatchedText(text: string, query: string) {
 }
 
 
-interface ActionItem {
-  id: string;
-  taskDescription: string;
-  assigneeName: string | null;
-  status: "PENDING" | "IN_PROGRESS" | "COMPLETED";
-}
-
 interface MeetingViewerClientProps {
   meeting: {
     id: string;
@@ -137,7 +133,7 @@ interface MeetingViewerClientProps {
   };
   segments: Segment[];
   speakerMap: Record<string, string>;
-  actionItems: ActionItem[];
+  actionItems: Task[];
   workspaceSlug: string;
   isReadOnly?: boolean;
   /** True while the server is still writing the summary, action items and chapters. */
@@ -156,7 +152,7 @@ export function MeetingViewerClient({
   const router = useRouter();
   const [segments, setSegments] = useState<Segment[]>(initialSegments);
   const [speakerMap, setSpeakerMap] = useState<Record<string, string>>(initialSpeakerMap);
-  const [actionItems, setActionItems] = useState<ActionItem[]>(initialActionItems);
+  const [actionItems, setActionItems] = useState<Task[]>(initialActionItems);
 
   // Action items are edited locally, so only take the server's list when it was just written.
   const [wereInsightsPending, setWereInsightsPending] = useState(insightsPending);
@@ -860,19 +856,6 @@ export function MeetingViewerClient({
     );
   };
 
-  const handleToggleActionItem = async (itemId: string, currentStatus: "PENDING" | "IN_PROGRESS" | "COMPLETED") => {
-    const nextStatus = currentStatus === "PENDING" ? "COMPLETED" : "PENDING";
-    
-    setActionItems((prev) =>
-      prev.map((item) => (item.id === itemId ? { ...item, status: nextStatus } : item))
-    );
-
-    await saveOrUndo(
-      () => toggleActionItemAction(itemId, nextStatus === "COMPLETED", meeting.id, workspaceSlug),
-      () => setActionItems(actionItems)
-    );
-  };
-
   const formatTime = (secs: number) => {
     const isLong = (audioDuration || meeting.durationSeconds || 0) >= 3600;
     return formatSecondsToTime(secs, isLong);
@@ -1112,51 +1095,14 @@ export function MeetingViewerClient({
 
         {}
         <TabsContent value="actions" className="flex-1 overflow-y-auto p-5 focus-visible:ring-0 m-0">
-          <h3 className="text-base font-bold text-foreground border-b border-border pb-2 mb-4 flex items-center justify-between">
-            <span>Action Item Tracker</span>
-            <span className="text-xs font-normal text-muted-foreground">
-              {actionItems.filter((a) => a.status === "COMPLETED").length}/{actionItems.length} completed
-            </span>
-          </h3>
-          
-          {actionItems.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-6">
-              {insightsPending ? "Looking for action items..." : "No action items extracted from this meeting."}
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {actionItems.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex items-start gap-3 rounded-lg border border-border bg-card p-3 shadow-xs hover:border-primary/30 transition-colors"
-                >
-                  <input
-                    type="checkbox"
-                    checked={item.status === "COMPLETED"}
-                    onChange={() => {
-                      if (!isReadOnly) {
-                        handleToggleActionItem(item.id, item.status);
-                      }
-                    }}
-                    disabled={isReadOnly}
-                    className="mt-1 size-4 shrink-0 rounded border-input text-primary focus:ring-ring disabled:opacity-75"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <p className={`text-sm leading-relaxed text-foreground ${
-                      item.status === "COMPLETED" ? "line-through text-muted-foreground" : ""
-                    }`}>
-                      {item.taskDescription}
-                    </p>
-                    {item.assigneeName && (
-                      <span className="mt-1 inline-flex items-center rounded-full bg-secondary/80 px-2 py-0.5 text-xs font-medium text-secondary-foreground border border-border">
-                        {item.assigneeName}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+          <MeetingTasks
+            meeting={meeting}
+            tasks={actionItems}
+            onChange={setActionItems}
+            speakerNames={Object.values(speakerMap).filter((name) => !isDefaultSpeakerName(name))}
+            isReadOnly={isReadOnly}
+            emptyMessage={insightsPending ? "Looking for tasks..." : "No tasks in this meeting."}
+          />
         </TabsContent>
 
       </Tabs>

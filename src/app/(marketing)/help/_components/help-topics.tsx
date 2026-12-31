@@ -74,6 +74,10 @@ export const HELP_TOPICS: HelpTopic[] = [
         answer: "People are only added up across meetings once they have a name, because \"Speaker 1\" is somebody else in every meeting. Open a meeting, tap a speaker and type the name. Use the same spelling in every meeting. Until then, Analytics shows who spoke most in each single meeting.",
       },
       {
+        question: "How do I change, add or delete a task?",
+        answer: "Open Tasks and tap a task to change its text, person, due date or priority. New task adds your own. You can do the same in a meeting, under Actions. A deleted task can be brought back for a few seconds with Undo. When you create a summary again, the AI only replaces tasks that nobody has touched.",
+      },
+      {
         question: "How do I save or print a transcript?",
         answer: "Open the meeting and choose Export. You can save it as a Word document, a PDF or a Markdown file.",
       },

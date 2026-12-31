@@ -1,61 +1,41 @@
-import { notFound, redirect } from "next/navigation";
-import { headers } from "next/headers";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { TasksKanbanClient } from "./_components/tasks-kanban-client";
+import { requireUser } from "@/lib/session";
+import { toTask } from "@/lib/tasks/server";
 import { WorkspaceTopbar } from "../_components/workspace-topbar";
-import { getWorkspaceTasksAction } from "./actions";
+import { TasksKanbanClient } from "./_components/tasks-kanban-client";
+
+export const metadata: Metadata = { title: "Tasks" };
 
 interface TasksPageProps {
-  params: Promise<{
-    slug: string;
-  }>;
+  params: Promise<{ slug: string }>;
 }
 
 export default async function TasksPage({ params }: TasksPageProps) {
   const { slug } = await params;
+  const user = await requireUser();
 
-  const session = await auth.api.getSession({
-    headers: await headers(),
+  const membership = await prisma.workspaceMember.findFirst({
+    where: { userId: user.id, workspace: { slug } },
+    select: { workspace: { select: { id: true, name: true } } },
   });
+  if (!membership) notFound();
 
-  if (!session?.user) {
-    redirect("/login");
-  }
-
-  const workspace = await prisma.workspace.findUnique({
-    where: { slug },
-    include: {
-      members: {
-        where: { userId: session.user.id },
-      },
-    },
-  });
-
-  if (!workspace || workspace.members.length === 0) {
-    notFound();
-  }
-
-  const taskRes = await getWorkspaceTasksAction(slug);
-  const meetings = await prisma.meeting.findMany({
-    where: { workspaceId: workspace.id },
-    select: { id: true, title: true },
-    orderBy: { createdAt: "desc" },
-  });
+  const { workspace } = membership;
+  const [tasks, meetings] = await Promise.all([
+    prisma.actionItem.findMany({ where: { meeting: { workspaceId: workspace.id } } }),
+    prisma.meeting.findMany({
+      where: { workspaceId: workspace.id },
+      select: { id: true, title: true },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
 
   return (
-    <div className="flex flex-1 flex-col h-full overflow-hidden bg-background">
-      <WorkspaceTopbar
-        workspaceName={workspace.name}
-        workspaceSlug={workspace.slug}
-        pageTitle="Tasks Board"
-      />
-      <TasksKanbanClient
-        workspaceSlug={workspace.slug}
-        workspaceName={workspace.name}
-        initialTasks={taskRes.tasks || []}
-        meetings={meetings}
-      />
+    <div className="flex h-full flex-1 flex-col overflow-hidden bg-background">
+      <WorkspaceTopbar workspaceName={workspace.name} workspaceSlug={slug} pageTitle="Tasks Board" />
+      <TasksKanbanClient workspaceSlug={slug} initialTasks={tasks.map(toTask)} meetings={meetings} />
     </div>
   );
 }

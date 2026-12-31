@@ -201,7 +201,10 @@ model ActionItem {
   assigneeName   String?          // Dynamic name of the speaker assigned
   status         ActionItemStatus @default(PENDING)
   priority       ActionItemPriority @default(MEDIUM)
-  dueDate        DateTime?
+  dueDate        DateTime?        // A calendar day, saved as midnight UTC
+  /// When a person added or changed it. Null while it is exactly as the AI wrote it. A new summary
+  /// only replaces those.
+  editedAt       DateTime?
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
 

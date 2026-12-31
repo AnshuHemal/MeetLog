@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { authorizeMeeting } from "@/lib/access";
+import { replaceAiTasks } from "@/lib/tasks/server";
 import { checkNewRecording } from "@/lib/recording-access";
 import { watchTranscript } from "@/lib/push/transcript-alerts";
 import { continueInBackground } from "@/lib/transcription-runner";
@@ -52,26 +53,6 @@ export async function editSegmentAction(
   await prisma.transcriptSegment.update({
     where: { id: segmentId, meetingId },
     data: { text, isEdited: isEdited ?? true },
-  });
-
-  revalidatePath(`/workspace/${workspaceSlug}/meetings/${meetingId}`);
-  return { success: true };
-}
-
-export async function toggleActionItemAction(
-  actionItemId: string,
-  isCompleted: boolean,
-  meetingId: string,
-  workspaceSlug: string
-) {
-  const access = await authorizeMeeting(meetingId, "MEMBER");
-  if (!access.success) return access;
-
-  await prisma.actionItem.update({
-    where: { id: actionItemId, meetingId },
-    data: {
-      status: isCompleted ? "COMPLETED" : "PENDING",
-    },
   });
 
   revalidatePath(`/workspace/${workspaceSlug}/meetings/${meetingId}`);
@@ -373,18 +354,7 @@ export async function generateSummaryAction(meetingId: string, workspaceSlug: st
         },
       });
 
-      if (insights.actionItems && insights.actionItems.length > 0) {
-        await tx.actionItem.deleteMany({ where: { meetingId } });
-        await tx.actionItem.createMany({
-          data: insights.actionItems.map((item) => ({
-            meetingId,
-            taskDescription: item.task,
-            assigneeName: item.assignee || null,
-            priority: "MEDIUM",
-            status: "PENDING",
-          })),
-        });
-      }
+      if (insights.actionItems?.length > 0) await replaceAiTasks(tx, meetingId, insights.actionItems);
     });
 
     const duration =
@@ -494,7 +464,7 @@ export async function replaceMeetingAudioAction(
 
     await prisma.transcriptSegment.deleteMany({ where: { meetingId } });
     await prisma.speakerLabel.deleteMany({ where: { meetingId } });
-    await prisma.actionItem.deleteMany({ where: { meetingId } });
+    await prisma.actionItem.deleteMany({ where: { meetingId, editedAt: null } });
 
     await prisma.meeting.update({
       where: { id: meetingId },

@@ -1,0 +1,73 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { authorizeMeeting, type AccessDenied } from "@/lib/access";
+import { prisma } from "@/lib/prisma";
+import { readTaskDetails, toTask } from "@/lib/tasks/server";
+import type { Task, TaskDetails } from "@/lib/tasks/types";
+
+type TaskResult = { success: true; task: Task } | AccessDenied;
+
+const fail = (error: string): AccessDenied => ({ success: false, error });
+
+export async function createTaskAction(meetingId: string, details: TaskDetails): Promise<TaskResult> {
+  return addTask(meetingId, details, new Date());
+}
+
+/** Brings a deleted task back. It keeps its old date, because Analytics counts by it. */
+export async function restoreTaskAction(task: Task): Promise<TaskResult> {
+  const createdAt = new Date(String(task?.createdAt));
+  const isValid = createdAt.getTime() <= Date.now(); // Also false for an unreadable date
+  return addTask(task?.meetingId, task, isValid ? createdAt : new Date());
+}
+
+async function addTask(meetingId: string, details: TaskDetails, createdAt: Date): Promise<TaskResult> {
+  const access = await authorizeMeeting(meetingId, "MEMBER");
+  if (!access.success) return access;
+
+  const result = readTaskDetails(details);
+  if ("error" in result) return fail(result.error);
+  const { taskDescription, ...others } = result.data;
+  if (!taskDescription) return fail("Please write what has to be done.");
+
+  const row = await prisma.actionItem.create({
+    data: { ...others, taskDescription, meetingId: String(meetingId), createdAt, editedAt: new Date() },
+  });
+  await refreshPages(access.workspaceId);
+  return { success: true, task: toTask(row) };
+}
+
+/** Changes only the given details. */
+export async function updateTaskAction(taskId: string, changes: Partial<TaskDetails>): Promise<TaskResult> {
+  const access = await authorizeTask(taskId);
+  if (!access.success) return access;
+
+  const result = readTaskDetails(changes);
+  if ("error" in result) return fail(result.error);
+
+  const row = await prisma.actionItem.update({ where: { id: String(taskId) }, data: { ...result.data, editedAt: new Date() } });
+  await refreshPages(access.workspaceId);
+  return { success: true, task: toTask(row) };
+}
+
+export async function deleteTaskAction(taskId: string): Promise<{ success: true } | AccessDenied> {
+  const access = await authorizeTask(taskId);
+  if (!access.success) return access;
+
+  await prisma.actionItem.deleteMany({ where: { id: String(taskId) } });
+  await refreshPages(access.workspaceId);
+  return { success: true };
+}
+
+async function authorizeTask(taskId: string) {
+  const task = await prisma.actionItem.findUnique({ where: { id: String(taskId) }, select: { meetingId: true } });
+  const access = await authorizeMeeting(task?.meetingId ?? "", "MEMBER");
+  // Whoever may not see the task learns nothing about it.
+  return task || access.success ? access : fail("This task was not found. It may have been deleted.");
+}
+
+/** Tasks are on the board, in their meeting and in Analytics. */
+async function refreshPages(workspaceId: string): Promise<void> {
+  const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId }, select: { slug: true } });
+  if (workspace) revalidatePath(`/workspace/${workspace.slug}`, "layout");
+}

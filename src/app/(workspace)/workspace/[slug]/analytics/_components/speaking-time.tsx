@@ -8,7 +8,7 @@ import type { AnalyticsSummary, MeetingSpeakers } from "@/lib/analytics/summary"
 import { cn } from "@/lib/utils";
 import { formatHours, QUIET_COLOR } from "./format";
 import { RankedBars } from "./ranked-bars";
-import { Segments } from "./segments";
+import { Segments } from "@/components/shared/segments";
 
 const SHOWN_MEETINGS = 6;
 

@@ -1,97 +1,32 @@
+/** Due dates are calendar days such as "2027-01-05", without a time or a time zone. */
 
-const DONE_STATUSES = new Set(["DONE", "CANCELLED"]);
-
-export function isOverdue(dueDate: Date | null | undefined, status: string): boolean {
-  if (!dueDate || DONE_STATUSES.has(status)) return false;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return new Date(dueDate) < today;
+/** The day it is right now where the reader is. */
+export function getToday(now = new Date()): string {
+  const [year, month, day] = [now.getFullYear(), now.getMonth() + 1, now.getDate()];
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-export function isDueThisWeek(dueDate: Date | null | undefined, status: string): boolean {
-  if (!dueDate || DONE_STATUSES.has(status)) return false;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const weekEnd = new Date(today);
-  weekEnd.setDate(weekEnd.getDate() + 7);
-  const d = new Date(dueDate);
-  return d >= today && d <= weekEnd;
+export function addDays(day: string, count: number): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + count);
+  return date.toISOString().slice(0, 10);
 }
 
-export function getDaysUntilDue(dueDate: Date | null | undefined): number | null {
-  if (!dueDate) return null;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const d = new Date(dueDate);
-  d.setHours(0, 0, 0, 0);
-  return Math.round((d.getTime() - today.getTime()) / 86_400_000);
+/** The Monday after this day. */
+export function getNextMonday(day: string): string {
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+  return addDays(day, ((8 - weekday) % 7) || 7);
 }
 
-export function getDueDateLabel(dueDate: Date | null | undefined, status: string): string | null {
-  if (!dueDate) return null;
-  if (DONE_STATUSES.has(status)) return null;
-  const days = getDaysUntilDue(dueDate);
-  if (days === null) return null;
-  if (days === 0) return "Due today";
-  if (days === 1) return "Due tomorrow";
-  if (days === -1) return "1 day overdue";
-  if (days < 0) return `${Math.abs(days)} days overdue`;
-  if (days <= 7) return `Due in ${days} days`;
-  return formatDueDate(dueDate);
-}
-
-export function formatDueDate(dueDate: Date | null | undefined): string {
-  if (!dueDate) return "";
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
+/** "Today", "Tomorrow", "5 Jan", or "5 Jan 2028" in another year. */
+export function formatDay(day: string, today: string): string {
+  if (day === today) return "Today";
+  if (day === addDays(today, 1)) return "Tomorrow";
+  if (day === addDays(today, -1)) return "Yesterday";
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, {
     day: "numeric",
-    year: "numeric",
-  }).format(new Date(dueDate));
-}
-
-export function toInputDate(date: Date | null | undefined): string {
-  if (!date) return "";
-  return new Date(date).toISOString().split("T")[0];
-}
-
-export function fromInputDate(value: string): Date | null {
-  if (!value) return null;
-  return new Date(value + "T00:00:00");
-}
-
-const TERMINAL_STATUSES = new Set(["DONE", "CANCELLED", "BACKLOG"]);
-
-export function getDaysInStatus(
-  statusChangedAt: Date | null | undefined,
-  status: string,
-): number | null {
-  if (!statusChangedAt || TERMINAL_STATUSES.has(status)) return null;
-  const today = new Date();
-  return Math.floor((today.getTime() - new Date(statusChangedAt).getTime()) / 86_400_000);
-}
-
-export type AgingLevel = "none" | "warn" | "critical";
-
-export function getAgingLevel(
-  statusChangedAt: Date | null | undefined,
-  status: string,
-  warnDays = 5,
-  criticalDays = 10,
-): AgingLevel {
-  const days = getDaysInStatus(statusChangedAt, status);
-  if (days === null) return "none";
-  if (days >= criticalDays) return "critical";
-  if (days >= warnDays) return "warn";
-  return "none";
-}
-
-export function getAgingLabel(
-  statusChangedAt: Date | null | undefined,
-  status: string,
-): string | null {
-  const days = getDaysInStatus(statusChangedAt, status);
-  if (days === null) return null;
-  if (days === 0) return "Since today";
-  if (days === 1) return "1 day";
-  return `${days} days`;
+    month: "short",
+    year: day.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric",
+    timeZone: "UTC",
+  });
 }

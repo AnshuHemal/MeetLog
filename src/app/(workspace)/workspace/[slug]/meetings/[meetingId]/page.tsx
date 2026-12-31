@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
+import { toTask } from "@/lib/tasks/server";
 import { loadConversation } from "@/lib/chat/conversation";
 import { MeetingChatProvider } from "@/components/chat/meeting-chat";
 import { RenameMeetingButton } from "@/components/meetings/rename-meeting-dialog";
@@ -187,12 +188,7 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
             }));
           })()}
           speakerMap={speakerMap}
-          actionItems={meeting.actionItems.map((item) => ({
-            id: item.id,
-            taskDescription: item.taskDescription,
-            assigneeName: item.assigneeName,
-            status: item.status,
-          }))}
+          actionItems={meeting.actionItems.map(toTask)}
           workspaceSlug={slug}
           insightsPending={areInsightsPending(meeting)}
         />

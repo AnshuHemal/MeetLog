@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { ColumnChart } from "./column-chart";
 import { formatBucket, formatBucketTitle, formatHours, formatRange, QUIET_COLOR } from "./format";
 import { RankedBars } from "./ranked-bars";
-import { Segments } from "./segments";
+import { Segments } from "@/components/shared/segments";
 import { SpeakingTime } from "./speaking-time";
 
 interface AnalyticsClientProps {

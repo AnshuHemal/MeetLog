@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { toTask } from "@/lib/tasks/server";
 import { MeetingViewerClient } from "@/app/(workspace)/workspace/[slug]/meetings/[meetingId]/_components/meeting-viewer-client";
 import { Logo } from "@/components/shared/logo";
 import { ThemeToggle } from "@/components/shared/theme-toggle";
@@ -92,12 +93,7 @@ export default async function SharePage({ params }: SharePageProps) {
           isEdited: seg.isEdited,
         }))}
         speakerMap={speakerMap}
-        actionItems={meeting.actionItems.map((item) => ({
-          id: item.id,
-          taskDescription: item.taskDescription,
-          assigneeName: item.assigneeName,
-          status: item.status,
-        }))}
+        actionItems={meeting.actionItems.map(toTask)}
         workspaceSlug="shared"
         isReadOnly={true}
       />
