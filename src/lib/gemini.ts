@@ -67,7 +67,7 @@ function cleanParseJson<T>(rawText: string, fallback: T): T {
  * few seconds where 3.6 Flash took 15 to 30 on the same transcript. Put 3.6 Flash first if
  * depth matters more than speed.
  */
-const TEXT_MODELS = [
+export const TEXT_MODELS = [
   { name: "gemini-3.5-flash-lite", thinkingLevel: "low", timeoutMs: 30_000 },
   { name: "gemini-3.6-flash", thinkingLevel: "low", timeoutMs: 90_000 },
 ];
@@ -81,7 +81,8 @@ async function callGeminiWithPool(
   isJson: boolean = false,
   temperature: number = 0.2,
   excludedKeyIds: string[] = [],
-  allowWaiting: boolean = false
+  allowWaiting: boolean = false,
+  thinking?: "minimal"
 ): Promise<string> {
   const { getAvailableKey, waitForAvailableKey } = await import("./key-pool");
 
@@ -105,7 +106,7 @@ async function callGeminiWithPool(
         contents: [{ parts: [{ text: promptText }] }],
         generationConfig: {
           temperature,
-          thinkingConfig: { thinkingLevel },
+          thinkingConfig: { thinkingLevel: thinking ?? thinkingLevel },
         },
       };
 
@@ -128,22 +129,22 @@ async function callGeminiWithPool(
       } else if (res.status === 429) {
         const retrySecs = parseGoogleRetryDelay(JSON.stringify(res.data));
         await reportKeyRateLimit(keyId, retrySecs, JSON.stringify(res.data));
-        return callGeminiWithPool(promptText, isJson, temperature, [...excludedKeyIds, keyId], allowWaiting);
+        return callGeminiWithPool(promptText, isJson, temperature, [...excludedKeyIds, keyId], allowWaiting, thinking);
       } else if (res.status === 402 || res.status === 403) {
         await reportKeyExhausted(keyId, JSON.stringify(res.data));
-        return callGeminiWithPool(promptText, isJson, temperature, [...excludedKeyIds, keyId], allowWaiting);
+        return callGeminiWithPool(promptText, isJson, temperature, [...excludedKeyIds, keyId], allowWaiting, thinking);
       }
     } catch (err: any) {
       if (err.message?.includes("429") || err.message?.includes("quota")) {
         const retrySecs = parseGoogleRetryDelay(err.message);
         await reportKeyRateLimit(keyId, retrySecs, err.message);
-        return callGeminiWithPool(promptText, isJson, temperature, [...excludedKeyIds, keyId], allowWaiting);
+        return callGeminiWithPool(promptText, isJson, temperature, [...excludedKeyIds, keyId], allowWaiting, thinking);
       }
     }
   }
 
   // If all models failed on this key, rotate to next key
-  return callGeminiWithPool(promptText, isJson, temperature, [...excludedKeyIds, keyId], allowWaiting);
+  return callGeminiWithPool(promptText, isJson, temperature, [...excludedKeyIds, keyId], allowWaiting, thinking);
 }
 
 export async function generateMeetingInsights(
@@ -465,6 +466,15 @@ ${segmentList}
   }
 }
 
-export async function generateGeminiContent(promptText: string): Promise<string> {
-  return callGeminiWithPool(promptText, false, 0.3);
+/**
+ * Asks for a JSON answer to a simple question, as fast as possible. Returns the fallback when
+ * Gemini cannot be reached or answers something else.
+ */
+export async function generateGeminiJson<T>(promptText: string, fallback: T): Promise<T> {
+  try {
+    return cleanParseJson(await callGeminiWithPool(promptText, true, 0.2, [], false, "minimal"), fallback);
+  } catch (error) {
+    console.warn("[GEMINI] No JSON answer:", error instanceof Error ? error.message : error);
+    return fallback;
+  }
 }

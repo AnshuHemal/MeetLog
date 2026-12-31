@@ -37,7 +37,7 @@ export function getWorkspaceNav(slug: string, isAppAdmin: boolean) {
     home: item("", "Home", Home, { exact: true }),
     upload: item("/upload", "Upload Meeting", Plus, { shortLabel: "New" }),
     meetings: item("/meetings", "Meetings", FileAudio),
-    askAi: item("/ai-chat", "Ask Workspace AI", Sparkles, { shortLabel: "Ask AI" }),
+    askAi: item("/ai-chat", "Ask AI", Sparkles),
     tasks: item("/tasks", "Tasks Board", CheckSquare, { shortLabel: "Tasks" }),
     analytics: item("/analytics", "Analytics", BarChart2),
     search: item("/search", "Search", Search),

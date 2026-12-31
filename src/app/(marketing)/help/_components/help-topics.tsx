@@ -62,6 +62,10 @@ export const HELP_TOPICS: HelpTopic[] = [
         answer: "Summary is the short version. Chapters lets you jump to a topic. Ask AI answers questions about that meeting. Actions lists the tasks that were found. AI can be wrong, so check important points against the recording.",
       },
       {
+        question: "How do I ask about several meetings at once?",
+        answer: "Open Ask AI in the menu and write your question, in any language. The AI looks for the right meetings by itself and shows where each part of the answer was said. You can ask follow-up questions such as \"who said that?\". For one question it reads up to about six hours of meetings in full and the summaries of the others, so name the meeting or the period if you know it. Other members cannot see your chat.",
+      },
+      {
         question: "How do I save or print a transcript?",
         answer: "Open the meeting and choose Export. You can save it as a Word document, a PDF or a Markdown file.",
       },

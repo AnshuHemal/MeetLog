@@ -1,54 +1,43 @@
-import { notFound, redirect } from "next/navigation";
-import { headers } from "next/headers";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
-import { AIChatClient } from "./_components/ai-chat-client";
+import { requireUser } from "@/lib/session";
+import { loadConversation } from "@/lib/workspace-chat/conversation";
 import { WorkspaceTopbar } from "../_components/workspace-topbar";
+import { AIChatClient } from "./_components/ai-chat-client";
+
+export const metadata: Metadata = { title: "Ask AI" };
 
 interface AIChatPageProps {
-  params: Promise<{
-    slug: string;
-  }>;
+  params: Promise<{ slug: string }>;
 }
 
 export default async function AIChatPage({ params }: AIChatPageProps) {
   const { slug } = await params;
+  const user = await requireUser();
 
-  const session = await auth.api.getSession({
-    headers: await headers(),
+  const membership = await prisma.workspaceMember.findFirst({
+    where: { userId: user.id, workspace: { slug } },
+    select: { workspace: { select: { id: true, name: true } } },
   });
+  if (!membership) notFound();
 
-  if (!session?.user) {
-    redirect("/login");
-  }
-
-  const workspace = await prisma.workspace.findUnique({
-    where: { slug },
-    include: {
-      members: {
-        where: { userId: session.user.id },
-      },
-    },
-  });
-
-  if (!workspace || workspace.members.length === 0) {
-    notFound();
-  }
-
-  const { getWorkspaceAIChatMessagesAction } = await import("./actions");
-  const chatRes = await getWorkspaceAIChatMessagesAction(slug);
+  const { workspace } = membership;
+  const finishedMeetings = { workspaceId: workspace.id, status: "COMPLETED" } as const;
+  const [messages, meetingCount, latestMeeting] = await Promise.all([
+    loadConversation({ workspaceId: workspace.id, userId: user.id }),
+    prisma.meeting.count({ where: finishedMeetings }),
+    prisma.meeting.findFirst({ where: finishedMeetings, orderBy: { createdAt: "desc" }, select: { title: true } }),
+  ]);
 
   return (
-    <div className="flex flex-1 flex-col h-full overflow-hidden bg-background">
-      <WorkspaceTopbar
-        workspaceName={workspace.name}
-        workspaceSlug={workspace.slug}
-        pageTitle="Ask Workspace AI"
-      />
+    <div className="flex h-full flex-1 flex-col overflow-hidden bg-background">
+      <WorkspaceTopbar workspaceName={workspace.name} workspaceSlug={slug} pageTitle="Ask AI" />
       <AIChatClient
-        workspaceSlug={workspace.slug}
-        workspaceName={workspace.name}
-        initialMessages={chatRes.messages || []}
+        workspaceSlug={slug}
+        initialMessages={messages}
+        meetingCount={meetingCount}
+        latestMeetingTitle={latestMeeting?.title ?? null}
       />
     </div>
   );
