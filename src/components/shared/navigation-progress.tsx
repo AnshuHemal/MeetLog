@@ -1,239 +1,82 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { createPortal } from "react-dom";
-import { Logo } from "@/components/shared/logo";
+import { onPageChange } from "@/lib/page-change";
 
-type Listener = (loading: boolean) => void;
-const listeners = new Set<Listener>();
+/** A page that never arrives must not leave the bar behind. */
+const GIVE_UP_AFTER_MS = 20_000;
 
-let _routerReady = false;
+const getAddress = ({ pathname, searchParams }: URL) => `${pathname}?${searchParams}`;
 
-function setGlobalLoading(val: boolean) {
-  if (!_routerReady) return;
-  listeners.forEach((fn) => fn(val));
+/** Moves the bar without React, which postpones and drops updates while it changes the page. */
+class LoadingBar {
+  private growing: Animation | null = null;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(private readonly element: HTMLElement) {}
+
+  start() {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.finish(), GIVE_UP_AFTER_MS);
+    if (this.growing) return; // Another page was chosen before the first one arrived
+
+    this.element.getAnimations().forEach((animation) => animation.cancel());
+    this.element.ariaHidden = "false";
+    this.growing = this.element.animate(
+      { transform: ["scaleX(0)", "scaleX(0.92)"], opacity: [1, 1] },
+      { duration: 12_000, easing: "cubic-bezier(0.05, 0.75, 0.1, 1)", fill: "forwards" },
+    );
+  }
+
+  finish() {
+    clearTimeout(this.timer);
+    if (!this.growing) return;
+    const { transform } = getComputedStyle(this.element);
+    this.growing.cancel();
+    this.growing = null;
+    this.element.ariaHidden = "true";
+    // From where it is to the end, then it fades
+    this.element.animate(
+      [{ transform, opacity: 1 }, { transform: "scaleX(1)", opacity: 1, offset: 0.55 }, { transform: "scaleX(1)", opacity: 0 }],
+      { duration: 350, easing: "ease-out" },
+    );
+  }
 }
 
-function useGlobalLoading() {
-
-  const [loading, setLoading] = useState(false);
-  useEffect(() => {
-    const fn: Listener = (v) => setLoading(v);
-    listeners.add(fn);
-    return () => { listeners.delete(fn); };
-  }, []);
-  return loading;
-}
-
-function NavigationInterceptor() {
-  const pathname     = usePathname();
-  const searchParams = useSearchParams();
-  const navKey       = `${pathname}?${searchParams}`;
-  const prevKeyRef   = useRef(navKey);
-
-  useEffect(() => {
-    _routerReady = true;
-    return () => { _routerReady = false; };
-  }, []);
-
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (!_routerReady) return;
-
-      const anchor = (e.target as HTMLElement).closest("a");
-      if (!anchor) return;
-
-      const href = anchor.getAttribute("href");
-      if (!href) return;
-
-      if (
-        href.startsWith("http") ||
-        href.startsWith("//")   ||
-        href.startsWith("mailto:") ||
-        href.startsWith("tel:")
-      ) return;
-
-      if (href.startsWith("#")) return;
-
-      const [hrefPath, hrefHash] = href.split("#");
-      const normHrefPath = hrefPath || "/";
-      const currentPath  = window.location.pathname;
-
-      if (hrefHash !== undefined && normHrefPath === currentPath) return;
-
-      if (!hrefHash && normHrefPath === currentPath) return;
-
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-
-      setGlobalLoading(true);
-    }
-
-    document.addEventListener("click", handleClick, true);
-    return () => document.removeEventListener("click", handleClick, true);
-  }, []);
-
-  useEffect(() => {
-    if (navKey === prevKeyRef.current) return;
-    prevKeyRef.current = navKey;
-    const t = setTimeout(() => setGlobalLoading(false), 200);
-    return () => clearTimeout(t);
-  }, [navKey]);
-
-  return null;
-}
-
-function ProgressBar() {
-  const loading     = useGlobalLoading();
-  const barRef      = useRef<HTMLDivElement | null>(null);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const hideRef     = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const widthRef    = useRef(0);
-
-  useEffect(() => {
-    const bar = document.createElement("div");
-    bar.style.cssText = [
-      "position:fixed",
-      "top:0",
-      "left:0",
-      "height:2px",
-      "width:0%",
-      "z-index:99999",
-      "pointer-events:none",
-      "transition:width 0.2s ease-out,opacity 0.2s ease",
-      "opacity:0",
-      "background:var(--primary)",
-      "box-shadow:0 0 6px 0 var(--primary)",
-    ].join(";");
-    document.body.appendChild(bar);
-    barRef.current = bar;
-    return () => { bar.parentNode?.removeChild(bar); };
-  }, []);
-
-  useEffect(() => {
-    const bar = barRef.current;
-    if (!bar) return;
-
-    if (loading) {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-      if (hideRef.current)     clearTimeout(hideRef.current);
-      widthRef.current  = 8;
-      bar.style.width   = "8%";
-      bar.style.opacity = "1";
-
-      intervalRef.current = setInterval(() => {
-        const w   = widthRef.current;
-        const inc = w < 30 ? 5 : w < 60 ? 3 : w < 85 ? 1 : 0;
-        if (inc === 0) {
-          clearInterval(intervalRef.current!);
-          intervalRef.current = null;
-          return;
-        }
-        widthRef.current = Math.min(w + inc, 85);
-        bar.style.width  = `${widthRef.current}%`;
-      }, 120);
-    } else {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
-      bar.style.width = "100%";
-      hideRef.current = setTimeout(() => {
-        bar.style.opacity = "0";
-        hideRef.current   = setTimeout(() => {
-          bar.style.width  = "0%";
-          widthRef.current = 0;
-        }, 200);
-      }, 120);
-    }
-  }, [loading]);
-
-  return null;
-}
-
-const OVERLAY_DELAY_MS = 300;
-
-function LoadingOverlay() {
-  const loading   = useGlobalLoading();
-  const [show, setShow] = useState(false);
-  const delayRef  = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const hideRef   = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => { setMounted(true); }, []);
-
-  useEffect(() => {
-    if (loading) {
-      if (hideRef.current)  { clearTimeout(hideRef.current);  hideRef.current  = null; }
-      delayRef.current = setTimeout(() => setShow(true), OVERLAY_DELAY_MS);
-    } else {
-      if (delayRef.current) { clearTimeout(delayRef.current); delayRef.current = null; }
-      hideRef.current = setTimeout(() => setShow(false), 200);
-    }
-    return () => {
-      if (delayRef.current) clearTimeout(delayRef.current);
-      if (hideRef.current)  clearTimeout(hideRef.current);
-    };
-  }, [loading]);
-
-  if (!mounted || !show) return null;
-
-  return createPortal(
-    <div
-      style={{
-        position:        "fixed",
-        inset:           0,
-        zIndex:          99998,
-        display:         "flex",
-        flexDirection:   "column",
-        alignItems:      "center",
-        justifyContent:  "center",
-        gap:             "20px",
-        background:      "var(--background)",
-        animation:       "trexo-fade-in 0.15s ease-out forwards",
-      }}
-      aria-live="polite"
-      aria-label="Loading…"
-    >
-      <style>{`
-        @keyframes trexo-fade-in {
-          from { opacity: 0; }
-          to   { opacity: 1; }
-        }
-        .trexo-loading-dots { display: flex; gap: 10px; }
-        .trexo-loading-dots span {
-          width: 10px; height: 10px; border-radius: 50%;
-          background: var(--primary); opacity: 0.3;
-          animation: trexo-dot 1.2s ease-in-out infinite;
-        }
-        .trexo-loading-dots span:nth-child(1) { animation-delay: 0s;   }
-        .trexo-loading-dots span:nth-child(2) { animation-delay: 0.2s; }
-        .trexo-loading-dots span:nth-child(3) { animation-delay: 0.4s; }
-        @keyframes trexo-dot {
-          0%, 80%, 100% { opacity: 0.3; transform: scale(1);   }
-          40%            { opacity: 1;   transform: scale(1.3); }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .trexo-loading-dots span { animation: none; opacity: 0.6; }
-        }
-      `}</style>
-
-      <Logo size={56} asLink={false} />
-
-      <div className="trexo-loading-dots" aria-hidden>
-        <span /><span /><span />
-      </div>
-    </div>,
-    document.body,
-  );
-}
-
+/** A thin bar at the top while the next page loads. The current page stays as it is until then. */
 export function NavigationProgress() {
+  const address = `${usePathname()}?${useSearchParams()}`;
+  const elementRef = useRef<HTMLDivElement>(null);
+  const barRef = useRef<LoadingBar | null>(null);
+  const addressRef = useRef(address);
+
+  useEffect(() => {
+    if (!elementRef.current) return;
+    const bar = (barRef.current = new LoadingBar(elementRef.current));
+    const stopListening = onPageChange((url) => {
+      // A jump on the same page loads nothing. It also ends what was loading, when someone changes their mind.
+      if (getAddress(new URL(url, window.location.href)) === addressRef.current) bar.finish();
+      else bar.start();
+    });
+    return () => {
+      stopListening();
+      bar.finish();
+    };
+  }, []);
+
+  useEffect(() => {
+    addressRef.current = address;
+    barRef.current?.finish(); // The page is there
+  }, [address]);
+
   return (
-    <>
-      <NavigationInterceptor />
-      <ProgressBar />
-      <LoadingOverlay />
-    </>
+    <div
+      ref={elementRef}
+      role="progressbar"
+      aria-label="Loading page"
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-x-0 top-0 z-[99999] h-[3px] origin-left bg-primary opacity-0 shadow-[0_0_6px_0_var(--primary)]"
+    />
   );
 }
