@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
   const expectedState = req.cookies.get(DRIVE_STATE_COOKIE)?.value;
   if (!isAppAdmin(await getUser()) || !expectedState || state !== expectedState) {
     return new Response(
-      "This Google Drive connection was not started by the MeetLog administrator, or it has expired. Please start again from Integrations.",
+      "This Google Drive connection was not started by the MeetLog administrator, or it has expired. Please start again from Settings.",
       { status: 403 }
     );
   }

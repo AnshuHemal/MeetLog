@@ -46,10 +46,6 @@ export default async function AuthLayout({
         <Link href="/terms" className="hover:text-foreground transition-colors">
           Terms
         </Link>
-        <span aria-hidden>·</span>
-        <Link href="/help" className="hover:text-foreground transition-colors">
-          Help
-        </Link>
       </FadeIn>
 
     </div>

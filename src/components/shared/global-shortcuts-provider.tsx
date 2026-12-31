@@ -14,7 +14,7 @@ const GLOBAL_SHORTCUTS = [
   { keys: "g m", description: "Go to meetings list",      group: "Navigation" },
   { keys: "g a", description: "Go to analytics dashboard", group: "Navigation" },
   { keys: "g u", description: "Go to upload meeting",     group: "Navigation" },
-  { keys: "g i", description: "Go to integrations settings", group: "Navigation" },
+  { keys: "g s", description: "Go to settings",           group: "Navigation" },
 ];
 
 export function GlobalShortcutsProvider({ children }: { children: React.ReactNode }) {
@@ -84,12 +84,12 @@ export function GlobalShortcutsProvider({ children }: { children: React.ReactNod
       },
     },
     {
-      keys: "g i",
-      description: "Go to integrations settings",
+      keys: "g s",
+      description: "Go to settings",
       group: "Navigation",
       handler: () => {
         const slug = ctx?.workspaceSlug;
-        if (slug) navigate(`/workspace/${slug}/settings/integrations`);
+        if (slug) navigate(`/workspace/${slug}/settings`);
       },
     },
   ]);

@@ -60,8 +60,6 @@ export default async function DashboardLayout({
         <Link href="/privacy" className="hover:text-foreground transition-colors">Privacy</Link>
         <span aria-hidden>·</span>
         <Link href="/terms" className="hover:text-foreground transition-colors">Terms</Link>
-        <span aria-hidden>·</span>
-        <Link href="/help" className="hover:text-foreground transition-colors">Help</Link>
       </FadeIn>
     </div>
   );

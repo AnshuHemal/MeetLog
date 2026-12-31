@@ -12,13 +12,15 @@ interface SettingsSectionProps {
   /** Sections appear one after the other. */
   order: number;
   isDangerous?: boolean;
+  /** Takes a whole row. */
+  isWide?: boolean;
   children: React.ReactNode;
 }
 
 /** A card of the page. Cards next to each other are equally tall. */
-export function SettingsSection({ icon, title, description, order, isDangerous, children }: SettingsSectionProps) {
+export function SettingsSection({ icon, title, description, order, isDangerous, isWide, children }: SettingsSectionProps) {
   return (
-    <FadeIn delay={order * 0.06} className="min-w-0">
+    <FadeIn delay={order * 0.06} className={cn("min-w-0", isWide && "@4xl/page:col-span-2")}>
       <section
         aria-label={title}
         className={cn("@container/card flex h-full flex-col overflow-hidden rounded-2xl border bg-card", isDangerous ? "border-destructive/30" : "border-border")}

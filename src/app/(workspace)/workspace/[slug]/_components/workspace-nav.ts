@@ -1,5 +1,5 @@
 import {
-  BarChart2, BookOpen, CheckSquare, FileAudio, Home, KeyRound, Plug, Plus, Search, Settings, Sparkles,
+  BarChart2, BookOpen, CheckSquare, FileAudio, Home, KeyRound, Plus, Search, Settings, Sparkles,
   type LucideIcon,
 } from "lucide-react";
 
@@ -43,7 +43,6 @@ export function getWorkspaceNav(slug: string, isAppAdmin: boolean) {
     search: item("/search", "Search", Search),
     settings: item("/settings", "Settings", Settings, { exact: true }),
     vocabulary: item("/settings/vocabulary", "AI Calibration", BookOpen, { exact: true }),
-    integrations: item("/settings/integrations", "Integrations", Plug, { exact: true }),
     apiKeys: isAppAdmin ? item("/settings/keys", "API Key Pool", KeyRound, { exact: true, shortLabel: "API Keys" }) : null,
   };
 }

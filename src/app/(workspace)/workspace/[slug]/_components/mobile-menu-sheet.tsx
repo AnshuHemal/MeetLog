@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronDown, CircleHelp, Download, LogOut, Monitor, Moon, Plus, Sun } from "lucide-react";
+import { ChevronDown, Download, LogOut, Monitor, Moon, Plus, Sun } from "lucide-react";
 import { useMobileMenu } from "@/components/providers/mobile-menu-provider";
 import { usePwa } from "@/components/pwa/pwa-provider";
 import { NotificationSwitch } from "@/components/notifications/notification-switch";
@@ -40,7 +40,7 @@ export function MobileMenuSheet({ workspace, userWorkspaces, isAppAdmin, user }:
   const [showLogout, setShowLogout] = useState(false);
 
   const nav = getWorkspaceNav(workspace.slug, isAppAdmin);
-  const tiles = [nav.tasks, nav.analytics, nav.search, nav.integrations, nav.vocabulary, nav.settings, nav.apiKeys].filter(
+  const tiles = [nav.tasks, nav.analytics, nav.search, nav.vocabulary, nav.settings, nav.apiKeys].filter(
     (item): item is NavItem => item !== null,
   );
 
@@ -157,10 +157,6 @@ export function MobileMenuSheet({ workspace, userWorkspaces, isAppAdmin, user }:
                   Install app
                 </button>
               )}
-              <Link href="/help" onClick={() => setIsOpen(false)} className={ROW_CLASS}>
-                <CircleHelp className="size-4.5 text-primary" />
-                Help
-              </Link>
               <div className={cn(ROW_CLASS, "py-2 active:bg-transparent")}>
                 <Avatar className="size-9 shrink-0">
                   <AvatarImage src={user.image ?? undefined} alt="" />

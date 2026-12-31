@@ -118,7 +118,7 @@ const SECTIONS: LegalSection[] = [
     id: "security",
     title: "How we protect it",
     content: (
-      <p>Connections to MeetLog are encrypted, each person only reaches the workspaces they belong to, recordings can only be played by people with access to the meeting, and the keys of connected services are stored encrypted. No service can promise perfect security, so please use a strong password and share links with care.</p>
+      <p>Connections to MeetLog are encrypted, each person only reaches the workspaces they belong to, and recordings can only be played by people with access to the meeting. No service can promise perfect security, so please use a strong password and share links with care.</p>
     ),
   },
   {

@@ -62,7 +62,7 @@ async function downloadAudioBuffer(audioUrl: string, meetingId?: string): Promis
     const buffer = await downloadGoogleDriveFile(audioUrl);
     const sample = buffer.subarray(0, 64).toString("utf8").toLowerCase();
     if (sample.includes("<!doctype html") || sample.includes("<html")) {
-      throw new Error("Google Drive download returned an HTML error page. Please re-authorize Google Drive in Integrations.");
+      throw new Error("Google Drive download returned an HTML error page. Please connect Google Drive again in Settings.");
     }
     if (meetingId) {
       addMeetingLog(meetingId, "success", "GDRIVE", `Audio downloaded successfully (${(buffer.byteLength / (1024 * 1024)).toFixed(1)} MB).`);

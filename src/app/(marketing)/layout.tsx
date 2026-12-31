@@ -4,7 +4,6 @@ import { Header } from "@/components/shared/header";
 const FOOTER_LINKS = [
   { label: "Privacy", href: "/privacy" },
   { label: "Terms", href: "/terms" },
-  { label: "Help", href: "/help" },
 ] as const;
 
 export default function MarketingLayout({

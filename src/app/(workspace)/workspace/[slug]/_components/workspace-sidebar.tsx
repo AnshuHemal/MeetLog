@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
-import { Check, ChevronsUpDown, CircleHelp, Download, LogOut, Plus } from "lucide-react";
+import { Check, ChevronsUpDown, Download, LogOut, Plus } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -37,7 +37,7 @@ export function WorkspaceSidebar({
 
   const nav = getWorkspaceNav(workspace.slug, isAppAdmin);
   const mainItems = [nav.home, nav.upload, nav.meetings, nav.askAi, nav.tasks, nav.analytics];
-  const settingsItems = [nav.settings, nav.vocabulary, nav.integrations, nav.apiKeys].filter((item): item is NavItem => item !== null);
+  const settingsItems = [nav.settings, nav.vocabulary, nav.apiKeys].filter((item): item is NavItem => item !== null);
 
   const renderItem = (item: NavItem) => (
     <Link
@@ -118,13 +118,6 @@ export function WorkspaceSidebar({
             <Download className="size-4 shrink-0" />Install app
           </button>
         )}
-
-        <Link
-          href="/help"
-          className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-sidebar-foreground/70 transition-colors hover:bg-accent hover:text-accent-foreground"
-        >
-          <CircleHelp className="size-4 shrink-0" />Help
-        </Link>
 
         <div className="mt-1 flex items-center gap-2 rounded-md px-2.5 py-1.5">
           <Link href={nav.settings.href} title="Your account" className="group flex min-w-0 flex-1 items-center gap-2">

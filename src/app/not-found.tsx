@@ -73,8 +73,6 @@ export default function NotFound() {
         <span aria-hidden>·</span>
         <Link href="/terms" className="hover:text-foreground transition-colors">Terms</Link>
         <span aria-hidden>·</span>
-        <Link href="/help" className="hover:text-foreground transition-colors">Help</Link>
-        <span aria-hidden>·</span>
         <span>{siteConfig.name}</span>
       </FadeIn>
 

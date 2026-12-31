@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CircleHelp, LogOut, LayoutDashboard, ChevronsUpDown } from "lucide-react";
+import { LogOut, LayoutDashboard, ChevronsUpDown } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -74,13 +74,6 @@ export function UserMenu() {
             <Link href="/dashboard" className="cursor-pointer">
               <LayoutDashboard className="mr-2 size-4" />
               Dashboard
-            </Link>
-          </DropdownMenuItem>
-
-          <DropdownMenuItem asChild>
-            <Link href="/help" className="cursor-pointer">
-              <CircleHelp className="mr-2 size-4" />
-              Help
             </Link>
           </DropdownMenuItem>
 

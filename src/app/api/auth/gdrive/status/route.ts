@@ -29,7 +29,7 @@ export async function GET() {
       });
     }
 
-    let userEmail = "Authorized User";
+    let userEmail: string | null = null;
     try {
       const driveTest = await axios.get("https://www.googleapis.com/drive/v3/about?fields=user", {
         headers: { Authorization: `Bearer ${tokenResult.accessToken}` },

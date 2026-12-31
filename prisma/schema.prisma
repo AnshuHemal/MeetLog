@@ -93,7 +93,6 @@ model Workspace {
   members   WorkspaceMember[]
   meetings  Meeting[]
   invitations Invitation[]
-  integrations WorkspaceIntegration[]
   aiChatMessages AIChatMessage[]
   vocabularies WorkspaceVocabulary[]
 
@@ -244,30 +243,6 @@ model Invitation {
   @@map("invitations")
 }
 
-enum IntegrationType {
-  SLACK
-  JIRA
-  LINEAR
-  NOTION
-}
-
-model WorkspaceIntegration {
-  id          String          @id @default(cuid())
-  workspaceId String
-  type        IntegrationType
-  webhookUrl  String?         // Slack incoming webhook
-  apiKey      String?         // Jira / Linear API key
-  projectKey  String?         // Jira project key
-  teamId      String?         // Linear team ID
-  isActive    Boolean         @default(true)
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
-
-  workspace   Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-
-  @@unique([workspaceId, type])
-  @@map("workspace_integrations")
-}
 model UserPresence {
   id        String   @id @default(cuid())
   userId    String

@@ -34,12 +34,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
 
     {
-      url: `${base}/help`,
-      lastModified: now,
-      changeFrequency: "monthly",
-      priority: 0.6,
-    },
-    {
       url: `${base}/privacy`,
       lastModified: now,
       changeFrequency: "yearly",

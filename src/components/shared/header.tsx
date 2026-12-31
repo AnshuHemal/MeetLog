@@ -14,7 +14,6 @@ import { cn } from "@/lib/utils";
 const NAV_LINKS = [
   { label: "Features", href: "/#features" },
   { label: "How it works", href: "/#how-it-works" },
-  { label: "Help", href: "/help" },
 ] as const;
 
 const neverChanges = () => () => {};

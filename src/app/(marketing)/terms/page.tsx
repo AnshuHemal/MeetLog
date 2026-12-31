@@ -86,13 +86,6 @@ const SECTIONS: LegalSection[] = [
     ),
   },
   {
-    id: "other-services",
-    title: "Services you connect",
-    content: (
-      <p>If you connect Slack, Jira, Linear or another service, its own terms apply to what you send there.</p>
-    ),
-  },
-  {
     id: "ending",
     title: "Ending your use",
     content: (
