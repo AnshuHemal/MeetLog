@@ -14,6 +14,8 @@ import { AudioSnippetClipperModal } from "@/components/meetings/audio-snippet-cl
 import { MeetingChat } from "@/components/chat/meeting-chat";
 import { MeetingTasks } from "@/components/tasks/meeting-tasks";
 import { MeetingDetailsCard } from "@/components/meetings/meeting-details-card";
+import { MinutesLink } from "@/components/meetings/minutes-link";
+import { getRecordingUrl } from "@/lib/recording-url";
 import { MeetingDetailsDialog, type VoiceSample } from "@/components/meetings/meeting-details-dialog";
 import { useCanEdit } from "@/hooks/use-can-edit";
 import { renameSpeakerAction } from "@/lib/meeting-details/actions";
@@ -41,30 +43,6 @@ interface Segment {
   noteText?: string | null;
   sentiment?: string | null;
   isEdited?: boolean | null;
-}
-
-function getOptimizedAudioUrl(url: string, shareToken?: string | null): string {
-  if (!url) return "";
-
-  if (url.includes("drive.google.com")) {
-    let fileId = "";
-    try {
-      const urlObj = new URL(url);
-      fileId = urlObj.searchParams.get("id") || "";
-    } catch (e) {}
-
-    if (!fileId) {
-      const match = url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
-      if (match) fileId = match[1];
-    }
-
-    if (fileId) {
-      const tokenQuery = shareToken ? `&shareToken=${shareToken}` : "";
-      return `/api/audio/gdrive?fileId=${fileId}${tokenQuery}`;
-    }
-  }
-
-  return url;
 }
 
 interface SpeakerPalette {
@@ -141,6 +119,8 @@ interface MeetingViewerClientProps {
   isReadOnly?: boolean;
   /** True while the server is still writing the summary, action items and chapters. */
   insightsPending?: boolean;
+  /** There is a MOM to open. */
+  hasMinutes?: boolean;
 }
 
 export function MeetingViewerClient({
@@ -151,6 +131,7 @@ export function MeetingViewerClient({
   workspaceSlug,
   isReadOnly = false,
   insightsPending = false,
+  hasMinutes = false,
 }: MeetingViewerClientProps) {
   const router = useRouter();
   const [segments, setSegments] = useState<Segment[]>(initialSegments);
@@ -1057,6 +1038,9 @@ export function MeetingViewerClient({
             durationSeconds={meeting.durationSeconds}
             onEdit={canEdit ? () => setIsEditingDetails(true) : undefined}
           />
+          {!isReadOnly && (canEdit || hasMinutes) && (
+            <MinutesLink href={`/workspace/${workspaceSlug}/meetings/${meeting.id}/mom`} hasMinutes={hasMinutes} />
+          )}
           {!isReadOnly && (
             <div className="flex items-center gap-2">
               {meeting.summaryMarkdown && !meeting.summaryMarkdown.includes("Note") && (
@@ -1434,7 +1418,7 @@ export function MeetingViewerClient({
                   <>
                     <video
                       ref={audioRef}
-                      src={getOptimizedAudioUrl(meeting.audioUrl, meeting.shareToken)}
+                      src={getRecordingUrl(meeting.audioUrl, meeting.shareToken)}
                       preload="auto"
                       onTimeUpdate={handleTimeUpdate}
                       onLoadedMetadata={handleLoadedMetadata}
@@ -2104,7 +2088,7 @@ export function MeetingViewerClient({
       <AudioSnippetClipperModal
         isOpen={clipperState.isOpen}
         onClose={() => setClipperState((prev) => ({ ...prev, isOpen: false }))}
-        audioUrl={getOptimizedAudioUrl(meeting.audioUrl, meeting.shareToken)}
+        audioUrl={getRecordingUrl(meeting.audioUrl, meeting.shareToken)}
         meetingTitle={meeting.title}
         initialStartTime={clipperState.startTime}
         initialEndTime={clipperState.endTime}

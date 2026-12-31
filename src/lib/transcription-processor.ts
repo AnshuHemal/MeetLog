@@ -10,7 +10,7 @@ import {
 import { loadWords } from "@/lib/dictionary/server";
 import { transcribeMeetingWithGemini } from "@/lib/gemini-transcribe";
 import { loadSpeakerNames } from "@/lib/meeting-details/server";
-import { replaceAiTasks } from "@/lib/tasks/server";
+import { replaceTasksOfSummary } from "@/lib/tasks/server";
 import { generateMeetingInsights, generateMeetingChapters } from "@/lib/gemini";
 import { collectUniqueSpeakerIds, normalizeSpeakerId } from "@/lib/speaker-id";
 import { notifyMeetingFailed } from "@/lib/dead-letter";
@@ -493,7 +493,7 @@ async function saveSummary(meetingId: string, entries: SarvamTranscriptSegment[]
         data: { summaryMarkdown: insights.summary },
       });
 
-      if (insights.actionItems?.length > 0) await replaceAiTasks(tx, meetingId, insights.actionItems);
+      await replaceTasksOfSummary(tx, meetingId, insights.actionItems);
     },
     { timeout: 30000, maxWait: 10000 }
   );

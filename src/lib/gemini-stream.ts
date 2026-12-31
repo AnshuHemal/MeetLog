@@ -27,6 +27,8 @@ export interface GeminiTurn {
 interface StreamRequest {
   system: string;
   turns: GeminiTurn[];
+  /** The form of the answer when it should be JSON. */
+  schema?: object;
   /** Tells the reader why it takes longer. */
   onDelay: (reason: string) => void;
 }
@@ -74,7 +76,7 @@ export async function* streamGeminiText(request: StreamRequest): AsyncGenerator<
         await reportKeySuccess(key.id);
         return;
       } catch (error) {
-        console.warn(`[CHAT] ${model.name} failed: ${error instanceof Error ? error.message : error}`);
+        console.warn(`[GEMINI] ${model.name} failed: ${error instanceof Error ? error.message : error}`);
         if (hasText) yield { restart: true };
         if (MODELS_TO_TRY[index + 1] !== model) request.onDelay("The AI is slow right now. Still working on it");
         if (!(error instanceof GeminiHttpError)) continue;
@@ -102,10 +104,19 @@ export async function* streamGeminiText(request: StreamRequest): AsyncGenerator<
   throw new AiUnavailableError();
 }
 
+/** The whole answer at once, as data in the form of the schema. */
+export async function askGeminiForData(request: Omit<StreamRequest, "schema" | "onDelay"> & { schema: object }): Promise<unknown> {
+  let json = "";
+  for await (const piece of streamGeminiText({ ...request, onDelay: () => {} })) {
+    json = "restart" in piece ? "" : json + piece.text;
+  }
+  return JSON.parse(json);
+}
+
 async function* readAnswer(
   model: (typeof TEXT_MODELS)[number],
   apiKey: string,
-  { system, turns }: StreamRequest,
+  { system, turns, schema }: StreamRequest,
 ): AsyncGenerator<string> {
   const controller = new AbortController();
   let timer: NodeJS.Timeout | undefined;
@@ -124,7 +135,10 @@ async function* readAnswer(
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: system }] },
           contents: turns.map(({ role, text }) => ({ role, parts: [{ text }] })),
-          generationConfig: { thinkingConfig: { thinkingLevel: model.thinkingLevel } },
+          generationConfig: {
+            thinkingConfig: { thinkingLevel: model.thinkingLevel },
+            ...(schema && { responseMimeType: "application/json", responseSchema: schema }),
+          },
         }),
         cache: "no-store",
         signal: controller.signal,

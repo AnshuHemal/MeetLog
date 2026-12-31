@@ -3,8 +3,8 @@ import { ActionItemPriority, ActionItemStatus } from "@/generated/prisma/enums";
 import { MAX_ASSIGNEE_LENGTH, MAX_TASK_LENGTH, type Task } from "@/lib/tasks/types";
 
 /** A database row in the form the screens use, with plain text instead of dates. */
-export function toTask(row: Omit<ActionItem, "updatedAt" | "editedAt">): Task {
-  const { id, meetingId, taskDescription, assigneeName, dueDate, priority, status, createdAt } = row;
+export function toTask(row: Omit<ActionItem, "updatedAt">): Task {
+  const { id, meetingId, taskDescription, assigneeName, dueDate, priority, status, saidAt, editedAt, createdAt } = row;
   return {
     id,
     meetingId,
@@ -13,9 +13,14 @@ export function toTask(row: Omit<ActionItem, "updatedAt" | "editedAt">): Task {
     dueDate: dueDate?.toISOString().slice(0, 10) ?? null,
     priority,
     status,
+    saidAt,
+    isFromAi: editedAt === null,
     createdAt: createdAt.toISOString(),
   };
 }
+
+/** In the order they came up. Those of one draft are saved at the same moment. */
+export const taskOrder: Prisma.ActionItemOrderByWithRelationInput[] = [{ createdAt: "asc" }, { saidAt: { sort: "asc", nulls: "last" } }];
 
 type TaskData = Partial<Pick<ActionItem, "taskDescription" | "assigneeName" | "dueDate" | "priority" | "status">>;
 
@@ -58,6 +63,19 @@ export function readTaskDetails(input: unknown): { data: TaskData } | { error: s
 const isOneOf = <T extends string>(values: Record<string, T>, value: unknown): value is T =>
   Object.values(values).includes(value as T);
 
+export interface TaskSuggestion {
+  task: string;
+  assignee: string | null;
+  dueDate?: Date | null;
+  saidAt?: number | null;
+}
+
+/** The minutes know the tasks better: with dates, and where they were said. So a new summary leaves them alone. */
+export async function replaceTasksOfSummary(tx: Prisma.TransactionClient, meetingId: string, suggestions: TaskSuggestion[]): Promise<void> {
+  const minutes = await tx.meetingMinutes.findFirst({ where: { meetingId, draftedAt: { not: null } }, select: { id: true } });
+  if (!minutes && suggestions?.length > 0) await replaceAiTasks(tx, meetingId, suggestions);
+}
+
 /**
  * Writes the tasks the AI found. Those it wrote before are replaced. Tasks that a person added,
  * changed or finished stay, and are not suggested a second time.
@@ -65,7 +83,7 @@ const isOneOf = <T extends string>(values: Record<string, T>, value: unknown): v
 export async function replaceAiTasks(
   tx: Prisma.TransactionClient,
   meetingId: string,
-  suggestions: { task: string; assignee: string | null }[],
+  suggestions: TaskSuggestion[],
 ): Promise<void> {
   await tx.actionItem.deleteMany({ where: { meetingId, editedAt: null } });
   const kept = await tx.actionItem.findMany({ where: { meetingId }, select: { taskDescription: true } });
@@ -73,7 +91,7 @@ export async function replaceAiTasks(
   await tx.actionItem.createMany({
     data: suggestions
       .filter(({ task }) => !kept.some(({ taskDescription }) => isSameTask(task, taskDescription)))
-      .map(({ task, assignee }) => ({ meetingId, taskDescription: task, assigneeName: assignee || null })),
+      .map(({ task, assignee, dueDate, saidAt }) => ({ meetingId, taskDescription: task, assigneeName: assignee || null, dueDate, saidAt })),
   });
 }
 

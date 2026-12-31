@@ -50,6 +50,15 @@ export function readOthers(value: unknown, speakerNames: string[]): Person[] {
   return others;
 }
 
+/** The longest line of everybody, to recognize a voice by. */
+export async function loadVoiceSamples(meetingId: string): Promise<Record<string, { seconds: number; text: string }>> {
+  const lines = await prisma.$queryRaw<{ speakerId: string; seconds: number; text: string }[]>`
+    SELECT DISTINCT ON ("speakerId") "speakerId", "startTime" AS seconds, text
+    FROM transcript_segments WHERE "meetingId" = ${meetingId}
+    ORDER BY "speakerId", LENGTH(text) DESC, index`;
+  return Object.fromEntries(lines.map(({ speakerId, seconds, text }) => [speakerId, { seconds, text }]));
+}
+
 /** Turns speaker IDs into the names the AI should read and write. */
 export async function loadSpeakerNames(meetingId: string): Promise<(speakerId: string) => string> {
   const labels = await prisma.speakerLabel.findMany({ where: { meetingId }, select: { speakerId: true, displayName: true } });

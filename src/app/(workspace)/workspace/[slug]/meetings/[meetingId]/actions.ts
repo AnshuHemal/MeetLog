@@ -5,7 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { authorizeMeeting } from "@/lib/access";
 import { loadSpeakerNames } from "@/lib/meeting-details/server";
-import { replaceAiTasks } from "@/lib/tasks/server";
+import { resetMinutes } from "@/lib/minutes/server";
+import { replaceTasksOfSummary } from "@/lib/tasks/server";
 import { checkNewRecording } from "@/lib/recording-access";
 import { watchTranscript } from "@/lib/push/transcript-alerts";
 import { continueInBackground } from "@/lib/transcription-runner";
@@ -326,7 +327,7 @@ export async function generateSummaryAction(meetingId: string, workspaceSlug: st
         },
       });
 
-      if (insights.actionItems?.length > 0) await replaceAiTasks(tx, meetingId, insights.actionItems);
+      await replaceTasksOfSummary(tx, meetingId, insights.actionItems);
     });
 
     const duration =
@@ -438,6 +439,8 @@ export async function replaceMeetingAudioAction(
     await prisma.transcriptSegment.deleteMany({ where: { meetingId } });
     await prisma.speakerLabel.deleteMany({ where: { meetingId } });
     await prisma.actionItem.deleteMany({ where: { meetingId, editedAt: null } });
+    await prisma.actionItem.updateMany({ where: { meetingId }, data: { saidAt: null } });
+    await resetMinutes(meetingId);
 
     await prisma.meeting.update({
       where: { id: meetingId },

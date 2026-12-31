@@ -11,6 +11,7 @@ import {
 } from "@/lib/chat/conversation";
 import { loadMeetings } from "@/lib/chat/meetings";
 import { canReadAll, gatherMaterial } from "@/lib/chat/reading-material";
+import { getDateFormatter } from "@/lib/time-utils";
 import type { ChatEvent } from "@/lib/chat/types";
 
 interface AnswerRequest extends ConversationOwner {
@@ -104,17 +105,6 @@ export async function answerQuestion({ question, timeZone, send, ...owner }: Ans
 function describeReading(meetings: { title: string }[]): string {
   if (meetings.length === 0) return "Reading the important parts";
   return meetings.length === 1 ? `Reading “${meetings[0].title}”` : `Reading ${meetings.length} meetings`;
-}
-
-function getDateFormatter(timeZone: string): (date: Date) => string {
-  const options: Intl.DateTimeFormatOptions = { weekday: "long", day: "numeric", month: "long", year: "numeric" };
-  let formatter: Intl.DateTimeFormat;
-  try {
-    formatter = new Intl.DateTimeFormat("en-GB", { ...options, timeZone });
-  } catch {
-    formatter = new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" });
-  }
-  return (date) => formatter.format(date);
 }
 
 const ABOUT_ALL = "- Call meetings by their title and date, never by their number.";

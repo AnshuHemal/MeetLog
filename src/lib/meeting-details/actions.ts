@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { authorizeMeeting, type AccessDenied } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
 import { isDefaultSpeakerName } from "@/lib/speaker-id";
-import { toTask } from "@/lib/tasks/server";
+import { taskOrder, toTask } from "@/lib/tasks/server";
 import type { Task } from "@/lib/tasks/types";
 import { renameSpeakers } from "./rename";
 import { HELD_AT_ERROR, cleanName, detailsInclude, readHeldAt, readOthers, toMeetingDetails } from "./server";
@@ -65,7 +65,7 @@ async function finish(meetingId: string, workspaceId: string): Promise<SaveResul
   const [meeting, workspace] = await Promise.all([
     prisma.meeting.findUniqueOrThrow({
       where: { id: meetingId },
-      select: { heldAt: true, createdAt: true, ...detailsInclude, actionItems: { orderBy: { createdAt: "asc" } } },
+      select: { heldAt: true, createdAt: true, ...detailsInclude, actionItems: { orderBy: taskOrder } },
     }),
     prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { slug: true } }),
   ]);

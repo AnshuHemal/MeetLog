@@ -36,13 +36,12 @@ export function createNameFiller(speakers: { speakerId: string; oldName: string;
 }
 
 /**
- * Names speakers, and carries the names on to the tasks, the summary and the chapters. Until now
- * these kept the old name.
+ * Names speakers, and carries the names on to the tasks, the summary, the chapters and the MOM.
  */
 export async function renameSpeakers(tx: Prisma.TransactionClient, meetingId: string, changes: NamedSpeaker[]): Promise<void> {
   const meeting = await tx.meeting.findUniqueOrThrow({
     where: { id: meetingId },
-    select: { summaryMarkdown: true, chaptersJson: true, speakerLabels: true, actionItems: true },
+    select: { summaryMarkdown: true, chaptersJson: true, speakerLabels: true, actionItems: true, minutes: { select: { points: true } } },
   });
   const newNames = new Map(changes.map(({ speakerId, name }) => [speakerId, name]));
   const speakers = meeting.speakerLabels.map(({ speakerId, displayName }) => ({
@@ -68,12 +67,14 @@ export async function renameSpeakers(tx: Prisma.TransactionClient, meetingId: st
 
   const renamed = new Map(speakers.filter(({ oldName, newName }) => oldName !== newName).map(({ oldName, newName }) => [oldName.toLowerCase(), newName]));
   for (const { newName } of speakers) renamed.delete(newName.toLowerCase()); // Somebody is still called that
+  const fillName = (name: string | null) => name && (renamed.get(name.toLowerCase()) ?? fill(name));
   for (const { id, assigneeName, taskDescription } of meeting.actionItems) {
-    const data = {
-      assigneeName: assigneeName && (renamed.get(assigneeName.toLowerCase()) ?? fill(assigneeName)),
-      taskDescription: fill(taskDescription),
-    };
+    const data = { assigneeName: fillName(assigneeName), taskDescription: fill(taskDescription) };
     if (data.assigneeName !== assigneeName || data.taskDescription !== taskDescription) await tx.actionItem.update({ where: { id }, data });
+  }
+  for (const { id, ownerName, text } of meeting.minutes?.points ?? []) {
+    const data = { ownerName: fillName(ownerName), text: fill(text) };
+    if (data.ownerName !== ownerName || data.text !== text) await tx.minutesPoint.update({ where: { id }, data });
   }
 }
 

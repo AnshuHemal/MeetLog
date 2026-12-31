@@ -11,17 +11,20 @@ type TaskResult = { success: true; task: Task } | AccessDenied;
 const fail = (error: string): AccessDenied => ({ success: false, error });
 
 export async function createTaskAction(meetingId: string, details: TaskDetails): Promise<TaskResult> {
-  return addTask(meetingId, details, new Date());
+  return addTask(meetingId, details, { createdAt: new Date() });
 }
 
-/** Brings a deleted task back. It keeps its old date, because Analytics counts by it. */
+/** Brings a deleted task back, with its place in the recording and its old date, because Analytics counts by it. */
 export async function restoreTaskAction(task: Task): Promise<TaskResult> {
   const createdAt = new Date(String(task?.createdAt));
   const isValid = createdAt.getTime() <= Date.now(); // Also false for an unreadable date
-  return addTask(task?.meetingId, task, isValid ? createdAt : new Date());
+  return addTask(task?.meetingId, task, {
+    createdAt: isValid ? createdAt : new Date(),
+    saidAt: Number.isFinite(task?.saidAt) ? task.saidAt : null,
+  });
 }
 
-async function addTask(meetingId: string, details: TaskDetails, createdAt: Date): Promise<TaskResult> {
+async function addTask(meetingId: string, details: TaskDetails, origin: { createdAt: Date; saidAt?: number | null }): Promise<TaskResult> {
   const access = await authorizeMeeting(meetingId, "MEMBER");
   if (!access.success) return access;
 
@@ -31,7 +34,7 @@ async function addTask(meetingId: string, details: TaskDetails, createdAt: Date)
   if (!taskDescription) return fail("Please write what has to be done.");
 
   const row = await prisma.actionItem.create({
-    data: { ...others, taskDescription, meetingId: String(meetingId), createdAt, editedAt: new Date() },
+    data: { ...others, taskDescription, meetingId: String(meetingId), ...origin, editedAt: new Date() },
   });
   await refreshPages(access.workspaceId);
   return { success: true, task: toTask(row) };

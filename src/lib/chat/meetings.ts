@@ -108,12 +108,12 @@ export async function loadTranscripts(meetingIds: string[]): Promise<Map<string,
   return transcripts;
 }
 
-export function getSpeakerName(meeting: ChatMeeting, speakerId: string): string {
+export function getSpeakerName(meeting: Pick<ChatMeeting, "speakers">, speakerId: string): string {
   return meeting.speakers.get(speakerId) ?? `Speaker ${speakerId.replace(/^SPEAKER_0*(?=\d)/, "")}`;
 }
 
 /** The transcript as text blocks of one speaker each: "[12:34] Asha: ...". */
-export function toBlocks(meeting: ChatMeeting, lines: TranscriptLine[]): string[] {
+export function toBlocks(meeting: Pick<ChatMeeting, "speakers">, lines: Omit<TranscriptLine, "meetingId">[]): string[] {
   const blocks: { start: number; speakerId: string; text: string }[] = [];
   for (const { startTime, speakerId, text } of lines) {
     const last = blocks.at(-1);

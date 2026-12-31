@@ -153,6 +153,7 @@ model Meeting {
   aiChatMessages AIChatMessage[]
   transcriptAlerts TranscriptAlert[]
   otherAttendees MeetingAttendee[]
+  minutes MeetingMinutes?
 
   @@index([status, nextRetryAt])
   @@map("meetings")
@@ -219,6 +220,8 @@ model ActionItem {
   status         ActionItemStatus @default(PENDING)
   priority       ActionItemPriority @default(MEDIUM)
   dueDate        DateTime?        // A calendar day, saved as midnight UTC
+  /// The moment in the recording where this was said, in seconds.
+  saidAt         Float?
   /// When a person added or changed it. Null while it is exactly as the AI wrote it. A new summary
   /// only replaces those.
   editedAt       DateTime?
@@ -228,6 +231,54 @@ model ActionItem {
   meeting        Meeting          @relation(fields: [meetingId], references: [id], onDelete: Cascade)
 
   @@map("action_items")
+}
+
+/// The minutes of a meeting (MOM). Its date and attendees are in the meeting, and what has to be
+/// done are its action items, so that nothing has to be corrected twice.
+model MeetingMinutes {
+  id            String    @id @default(cuid())
+  meetingId     String    @unique
+  /// Set while the AI writes. After a few minutes it no longer counts: the server was stopped.
+  draftingSince DateTime?
+  /// Null until the first draft is there.
+  draftedAt     DateTime?
+  /// Why there is no new draft.
+  draftError    String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  points  MinutesPoint[]
+
+  @@map("meeting_minutes")
+}
+
+model MinutesPoint {
+  id        String         @id @default(cuid())
+  minutesId String
+  section   MinutesSection
+  text      String         @db.Text
+  /// Who clears up an open point.
+  ownerName String?
+  /// The moment in the recording where this was said, in seconds.
+  saidAt    Float?
+  position  Int
+  /// When a person added or changed it. A new draft only replaces the others.
+  editedAt  DateTime?
+  createdAt DateTime       @default(now())
+
+  minutes MeetingMinutes @relation(fields: [minutesId], references: [id], onDelete: Cascade)
+
+  @@index([minutesId, section, position])
+  @@map("minutes_points")
+}
+
+enum MinutesSection {
+  AGENDA
+  DISCUSSED
+  CONCLUSION
+  OPEN
+  NOTE
 }
 
 enum ActionItemStatus {

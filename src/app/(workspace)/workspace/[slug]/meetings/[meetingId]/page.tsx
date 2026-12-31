@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { detailsInclude, toMeetingDetails } from "@/lib/meeting-details/server";
-import { toTask } from "@/lib/tasks/server";
+import { taskOrder, toTask } from "@/lib/tasks/server";
 import { loadConversation } from "@/lib/chat/conversation";
 import { MeetingChatProvider } from "@/components/chat/meeting-chat";
 import { RenameMeetingButton } from "@/components/meetings/rename-meeting-dialog";
@@ -56,9 +56,8 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
           orderBy: { index: "asc" },
         },
         ...detailsInclude,
-        actionItems: {
-          orderBy: { createdAt: "asc" },
-        },
+        actionItems: { orderBy: taskOrder },
+        minutes: { select: { draftedAt: true } },
       },
     }),
     loadConversation({ workspaceId: membership.workspaceId, userId: user.id, meetingId }),
@@ -187,6 +186,7 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
           actionItems={meeting.actionItems.map(toTask)}
           workspaceSlug={slug}
           insightsPending={areInsightsPending(meeting)}
+          hasMinutes={Boolean(meeting.minutes?.draftedAt)}
         />
       </MeetingChatProvider>
     </div>

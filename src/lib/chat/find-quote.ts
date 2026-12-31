@@ -1,5 +1,7 @@
 import type { TranscriptLine } from "@/lib/chat/meetings";
 
+type Line = Pick<TranscriptLine, "startTime" | "text">;
+
 /** Shorter quotes, such as "yes" or "next week", could have been said anywhere. */
 const MIN_WORDS = 3;
 /** Share of the quoted words that have to be there when they do not match word for word. */
@@ -11,7 +13,7 @@ const toWords = (text: string) => text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/g
  * Finds the line where the quoted words were said, or null. The AI copies words reliably but
  * misreads times in long transcripts, so its time only decides between several matches.
  */
-export function findQuote(lines: TranscriptLine[], quote: string, expectedSeconds: number | null): number | null {
+export function findQuote(lines: Line[], quote: string, expectedSeconds: number | null): number | null {
   const quoted = toWords(quote);
   if (quoted.length < MIN_WORDS) return null;
 
@@ -32,7 +34,7 @@ export function findQuote(lines: TranscriptLine[], quote: string, expectedSecond
 }
 
 /** Lines that contain most of the words. A sentence can continue on the next line. */
-function findSimilar(lines: TranscriptLine[], quoted: string[]): number[] {
+function findSimilar(lines: Line[], quoted: string[]): number[] {
   const unique = [...new Set(quoted)];
   const wordsOfLines = lines.map(({ text }) => new Set(toWords(text)));
   const share = (sets: (Set<string> | undefined)[]) =>
@@ -52,7 +54,7 @@ function findSimilar(lines: TranscriptLine[], quoted: string[]): number[] {
   return found;
 }
 
-function pickNearest(lines: TranscriptLine[], indexes: number[], expectedSeconds: number | null): number | null {
+function pickNearest(lines: Line[], indexes: number[], expectedSeconds: number | null): number | null {
   if (indexes.length === 0) return null;
   if (expectedSeconds === null) return indexes[0];
   const distance = (index: number) => Math.abs(lines[index].startTime - expectedSeconds);

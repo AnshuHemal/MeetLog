@@ -17,6 +17,10 @@ export interface TaskDetails {
 export interface Task extends TaskDetails {
   id: string;
   meetingId: string;
+  /** The moment in the recording where it was said, in seconds. */
+  saidAt: number | null;
+  /** Nobody has changed it since the AI wrote it. */
+  isFromAi: boolean;
   createdAt: string;
 }
 
