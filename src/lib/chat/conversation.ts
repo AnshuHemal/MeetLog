@@ -46,18 +46,21 @@ export async function loadConversation(owner: ConversationOwner): Promise<ChatMe
     // An answer belongs to the question before it. Without one, it was for somebody else.
     .filter(({ sender }, index, all) => sender === "user" || all[index - 1]?.sender === "user");
 
-  // What was said in a deleted meeting must not live on in the sources of an answer.
+  // Sources show the current title of their meeting. What was said in a deleted one must not live on.
   const meetingIds = [...new Set(messages.flatMap(({ citations }) => citations.map(({ meetingId }) => meetingId)))];
   const existing = await prisma.meeting.findMany({
     where: { id: { in: meetingIds }, workspaceId: owner.workspaceId },
-    select: { id: true },
+    select: { id: true, title: true },
   });
-  const existingIds = new Set(existing.map(({ id }) => id));
+  const titles = new Map(existing.map(({ id, title }) => [id, title]));
   return messages.map((message) => ({
     ...message,
-    citations: message.citations.map((citation) =>
-      existingIds.has(citation.meetingId) ? citation : { ...citation, meetingId: "", speakerName: "", snippet: "" },
-    ),
+    citations: message.citations.map((citation) => {
+      const meetingTitle = titles.get(citation.meetingId);
+      return meetingTitle === undefined
+        ? { ...citation, meetingId: "", speakerName: "", snippet: "" }
+        : { ...citation, meetingTitle };
+    }),
   }));
 }
 

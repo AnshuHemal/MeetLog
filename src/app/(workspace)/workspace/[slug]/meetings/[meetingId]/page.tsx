@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { loadConversation } from "@/lib/chat/conversation";
 import { MeetingChatProvider } from "@/components/chat/meeting-chat";
+import { RenameMeetingButton } from "@/components/meetings/rename-meeting-dialog";
 import { WorkspaceTopbar } from "../../_components/workspace-topbar";
 import { MeetingViewerClient } from "./_components/meeting-viewer-client";
 import { ProcessingPlaceholder } from "./_components/processing-placeholder";
@@ -63,6 +64,8 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
 
   if (!meeting) notFound();
 
+  const renameButton = <RenameMeetingButton meetingId={meeting.id} title={meeting.title} />;
+
   if (meeting.status === "TRANSCRIBING" || meeting.status === "UPLOADED") {
     return (
       <div className="flex flex-1 flex-col overflow-y-auto">
@@ -70,6 +73,7 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
           workspaceName={membership.workspace.name}
           workspaceSlug={slug}
           pageTitle={meeting.title}
+          titleAction={renameButton}
           backHref={`/workspace/${slug}/meetings`}
         />
         <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
@@ -91,6 +95,7 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
           workspaceName={membership.workspace.name}
           workspaceSlug={slug}
           pageTitle={meeting.title}
+          titleAction={renameButton}
           backHref={`/workspace/${slug}/meetings`}
         />
         <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
@@ -112,6 +117,7 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
           workspaceName={membership.workspace.name}
           workspaceSlug={slug}
           pageTitle={meeting.title}
+          titleAction={renameButton}
           backHref={`/workspace/${slug}/meetings`}
         />
         <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
@@ -142,6 +148,7 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
         workspaceName={membership.workspace.name}
         workspaceSlug={slug}
         pageTitle={meeting.title}
+        titleAction={renameButton}
         className="hidden lg:block"
       />
       <MeetingChatProvider workspaceSlug={slug} meetingId={meeting.id} initialMessages={chatMessages}>

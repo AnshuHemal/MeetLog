@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { renameSpeakerAction, editSegmentAction, toggleActionItemAction, draftMeetingEmailAction, toggleMeetingPublicAction, updateSegmentAnnotationAction, pingUserPresenceAction, syncMeetingDurationAction, retranscribeMeetingAction, generateSummaryAction, regenerateMeetingChaptersAction } from "../actions";
 import { AudioSnippetClipperModal } from "@/components/meetings/audio-snippet-clipper";
 import { MeetingChat } from "@/components/chat/meeting-chat";
+import { RenameMeetingButton } from "@/components/meetings/rename-meeting-dialog";
 import { MeetingExportModal } from "@/components/meetings/meeting-export-modal";
 import { ModernWaveformVisualizer } from "@/components/meetings/modern-waveform-visualizer";
 import { VolumeControl, VolumeControlHandle } from "@/components/meetings/volume-control";
@@ -376,21 +377,9 @@ export function MeetingViewerClient({
     return null;
   }, [meeting.audioUrl]);
 
-  const isVideoMedia = useMemo(() => {
-    if (youtubeVideoId) return true;
-    const combined = `${meeting.audioUrl || ""} ${meeting.title || ""}`.toLowerCase();
-    return (
-      combined.includes(".mp4") ||
-      combined.includes(".webm") ||
-      combined.includes(".mov") ||
-      combined.includes(".mkv") ||
-      combined.includes(".avi") ||
-      combined.includes(".flv") ||
-      combined.includes(".m4v") ||
-      combined.includes("video")
-    );
-  }, [youtubeVideoId, meeting.audioUrl, meeting.title]);
-
+  /** Known as soon as the recording starts to load. A title or a file name would only be a guess. */
+  const [hasPicture, setHasPicture] = useState(false);
+  const isVideoMedia = Boolean(youtubeVideoId) || hasPicture;
   const [showVideo, setShowVideo] = useState(true);
 
   const sendYouTubeCommand = (func: string, args: any[] = []) => {
@@ -697,6 +686,7 @@ export function MeetingViewerClient({
 
   const handleLoadedMetadata = () => {
     if (audioRef.current) {
+      setHasPicture(audioRef.current.videoWidth > 0);
       const browserDuration = audioRef.current.duration;
       if (browserDuration && !isNaN(browserDuration) && browserDuration !== Infinity && browserDuration > 0) {
         setAudioDuration(browserDuration);
@@ -1176,34 +1166,6 @@ export function MeetingViewerClient({
   return (
     <div className="flex flex-1 flex-col overflow-hidden bg-background">
       {}
-      {/* Media Player: hidden when video is visible in the studio screen or for YouTube streams */}
-      {youtubeVideoId || (isVideoMedia && showVideo) ? null : (
-        <video
-          ref={audioRef}
-          src={getOptimizedAudioUrl(meeting.audioUrl, meeting.shareToken)}
-          preload="auto"
-          onTimeUpdate={handleTimeUpdate}
-          onLoadedMetadata={handleLoadedMetadata}
-          onPlay={() => setIsPlaying(true)}
-          onPause={() => setIsPlaying(false)}
-          onWaiting={() => setIsBuffering(true)}
-          onPlaying={() => {
-            setIsBuffering(false);
-            setIsPlaying(true);
-          }}
-          onCanPlay={() => setIsBuffering(false)}
-          onSeeking={() => setIsBuffering(true)}
-          onSeeked={() => setIsBuffering(false)}
-          onEnded={() => {
-            setIsPlaying(false);
-            setIsBuffering(false);
-          }}
-          crossOrigin="anonymous"
-          className="hidden"
-        />
-      )}
-
-      {}
       <div className="flex flex-1 overflow-hidden">
         
         {}
@@ -1225,6 +1187,7 @@ export function MeetingViewerClient({
               <h2 className={`truncate text-[15px] font-semibold text-foreground lg:max-w-xs lg:text-sm ${isReadOnly ? "" : "lg:hidden 2xl:block"}`}>
                 {meeting.title}
               </h2>
+              {!isReadOnly && <RenameMeetingButton meetingId={meeting.id} title={meeting.title} className="size-9 lg:hidden" />}
             </div>
             <div aria-hidden className="order-3 h-0 basis-full lg:hidden" />
             
@@ -1475,76 +1438,75 @@ export function MeetingViewerClient({
             className="flex-1 overflow-y-auto px-3 py-4 space-y-3 relative lg:px-6 lg:py-6 lg:space-y-6"
           >
             {/* ─── Synchronized Video Studio Screen ─── */}
-            {isVideoMedia && showVideo && (
-              <div className="mb-6 overflow-hidden rounded-2xl border border-border/80 bg-black/95 shadow-2xl relative group shrink-0">
-                <div className="relative aspect-video max-h-[380px] w-full flex items-center justify-center bg-black/95">
-                  {youtubeVideoId ? (
-                    <iframe
-                      id="yt-studio-player"
-                      src={`https://www.youtube-nocookie.com/embed/${youtubeVideoId}?enablejsapi=1&origin=${typeof window !== "undefined" ? encodeURIComponent(window.location.origin) : ""}&rel=0&modestbranding=1`}
-                      title={meeting.title}
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                      allowFullScreen
-                      className="w-full h-full rounded-2xl border-0"
+            {/* Also plays recordings without a picture, only hidden: another player would start from the beginning. */}
+            <div className={`${isVideoMedia && showVideo ? "" : "hidden"} mb-6 overflow-hidden rounded-2xl border border-border/80 bg-black/95 shadow-2xl relative group shrink-0`}>
+              <div className="relative aspect-video max-h-[380px] w-full flex items-center justify-center bg-black/95">
+                {youtubeVideoId ? (
+                  <iframe
+                    id="yt-studio-player"
+                    src={`https://www.youtube-nocookie.com/embed/${youtubeVideoId}?enablejsapi=1&origin=${typeof window !== "undefined" ? encodeURIComponent(window.location.origin) : ""}&rel=0&modestbranding=1`}
+                    title={meeting.title}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    allowFullScreen
+                    className="w-full h-full rounded-2xl border-0"
+                  />
+                ) : (
+                  <>
+                    <video
+                      ref={audioRef}
+                      src={getOptimizedAudioUrl(meeting.audioUrl, meeting.shareToken)}
+                      preload="auto"
+                      onTimeUpdate={handleTimeUpdate}
+                      onLoadedMetadata={handleLoadedMetadata}
+                      onPlay={() => setIsPlaying(true)}
+                      onPause={() => setIsPlaying(false)}
+                      onWaiting={() => setIsBuffering(true)}
+                      onPlaying={() => {
+                        setIsBuffering(false);
+                        setIsPlaying(true);
+                      }}
+                      onCanPlay={() => setIsBuffering(false)}
+                      onSeeking={() => setIsBuffering(true)}
+                      onSeeked={() => setIsBuffering(false)}
+                      onEnded={() => {
+                        setIsPlaying(false);
+                        setIsBuffering(false);
+                      }}
+                      crossOrigin="anonymous"
+                      className="w-full h-full object-contain cursor-pointer"
+                      onClick={togglePlay}
                     />
-                  ) : (
-                    <>
-                      <video
-                        ref={audioRef}
-                        src={getOptimizedAudioUrl(meeting.audioUrl, meeting.shareToken)}
-                        preload="auto"
-                        onTimeUpdate={handleTimeUpdate}
-                        onLoadedMetadata={handleLoadedMetadata}
-                        onPlay={() => setIsPlaying(true)}
-                        onPause={() => setIsPlaying(false)}
-                        onWaiting={() => setIsBuffering(true)}
-                        onPlaying={() => {
-                          setIsBuffering(false);
-                          setIsPlaying(true);
-                        }}
-                        onCanPlay={() => setIsBuffering(false)}
-                        onSeeking={() => setIsBuffering(true)}
-                        onSeeked={() => setIsBuffering(false)}
-                        onEnded={() => {
-                          setIsPlaying(false);
-                          setIsBuffering(false);
-                        }}
-                        crossOrigin="anonymous"
-                        className="w-full h-full object-contain cursor-pointer"
+
+                    {/* Play/Pause Overlay when Paused */}
+                    {!isPlaying && (
+                      <div
                         onClick={togglePlay}
-                      />
-
-                      {/* Play/Pause Overlay when Paused */}
-                      {!isPlaying && (
-                        <div
-                          onClick={togglePlay}
-                          className="absolute inset-0 flex items-center justify-center bg-black/35 backdrop-blur-[1px] cursor-pointer transition-all hover:bg-black/20"
-                        >
-                          <div className="flex size-14 items-center justify-center rounded-full bg-white/20 text-white backdrop-blur-md border border-white/30 shadow-2xl hover:scale-110 transition-transform">
-                            <Play className="size-6 ml-1 fill-white" />
-                          </div>
+                        className="absolute inset-0 flex items-center justify-center bg-black/35 backdrop-blur-[1px] cursor-pointer transition-all hover:bg-black/20"
+                      >
+                        <div className="flex size-14 items-center justify-center rounded-full bg-white/20 text-white backdrop-blur-md border border-white/30 shadow-2xl hover:scale-110 transition-transform">
+                          <Play className="size-6 ml-1 fill-white" />
                         </div>
-                      )}
-                    </>
-                  )}
-
-                  {/* Badges */}
-                  <div className="absolute top-3 left-3 flex items-center gap-2 pointer-events-none">
-                    {youtubeVideoId ? (
-                      <span className="px-2.5 py-1 rounded-full bg-red-600/90 backdrop-blur-md text-[10px] font-bold text-white border border-red-400/30 flex items-center gap-1.5 shadow-lg">
-                        <span className="size-1.5 rounded-full bg-white animate-pulse" />
-                        YOUTUBE STREAM
-                      </span>
-                    ) : (
-                      <span className="px-2.5 py-1 rounded-full bg-black/80 backdrop-blur-md text-[10px] font-bold text-white border border-white/15 flex items-center gap-1.5 shadow-lg">
-                        <span className="size-1.5 rounded-full bg-purple-500 animate-pulse" />
-                        VIDEO RECORDING
-                      </span>
+                      </div>
                     )}
-                  </div>
+                  </>
+                )}
+
+                {/* Badges */}
+                <div className="absolute top-3 left-3 flex items-center gap-2 pointer-events-none">
+                  {youtubeVideoId ? (
+                    <span className="px-2.5 py-1 rounded-full bg-red-600/90 backdrop-blur-md text-[10px] font-bold text-white border border-red-400/30 flex items-center gap-1.5 shadow-lg">
+                      <span className="size-1.5 rounded-full bg-white animate-pulse" />
+                      YOUTUBE STREAM
+                    </span>
+                  ) : (
+                    <span className="px-2.5 py-1 rounded-full bg-black/80 backdrop-blur-md text-[10px] font-bold text-white border border-white/15 flex items-center gap-1.5 shadow-lg">
+                      <span className="size-1.5 rounded-full bg-purple-500 animate-pulse" />
+                      VIDEO RECORDING
+                    </span>
+                  )}
                 </div>
               </div>
-            )}
+            </div>
 
             {}
             {isSearching && (

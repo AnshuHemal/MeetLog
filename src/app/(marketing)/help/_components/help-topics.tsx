@@ -54,6 +54,10 @@ export const HELP_TOPICS: HelpTopic[] = [
         answer: "Open the meeting and tap the speaker's name above any line. Type the right name and save it. It changes everywhere in that meeting.",
       },
       {
+        question: "How do I rename a meeting?",
+        answer: "Open the meeting and tap the pencil next to its title. Or open Meetings, tap the three dots on the meeting and choose Rename. The new title appears everywhere, also in search, Analytics and AI answers. Viewers cannot rename meetings.",
+      },
+      {
         question: "Can I fix a mistake in the text?",
         answer: "Yes. Use the pencil next to a line, change the text and save it. If much of the transcript is wrong, choose Re-transcribe at the top of the meeting to have it written again.",
       },
@@ -92,7 +96,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         question: "How do I delete a meeting?",
         answer: "This also deletes the recording and cannot be undone. Viewers cannot delete meetings.",
-        steps: ["Open Meetings and tap the list icon at the top.", "Tap the three dots on the meeting.", "Choose Delete recording and confirm."],
+        steps: ["Open Meetings and tap the three dots on the meeting.", "Choose Delete recording and confirm."],
       },
     ],
   },

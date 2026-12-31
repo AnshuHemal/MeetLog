@@ -2,22 +2,16 @@
 
 import React, { useState, useTransition } from "react";
 import Link from "next/link";
-import { Search, FileAudio, PlayCircle, Plus, AlertCircle, RefreshCw, List, LayoutGrid, Loader2, MoreHorizontal, Ban } from "lucide-react";
+import { Search, FileAudio, PlayCircle, Plus, AlertCircle, RefreshCw, List, LayoutGrid, Loader2, Ban } from "lucide-react";
 import { toast } from "sonner";
 import { LocalTime } from "@/components/shared/local-time";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FadeIn } from "@/components/motion/fade-in";
-import { MeetingDeleteButton } from "@/components/meetings/delete-meeting-dialog";
-import { useWorkspaceSafe } from "@/components/providers/workspace-provider";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { RenameMeetingDialog } from "@/components/meetings/rename-meeting-dialog";
 import { useViewMode } from "@/hooks/use-view-mode";
 import { cancelTranscriptionAction } from "../[meetingId]/actions";
+import { MeetingMenu } from "./meeting-menu";
 
 interface Meeting {
   id: string;
@@ -59,8 +53,9 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
   const [statusFilter, setStatusFilter] = useState<"ALL" | "COMPLETED" | "TRANSCRIBING" | "FAILED" | "CANCELLED">("ALL");
   const [viewMode, setViewMode] = useViewMode("grid");
   const [, startTransition] = useTransition();
-  const workspace = useWorkspaceSafe();
-  const canDelete = workspace?.currentUserRole !== "VIEWER";
+  // Stays set while the dialog closes, so that its text does not change in front of the reader
+  const [renamedMeeting, setRenamedMeeting] = useState<Meeting | null>(null);
+  const [isRenaming, setIsRenaming] = useState(false);
 
   const handleMeetingDeleted = (meetingId: string) => {
     setMeetings((prev) => prev.filter((m) => m.id !== meetingId));
@@ -81,6 +76,24 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
       toast.error(err.message || "Failed to cancel transcription.");
     }
   };
+
+  const handleRenamed = (meetingId: string, title: string) => {
+    setMeetings((prev) => prev.map((m) => (m.id === meetingId ? { ...m, title } : m)));
+  };
+
+  const renderMenu = (meeting: Meeting, className?: string) => (
+    <MeetingMenu
+      meeting={meeting}
+      workspaceSlug={slug}
+      onRename={() => {
+        setRenamedMeeting(meeting);
+        setIsRenaming(true);
+      }}
+      onCancel={() => handleCancelMeeting(meeting.id, meeting.title)}
+      onDeleted={() => handleMeetingDeleted(meeting.id)}
+      className={className}
+    />
+  );
 
   const filteredMeetings = meetings.filter((meeting) => {
     const matchesSearch =
@@ -286,40 +299,7 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
                       </div>
                     )}
 
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-8 text-muted-foreground hover:text-foreground"
-                          aria-label="Meeting actions"
-                        >
-                          <MoreHorizontal className="size-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-44">
-                        {(meeting.status === "TRANSCRIBING" || meeting.status === "UPLOADED") && (
-                          <DropdownMenuItem
-                            onClick={() => handleCancelMeeting(meeting.id, meeting.title)}
-                            className="text-destructive focus:text-destructive focus:bg-destructive/10 cursor-pointer"
-                          >
-                            <Ban className="mr-2 size-4" /> Cancel Job
-                          </DropdownMenuItem>
-                        )}
-                        {canDelete && (
-                          <DropdownMenuItem asChild>
-                            <MeetingDeleteButton
-                              meetingId={meeting.id}
-                              meetingTitle={meeting.title}
-                              workspaceSlug={slug}
-                              variant="menu-item"
-                              className="w-full"
-                              onDeleted={() => handleMeetingDeleted(meeting.id)}
-                            />
-                          </DropdownMenuItem>
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    {renderMenu(meeting, "size-8")}
                   </div>
                 </div>
               </div>
@@ -336,15 +316,14 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
               return (
                 <div
                   key={meeting.id}
-                  className="flex flex-col rounded-xl border border-border bg-card p-4 hover:border-primary/50 transition-all hover:shadow-xs justify-between group sm:h-[210px] sm:p-5"
+                  className="flex flex-col rounded-xl border border-border bg-card p-4 hover:border-primary/50 transition-all hover:shadow-xs justify-between group sm:min-h-[210px] sm:p-5"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10">
                         <FileAudio className={`size-5 text-primary ${isTranscribing ? "animate-pulse" : ""}`} />
                       </div>
-                      {}
-                      <div>
+                      <div className="-mr-2 flex items-center gap-1">
                         {isCompleted && (
                           <span className="inline-flex items-center rounded-full bg-green-500/10 px-2.5 py-0.5 text-xs font-semibold text-green-600 dark:text-green-400">
                             Completed
@@ -365,10 +344,11 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
                             Cancelled
                           </span>
                         )}
+                        {renderMenu(meeting)}
                       </div>
                     </div>
 
-                    <div className="mt-3 mb-3 sm:mb-0 sm:mt-4">
+                    <div className="mb-3 mt-3 sm:mt-4">
                       {(isCompleted || isTranscribing || isCancelled) ? (
                         <Link
                           href={`/workspace/${slug}/meetings/${meeting.id}`}
@@ -409,6 +389,16 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
           </div>
         )}
       </FadeIn>
+
+      {renamedMeeting && (
+        <RenameMeetingDialog
+          meetingId={renamedMeeting.id}
+          title={renamedMeeting.title}
+          isOpen={isRenaming}
+          onOpenChange={setIsRenaming}
+          onRenamed={(title) => handleRenamed(renamedMeeting.id, title)}
+        />
+      )}
     </div>
   );
 }

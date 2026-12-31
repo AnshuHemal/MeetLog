@@ -34,10 +34,12 @@ interface WorkspaceTopbarProps {
   pageTitle?: string;
   /** Shows a back button on phones, where the installed app has no browser buttons. */
   backHref?: string;
+  /** Next to the title, such as a button to change it. */
+  titleAction?: React.ReactNode;
   className?: string;
 }
 
-export function WorkspaceTopbar({ workspaceName, workspaceSlug, pageTitle, backHref, className }: WorkspaceTopbarProps) {
+export function WorkspaceTopbar({ workspaceName, workspaceSlug, pageTitle, backHref, titleAction, className }: WorkspaceTopbarProps) {
   const pathname = usePathname();
   const title = pageTitle ?? derivePageTitle(pathname, workspaceSlug);
   const name = useWorkspaceSafe()?.workspaceName ?? workspaceName;
@@ -67,6 +69,7 @@ export function WorkspaceTopbar({ workspaceName, workspaceSlug, pageTitle, backH
             <p className="truncate text-[11px] leading-tight text-muted-foreground">{name}</p>
             <p className="truncate text-[15px] font-semibold leading-tight text-foreground">{title}</p>
           </div>
+          {titleAction}
         </div>
 
         {/* Desktop */}
@@ -78,6 +81,7 @@ export function WorkspaceTopbar({ workspaceName, workspaceSlug, pageTitle, backH
             <>
               <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="truncate font-medium text-foreground">{title}</span>
+              {titleAction}
             </>
           )}
         </nav>

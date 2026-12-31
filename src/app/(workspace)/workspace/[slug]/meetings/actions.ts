@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
+import { authorizeMeeting, type AccessDenied } from "@/lib/access";
 import { deleteGoogleDriveFile } from "@/lib/gdrive";
+import { cleanMeetingTitle } from "@/lib/meeting-title";
 import type { WorkspaceRole } from "@/generated/prisma/enums";
 
 const DELETE_ALLOWED_ROLES: WorkspaceRole[] = ["OWNER", "ADMIN", "MEMBER"];
@@ -12,6 +14,26 @@ export interface DeleteMeetingResult {
   success: boolean;
   error?: string;
   title?: string;
+}
+
+export async function renameMeetingAction(
+  meetingId: string,
+  title: string,
+): Promise<{ success: true; title: string } | AccessDenied> {
+  const access = await authorizeMeeting(meetingId, "MEMBER");
+  if (!access.success) return access;
+
+  const newTitle = cleanMeetingTitle(title);
+  if (!newTitle) return { success: false, error: "Please enter a title." };
+
+  const { workspace } = await prisma.meeting.update({
+    where: { id: String(meetingId) },
+    data: { title: newTitle },
+    select: { workspace: { select: { slug: true } } },
+  });
+
+  revalidatePath(`/workspace/${workspace.slug}`, "layout"); // The title is on nearly every page
+  return { success: true, title: newTitle };
 }
 
 export async function deleteMeetingAction(
