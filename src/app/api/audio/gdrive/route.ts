@@ -26,6 +26,7 @@ export async function GET(req: Request) {
 
     const driveHeaders: Record<string, string> = {
       Authorization: `Bearer ${accessToken}`,
+      "Accept-Encoding": "identity", // Not packed, so that the length below is the real one
     };
     if (rangeHeader) {
       driveHeaders["Range"] = rangeHeader;
@@ -62,8 +63,11 @@ export async function GET(req: Request) {
       responseHeaders.set("Content-Range", contentRange);
     }
 
+    // Without the length, Safari takes a recording for a live broadcast and cannot jump to a place in it.
+    // Next.js 16.4.5 and later remove it: https://github.com/vercel/next.js/issues/101854
     const contentLength = gdriveResponse.headers.get("Content-Length");
-    if (contentLength) {
+    const isPacked = gdriveResponse.headers.has("Content-Encoding"); // Then fetch unpacks it, and the length is wrong
+    if (contentLength && !isPacked) {
       responseHeaders.set("Content-Length", contentLength);
     }
 
