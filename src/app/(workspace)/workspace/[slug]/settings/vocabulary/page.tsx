@@ -1,60 +1,35 @@
-import { notFound, redirect } from "next/navigation";
-import { headers } from "next/headers";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { loadWords } from "@/lib/dictionary/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
+import { requireUser } from "@/lib/session";
 import { WorkspaceTopbar } from "../../_components/workspace-topbar";
-import { VocabularyManagerClient } from "./_components/vocabulary-manager-client";
-import {
-  getWorkspaceVocabularyAction,
-  getWorkspaceSpeakerProfilesAction,
-} from "./actions";
+import { Dictionary } from "./_components/dictionary";
 
-interface PageProps {
+export const metadata: Metadata = { title: "AI Calibration" };
+
+interface AiCalibrationPageProps {
   params: Promise<{ slug: string }>;
 }
 
-export default async function SettingsVocabularyPage({ params }: PageProps) {
+export default async function AiCalibrationPage({ params }: AiCalibrationPageProps) {
   const { slug } = await params;
+  const user = await requireUser();
 
-  const session = await auth.api.getSession({
-    headers: await headers(),
+  const membership = await prisma.workspaceMember.findFirst({
+    where: { userId: user.id, workspace: { slug } },
+    select: { role: true, workspace: { select: { id: true, name: true } } },
   });
+  if (!membership) notFound();
 
-  if (!session?.user) {
-    redirect("/login");
-  }
-
-  const workspace = await prisma.workspace.findUnique({
-    where: { slug },
-    include: {
-      members: {
-        where: { userId: session.user.id },
-      },
-    },
-  });
-
-  if (!workspace || workspace.members.length === 0) {
-    notFound();
-  }
-
-  const [vocabRes, speakerRes] = await Promise.all([
-    getWorkspaceVocabularyAction(slug),
-    getWorkspaceSpeakerProfilesAction(slug),
-  ]);
+  const { role, workspace } = membership;
 
   return (
-    <div className="flex flex-1 flex-col h-full overflow-hidden bg-background">
-      <WorkspaceTopbar
-        workspaceName={workspace.name}
-        workspaceSlug={workspace.slug}
-        pageTitle="Speaker & Vocabulary Calibration"
-      />
-      <VocabularyManagerClient
-        workspaceSlug={workspace.slug}
-        workspaceName={workspace.name}
-        initialTerms={vocabRes.terms || []}
-        initialProfiles={speakerRes.profiles || []}
-      />
+    <div className="flex min-h-0 flex-1 flex-col bg-background">
+      <WorkspaceTopbar workspaceName={workspace.name} workspaceSlug={slug} pageTitle="AI Calibration" />
+      <div className="@container/page flex-1 overflow-y-auto">
+        <Dictionary slug={slug} initialWords={await loadWords(workspace.id)} canEdit={role !== "VIEWER"} />
+      </div>
     </div>
   );
 }

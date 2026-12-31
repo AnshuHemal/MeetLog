@@ -160,7 +160,7 @@ export default function HomePage() {
               </div>
               <h3 className="text-base font-semibold text-foreground">Speaker Diarization</h3>
               <p className="mt-2 text-sm text-muted-foreground leading-relaxed flex-1">
-                Sarvam AI's speech engines isolate up to 20 different speakers. Rename labels globally with a single click.
+                Sarvam AI's speech engines isolate up to 20 different speakers. Give each one a name, and it appears in the whole meeting.
               </p>
             </div>
 

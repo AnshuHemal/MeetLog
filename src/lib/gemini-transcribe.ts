@@ -25,8 +25,14 @@ import {
 
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 
-/** Tried in turn. Both take the same request, so the second covers overload on the first. */
-const SPEECH_MODELS = ["gemini-transcribe-1", "gemini-3.5-transcribe"];
+/**
+ * Tried in turn, so the second covers overload on the first. Google does not support the
+ * older one with a dictionary and speaker labels at the same time.
+ */
+const SPEECH_MODELS = [
+  { name: "gemini-transcribe-1", readsDictionary: true },
+  { name: "gemini-3.5-transcribe", readsDictionary: false },
+];
 
 /**
  * Requests with speaker labels may be up to 15 minutes long, but labels get less reliable
@@ -97,15 +103,16 @@ class GeminiRequestError extends Error {
 }
 
 async function requestTranscription(
-  model: string,
+  model: (typeof SPEECH_MODELS)[number],
   chunk: SpeechChunk,
+  dictionary: string[],
   apiKey: string,
   signal: AbortSignal
 ): Promise<SpeechUnit[]> {
   const res = await axios.post(
     `${API_BASE}/interactions`,
     {
-      model,
+      model: model.name,
       input: [{ type: "audio", data: chunk.buffer.toString("base64"), mime_type: "audio/mp3" }],
       generation_config: {
         transcription_config: {
@@ -114,6 +121,7 @@ async function requestTranscription(
             diarization_mode: "speaker",
             timestamp_granularities: ["word"],
           },
+          ...(model.readsDictionary && dictionary.length > 0 && { custom_vocabulary: dictionary }),
         },
       },
     },
@@ -156,6 +164,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
  */
 async function transcribeChunk(
   chunk: SpeechChunk,
+  dictionary: string[],
   label: string,
   signal: AbortSignal,
   meetingId: string
@@ -187,7 +196,7 @@ async function transcribeChunk(
     const model = SPEECH_MODELS[failures % SPEECH_MODELS.length];
 
     try {
-      const units = await requestTranscription(model, chunk, key.key, signal);
+      const units = await requestTranscription(model, chunk, dictionary, key.key, signal);
       await reportKeySuccess(key.id);
 
       const lastEnd = (list: SpeechUnit[]) => list[list.length - 1]?.end ?? 0;
@@ -218,11 +227,11 @@ async function transcribeChunk(
 
       if (partial) return partial;
       failures++;
-      console.warn(`[GEMINI TRANSCRIBE] ${label} failed on ${model} (${failures}/${MAX_ATTEMPTS}): ${error.message}`);
+      console.warn(`[GEMINI TRANSCRIBE] ${label} failed on ${model.name} (${failures}/${MAX_ATTEMPTS}): ${error.message}`);
       if (failures >= MAX_ATTEMPTS) {
         throw new Error(`${label} could not be transcribed: ${error.message}`);
       }
-      addMeetingLog(meetingId, "warning", "GEMINI", `${label} -> ${model} is unavailable. Retrying...`);
+      addMeetingLog(meetingId, "warning", "GEMINI", `${label} -> ${model.name} is unavailable. Retrying...`);
       // Growing, randomized pauses keep parallel chunks from retrying at the same moment.
       await sleep(Math.min(8_000, 500 * 2 ** failures) * (0.5 + Math.random() / 2), signal);
     }
@@ -232,12 +241,13 @@ async function transcribeChunk(
 /**
  * Transcribes a recording with Gemini: one FFmpeg pass splits it into overlapping chunks,
  * the chunks are transcribed in parallel, and the overlaps line up speakers between them.
+ * The dictionary has names and special words whose spelling the AI should prefer.
  * Returns null when the user cancelled, and an empty list when nobody speaks.
  */
 export async function transcribeMeetingWithGemini(
   meetingId: string,
   audioUrl: string,
-  numSpeakers?: number
+  { numSpeakers, dictionary }: { numSpeakers?: number; dictionary: string[] }
 ): Promise<TranscriptEntry[] | null> {
   const controller = registerMeetingAbortController(meetingId);
   const { signal } = controller;
@@ -267,6 +277,9 @@ export async function transcribeMeetingWithGemini(
       "GEMINI",
       `Audio ready at ${elapsed()}: ${Math.round(totalSeconds / 60)} min in ${chunks.length} chunk(s), ${concurrency} in parallel.`
     );
+    if (dictionary.length > 0) {
+      addMeetingLog(meetingId, "info", "GEMINI", `Using ${dictionary.length} word(s) from your dictionary.`);
+    }
     await setProgress(`Transcribing audio (0/${chunks.length} parts complete)...`);
 
     const results: SpeechUnit[][] = new Array(chunks.length);
@@ -277,7 +290,7 @@ export async function transcribeMeetingWithGemini(
       while (nextIndex < chunks.length) {
         const chunk = chunks[nextIndex++];
         const label = `Part ${chunk.index + 1}/${chunks.length}`;
-        results[chunk.index] = await transcribeChunk(chunk, label, signal, meetingId);
+        results[chunk.index] = await transcribeChunk(chunk, dictionary, label, signal, meetingId);
         completed++;
         addMeetingLog(meetingId, "success", "GEMINI", `${label} -> Transcribed at ${elapsed()} (${completed}/${chunks.length}).`);
         await setProgress(`Transcribing audio (${completed}/${chunks.length} parts complete)...`);

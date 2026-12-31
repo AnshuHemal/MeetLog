@@ -65,7 +65,7 @@ Built with **Next.js 15**, **React 19**, **Neon Serverless PostgreSQL**, and a *
 - **Multi-Lingual Audio Processing**: Native speech-to-text recognition optimized for Indian languages, Hinglish, and global dialects powered by Sarvam AI & OpenAI Whisper.
 - **Interactive Audio Workspace**: Custom waveform audio player with synced playback, speed toggles, and volume boosts.
 - **Executive Summaries & Tasks**: Instant AI extraction of key discussion points, decisions made, and automated action items.
-- **Custom Vocabulary Calibration**: Tailor domain-specific terminology, acronyms, and phonetic corrections to boost transcription accuracy.
+- **Custom Dictionary**: Names and special words that new Gemini transcripts should spell your way.
 
 ### 2. 🗄️ Multi-Provider API Key Pool & Auto-Rotation
 - **Zero Downtime Failover**: Seamlessly rotates through an active pool of API keys across multiple providers (`Sarvam`, `OpenAI`, `Gemini`, `Groq`).

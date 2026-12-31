@@ -7,6 +7,7 @@ import {
   parseMultiPartSarvamJob,
   SarvamTranscriptSegment,
 } from "@/lib/sarvam";
+import { loadWords } from "@/lib/dictionary/server";
 import { transcribeMeetingWithGemini } from "@/lib/gemini-transcribe";
 import { loadSpeakerNames } from "@/lib/meeting-details/server";
 import { replaceAiTasks } from "@/lib/tasks/server";
@@ -84,11 +85,11 @@ export async function processCompletedTranscription(meetingId: string) {
 
     // 1. Handle Gemini jobs
     if (meeting.sarvamJobId.startsWith("gemini_")) {
-      const geminiEntries = await transcribeMeetingWithGemini(
-        meeting.id,
-        meeting.audioUrl,
-        meeting.numSpeakers ?? undefined
-      );
+      const words = await loadWords(meeting.workspaceId);
+      const geminiEntries = await transcribeMeetingWithGemini(meeting.id, meeting.audioUrl, {
+        numSpeakers: meeting.numSpeakers ?? undefined,
+        dictionary: words.map(({ text }) => text),
+      });
 
       if (geminiEntries === null) {
         addMeetingLog(meetingId, "warning", "CANCELLATION", "Transcription stopped because it was cancelled.");

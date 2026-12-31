@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 const UPDATED_ON = "December 31, 2026";
 
 const SERVICES = [
-  { name: "Google Gemini", purpose: "Writes transcripts, summaries, chapters and tasks, and answers your questions", data: "Recordings, transcripts, questions" },
+  { name: "Google Gemini", purpose: "Writes transcripts, summaries, chapters and tasks, and answers your questions", data: "Recordings, transcripts, questions, the words in your dictionary" },
   { name: "Sarvam AI", purpose: "Writes the transcript when it is chosen for a recording", data: "Recordings" },
   { name: "Google Drive", purpose: "Stores recordings", data: "Recordings" },
   { name: "Neon", purpose: "Database", data: "Account details, transcripts, summaries, tasks" },

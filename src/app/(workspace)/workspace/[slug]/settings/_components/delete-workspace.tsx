@@ -51,7 +51,7 @@ export function DeleteWorkspace({ slug, name, meetings, otherPeople }: DeleteWor
           meetings > 0
             ? `${pluralize(meetings, "meeting")} with recordings, transcripts, summaries and tasks will be deleted.`
             : "There are no meetings in it.",
-          "Questions to the AI and your vocabulary will be deleted too. Shared links stop working.",
+          "Questions to the AI and your dictionary will be deleted too. Shared links stop working.",
           ...(otherPeople > 0 ? [`${pluralize(otherPeople, "other person", "other people")} will lose access.`] : []),
         ]}
         confirmLabel="Delete workspace"
