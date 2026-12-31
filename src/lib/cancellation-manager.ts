@@ -31,13 +31,6 @@ export function registerMeetingAbortController(meetingId: string): AbortControll
 }
 
 /**
- * Returns the AbortSignal for an active meeting transcription task, if any.
- */
-export function getMeetingAbortSignal(meetingId: string): AbortSignal | undefined {
-  return activeAbortControllers.get(meetingId)?.signal;
-}
-
-/**
  * Aborts and unregisters an active meeting transcription job.
  * Returns true if an active in-memory controller was found and aborted.
  */

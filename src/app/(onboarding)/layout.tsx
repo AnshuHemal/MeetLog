@@ -11,19 +11,16 @@ export default function OnboardingLayout({
   return (
     <div className="relative flex min-h-screen flex-col">
 
-      {}
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] bg-size-[4rem_4rem] opacity-40"
       />
 
-      {}
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_60%_at_50%_50%,transparent_40%,var(--background)_100%)]"
       />
 
-      {}
       <FadeIn
         direction="down"
         className="relative z-10 flex items-center justify-between px-6 py-5"
@@ -32,14 +29,12 @@ export default function OnboardingLayout({
         <ThemeToggle />
       </FadeIn>
 
-      {}
       <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-4 py-8">
         <div className="w-full max-w-lg">
           {children}
         </div>
       </main>
 
-      {}
       <FadeIn
         direction="none"
         delay={0.35}

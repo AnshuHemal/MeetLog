@@ -243,7 +243,6 @@ export async function processCompletedTranscription(meetingId: string) {
 
         const newJobId = await startSarvamTranscriptionJob(
           meeting.audioUrl,
-          meeting.languageCode,
           meeting.numSpeakers ?? undefined
         );
 

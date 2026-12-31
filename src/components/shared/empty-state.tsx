@@ -61,7 +61,6 @@ export function EmptyState({
         className,
       )}
     >
-      {}
       <motion.div
         initial={{ scale: 0.8, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
@@ -76,7 +75,6 @@ export function EmptyState({
         <Icon className={cn(iconInnerSizes[size], iconColor)} />
       </motion.div>
 
-      {}
       <motion.div
         initial={{ opacity: 0, y: 4 }}
         animate={{ opacity: 1, y: 0 }}
@@ -94,7 +92,6 @@ export function EmptyState({
         )}
       </motion.div>
 
-      {}
       {action && (
         <motion.div
           initial={{ opacity: 0, y: 4 }}

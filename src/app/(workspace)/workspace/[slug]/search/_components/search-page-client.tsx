@@ -1,10 +1,9 @@
 "use client";
 
-import React, { useState, useTransition, useEffect, useRef } from "react";
-import { Search, FileAudio, MessageSquare, Clock, ArrowRight, Loader2 } from "lucide-react";
+import { useState, useTransition, useEffect, useRef } from "react";
+import { Search, FileAudio, Clock, ArrowRight, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { searchWorkspaceMeetingsAction, type SearchResults } from "../actions";
 import { WorkspaceTopbar } from "../../_components/workspace-topbar";
 
@@ -82,7 +81,6 @@ export function SearchPageClient({ workspaceSlug, workspaceName }: SearchPageCli
       />
 
       <main className="@container/page w-full space-y-6 p-4 sm:p-6">
-        {}
         <div className="space-y-4">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-5 text-muted-foreground" />
@@ -108,7 +106,6 @@ export function SearchPageClient({ workspaceSlug, workspaceName }: SearchPageCli
 
         {query.trim() && (
           <div className="space-y-6">
-            {}
             <div className="flex gap-6 overflow-x-auto border-b border-border scrollbar-none">
               {[
                 { id: "all", label: "All Results" },
@@ -129,7 +126,6 @@ export function SearchPageClient({ workspaceSlug, workspaceName }: SearchPageCli
               ))}
             </div>
 
-            {}
             {!isPending && !hasResults && (
               <div className="text-center py-12 rounded-xl border border-dashed border-border bg-card/50">
                 <Search className="size-8 text-muted-foreground mx-auto mb-3" />
@@ -142,7 +138,6 @@ export function SearchPageClient({ workspaceSlug, workspaceName }: SearchPageCli
 
             {/* Meetings and what was said, next to each other. A single list has two columns. */}
             <div className={cn("grid items-start gap-6", activeTab === "all" && results.meetings.length > 0 && results.segments.length > 0 && "@5xl/page:grid-cols-2")}>
-              {}
               {(activeTab === "all" || activeTab === "meetings") && results.meetings.length > 0 && (
                 <div className="min-w-0 space-y-3">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -183,7 +178,6 @@ export function SearchPageClient({ workspaceSlug, workspaceName }: SearchPageCli
                 </div>
               )}
 
-              {}
               {(activeTab === "all" || activeTab === "segments") && results.segments.length > 0 && (
                 <div className="min-w-0 space-y-3">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -218,7 +212,6 @@ export function SearchPageClient({ workspaceSlug, workspaceName }: SearchPageCli
           </div>
         )}
 
-        {}
         {!query.trim() && (
           <div className="rounded-2xl border border-border bg-card/40 p-6 space-y-4">
             <h3 className="text-sm font-bold text-foreground">💡 Search Tips & Tricks</h3>

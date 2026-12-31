@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
-import { Search, FileAudio, PlayCircle, Plus, AlertCircle, RefreshCw, List, LayoutGrid, Loader2, Ban } from "lucide-react";
+import { Search, FileAudio, PlayCircle, Plus, AlertCircle, List, LayoutGrid, Loader2, Ban } from "lucide-react";
 import { toast } from "sonner";
 import { LocalTime } from "@/components/shared/local-time";
 import { Button } from "@/components/ui/button";
@@ -126,7 +126,6 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
         </Button>
       </FadeIn>
 
-      {}
       <FadeIn delay={0.05} className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border border-border bg-card p-3 rounded-xl shadow-xs sm:p-4">
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -138,9 +137,7 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
           />
         </div>
 
-        {}
         <div className="flex min-w-0 items-center gap-3">
-          {}
           <div className="flex min-w-0 items-center gap-1 overflow-x-auto scrollbar-none bg-muted p-1 rounded-lg lg:gap-1.5">
             {(["ALL", "COMPLETED", "TRANSCRIBING", "FAILED", "CANCELLED"] as const).map((filter) => (
               <button
@@ -157,7 +154,6 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
             ))}
           </div>
 
-          {}
           <div className="flex shrink-0 items-center gap-1 border-l border-border pl-3">
             <Button
               variant={viewMode === "list" ? "secondary" : "ghost"}
@@ -181,7 +177,6 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
         </div>
       </FadeIn>
 
-      {}
       <FadeIn delay={0.1}>
         {filteredMeetings.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border p-16 text-center bg-card">
@@ -246,7 +241,6 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
                 </div>
 
                 <div className="flex items-center justify-between sm:justify-end gap-3 border-t sm:border-0 pt-3 sm:pt-0 border-border">
-                  {}
                   <div>
                     {meeting.status === "COMPLETED" && (
                       <span className="inline-flex items-center rounded-full bg-green-500/10 px-2.5 py-0.5 text-xs font-semibold text-green-600 dark:text-green-400">

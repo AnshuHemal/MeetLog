@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Play, AudioLines, Sparkles, UserCheck, MessageSquare, ClipboardCheck, ArrowUpRight } from "lucide-react";
+import { ArrowRight, Play, Sparkles, UserCheck, ClipboardCheck, ArrowUpRight } from "lucide-react";
 import { siteConfig } from "@/config/site";
 import { Button } from "@/components/ui/button";
 import { FadeIn } from "@/components/motion/fade-in";
@@ -30,10 +30,8 @@ export const metadata: Metadata = {
 export default function HomePage() {
   return (
     <div className="relative flex flex-col items-center overflow-x-hidden bg-background">
-      {}
       <div className="absolute inset-0 -z-10 h-full w-full bg-[linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] bg-[size:6rem_6rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] opacity-30" />
 
-      {}
       <section className="px-6 pt-24 pb-20 md:pt-32 md:pb-28 text-center max-w-5xl mx-auto flex flex-col items-center">
         <FadeIn direction="down" className="mb-4">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-semibold text-primary">
@@ -70,11 +68,9 @@ export default function HomePage() {
         </FadeIn>
       </section>
 
-      {}
       <section className="px-6 pb-24 w-full max-w-5xl">
         <FadeIn delay={0.2} className="relative rounded-2xl border border-border bg-card/65 p-4 shadow-2xl backdrop-blur-sm overflow-hidden">
           <div className="border border-border rounded-xl overflow-hidden bg-background aspect-[16/10] shadow flex flex-col">
-            {}
             <div className="h-11 border-b border-border bg-muted/40 px-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="size-3 rounded-full bg-red-500/25" />
@@ -85,7 +81,6 @@ export default function HomePage() {
             </div>
 
             <div className="flex-1 flex overflow-hidden">
-              {}
               <div className="w-[180px] border-r border-border bg-muted/15 p-3 hidden sm:flex flex-col space-y-4">
                 <div className="size-6 rounded bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary">ML</div>
                 <div className="space-y-1">
@@ -95,9 +90,7 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {}
               <div className="flex-1 flex overflow-hidden">
-                {}
                 <div className="flex-1 p-6 space-y-5 overflow-hidden">
                   <div className="flex items-start gap-3">
                     <div className="size-8 rounded bg-secondary shrink-0" />
@@ -227,7 +220,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      {}
       <section className="px-6 py-20 w-full flex flex-col items-center border-t border-border bg-muted/10">
         <div className="max-w-3xl w-full text-center bg-card border border-border p-8 md:p-12 rounded-2xl shadow-xl flex flex-col items-center relative overflow-hidden">
           <div className="absolute inset-0 bg-radial-gradient from-primary/5 to-transparent -z-10 pointer-events-none" />

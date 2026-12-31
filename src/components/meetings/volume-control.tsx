@@ -10,7 +10,6 @@ interface VolumeControlProps {
 
 export interface VolumeControlHandle {
   setVolumeLevel: (val: number) => void;
-  getVolumeLevel: () => number;
   toggleMute: () => void;
 }
 
@@ -52,7 +51,6 @@ export const VolumeControl = React.memo(
       ref,
       () => ({
         setVolumeLevel: (val: number) => applyVolume(val),
-        getVolumeLevel: () => volume,
         toggleMute,
       }),
       [applyVolume, volume, toggleMute]
@@ -79,24 +77,19 @@ export const VolumeControl = React.memo(
           {renderVolumeIcon()}
         </button>
 
-        {}
         <div className="relative flex items-center w-20 h-6 group cursor-pointer">
-          {}
           <div className="absolute inset-x-0 h-1.5 bg-muted-foreground/25 dark:bg-muted-foreground/20 rounded-full overflow-hidden pointer-events-none">
-            {}
             <div
               className="h-full bg-primary rounded-full"
               style={{ width: `${volume * 100}%` }}
             />
           </div>
 
-          {}
           <div
             className="absolute size-3 bg-white dark:bg-slate-100 rounded-full border-2 border-primary shadow-xs pointer-events-none transform -translate-x-1/2 group-hover:scale-125 transition-transform"
             style={{ left: `${volume * 100}%` }}
           />
 
-          {}
           <input
             type="range"
             min={0}

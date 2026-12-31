@@ -2,7 +2,6 @@
 
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
-import { authorizeWorkspaceById } from "@/lib/access";
 import { sendInviteEmail } from "@/lib/email";
 import { siteConfig } from "@/config/site";
 import { randomBytes } from "crypto";
@@ -100,94 +99,4 @@ export async function sendWorkspaceInvite(
   } catch {
     return { success: false, error: "Failed to send invitation. Please try again." };
   }
-}
-
-export async function resendWorkspaceInvite(
-  invitationId: string,
-): Promise<ActionResult> {
-  const actor = await requireUser();
-
-  const invitation = await prisma.invitation.findUnique({
-    where: { id: invitationId },
-    include: {
-      workspace: { select: { name: true, slug: true, id: true } },
-    },
-  });
-
-  if (!invitation) return { success: false, error: "Invitation not found." };
-
-  const membership = await prisma.workspaceMember.findFirst({
-    where: {
-      workspaceId: invitation.workspaceId,
-      userId: actor.id,
-      role: { in: ["OWNER", "ADMIN"] },
-    },
-    select: { id: true },
-  });
-
-  if (!membership) return { success: false, error: "Permission denied." };
-
-  const token = randomBytes(32).toString("hex");
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-
-  await prisma.invitation.update({
-    where: { id: invitationId },
-    data: { token, expiresAt },
-  });
-
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? siteConfig.url;
-  const inviteUrl = `${baseUrl}/invite/${token}`;
-
-  sendInviteEmail({
-    to: invitation.email,
-    inviterName: actor.name,
-    workspaceName: invitation.workspace.name,
-    inviteUrl,
-  }).catch((err) => console.error("[Invite] Resend failed:", err));
-
-  return { success: true };
-}
-
-export async function revokeWorkspaceInvite(
-  invitationId: string,
-): Promise<ActionResult> {
-  const actor = await requireUser();
-
-  const invitation = await prisma.invitation.findUnique({
-    where: { id: invitationId },
-    select: { workspaceId: true },
-  });
-
-  if (!invitation) return { success: false, error: "Invitation not found." };
-
-  const membership = await prisma.workspaceMember.findFirst({
-    where: {
-      workspaceId: invitation.workspaceId,
-      userId: actor.id,
-      role: { in: ["OWNER", "ADMIN"] },
-    },
-    select: { id: true },
-  });
-
-  if (!membership) return { success: false, error: "Permission denied." };
-
-  await prisma.invitation.delete({ where: { id: invitationId } });
-  return { success: true };
-}
-
-export async function getPendingInvitations(workspaceId: string) {
-  const access = await authorizeWorkspaceById(workspaceId, "ADMIN");
-  if (!access.success) return [];
-
-  return prisma.invitation.findMany({
-    where: {
-      workspaceId,
-      acceptedAt: null,
-      expiresAt: { gt: new Date() },
-    },
-    include: {
-      invitedBy: { select: { name: true, image: true } },
-    },
-    orderBy: { createdAt: "desc" },
-  });
 }

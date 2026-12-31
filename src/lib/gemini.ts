@@ -18,11 +18,6 @@ export interface GeneratedMeetingChapter {
   summary: string;
 }
 
-export interface SegmentSentimentResult {
-  id: string;
-  sentiment: "positive" | "neutral" | "negative";
-}
-
 /**
  * Safely parses and cleans JSON output from Gemini
  */
@@ -387,30 +382,6 @@ Return ONLY the body content of the email draft with clean formatting (Greeting,
   } catch (error: any) {
     console.error("Error generating email with Gemini:", error.message);
     return `Subject: Follow-up: ${title}\n\nHi Team,\n\nHere is a summary of our recent discussion:\n\n${summary}\n\nBest regards.`;
-  }
-}
-
-export async function analyzeSentimentBatch(
-  segments: Array<{ id: string; text: string; speakerId: string }>
-): Promise<SegmentSentimentResult[]> {
-  const segmentList = segments
-    .map((s) => `ID:${s.id} | "${s.text.slice(0, 200)}"`)
-    .join("\n");
-
-  const prompt = `Classify the sentiment of each transcript segment as "positive", "neutral", or "negative".
-
-Return STRICT JSON array:
-[{ "id": "segment-id", "sentiment": "positive" | "neutral" | "negative" }]
-
-Segments:
-${segmentList}
-`;
-
-  try {
-    const textResult = await askGemini(prompt, { isJson: true, temperature: 0.1 });
-    return cleanParseJson<SegmentSentimentResult[]>(textResult, []);
-  } catch {
-    return segments.map((s) => ({ id: s.id, sentiment: "neutral" }));
   }
 }
 

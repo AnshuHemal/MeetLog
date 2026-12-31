@@ -95,7 +95,6 @@ export function StepWorkspace({ onComplete }: StepWorkspaceProps) {
   return (
     <div className="flex flex-col gap-6">
 
-      {}
       <FadeIn direction="down" delay={0.05} className="flex flex-col items-center gap-3 text-center">
         <motion.div
           className="flex size-14 items-center justify-center rounded-2xl bg-primary/10"
@@ -115,10 +114,8 @@ export function StepWorkspace({ onComplete }: StepWorkspaceProps) {
         </div>
       </FadeIn>
 
-      {}
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
 
-        {}
         <FadeIn delay={0.1} className="flex flex-col gap-1.5">
           <Label htmlFor="ws-name">Workspace name</Label>
           <Input
@@ -141,7 +138,6 @@ export function StepWorkspace({ onComplete }: StepWorkspaceProps) {
           </AnimatePresence>
         </FadeIn>
 
-        {}
         <FadeIn delay={0.15} className="flex flex-col gap-1.5">
           <Label htmlFor="ws-slug">Workspace URL</Label>
           <div className={cn(
@@ -199,7 +195,6 @@ export function StepWorkspace({ onComplete }: StepWorkspaceProps) {
           </AnimatePresence>
         </FadeIn>
 
-        {}
         <AnimatePresence mode="wait">
           {serverError && (
             <motion.div key="se" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}

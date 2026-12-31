@@ -84,7 +84,6 @@ export function ResetPasswordForm() {
     <FadeIn className="flex flex-col gap-6">
       <div className="rounded-2xl border border-border bg-card px-8 py-10 shadow-md">
 
-        {}
         <FadeIn direction="down" delay={0.05} className="mb-8 flex flex-col items-center gap-3 text-center">
           <motion.div
             className="flex size-14 items-center justify-center rounded-2xl bg-primary/10"
@@ -127,7 +126,6 @@ export function ResetPasswordForm() {
           </div>
         </FadeIn>
 
-        {}
         <AnimatePresence>
           {status === "success" && (
             <motion.div
@@ -143,11 +141,9 @@ export function ResetPasswordForm() {
           )}
         </AnimatePresence>
 
-        {}
         {status !== "success" && (
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
 
-            {}
             <FadeIn delay={0.1} className="flex flex-col gap-1.5">
               <Label htmlFor="password">New password</Label>
               <PasswordInput
@@ -164,7 +160,6 @@ export function ResetPasswordForm() {
                 }}
               />
 
-              {}
               <div className="h-0.5 w-full overflow-hidden rounded-full bg-border">
                 <motion.div
                   className={cn("h-full rounded-full transition-colors duration-300", strengthBarColor)}
@@ -174,7 +169,6 @@ export function ResetPasswordForm() {
               </div>
             </FadeIn>
 
-            {}
             <FadeIn delay={0.15} className="flex flex-col gap-1.5">
               <Label htmlFor="confirm">Confirm password</Label>
               <PasswordInput
@@ -192,7 +186,6 @@ export function ResetPasswordForm() {
               />
             </FadeIn>
 
-            {}
             <AnimatePresence mode="wait">
               {error && (
                 <motion.div
@@ -232,7 +225,6 @@ export function ResetPasswordForm() {
 
       </div>
 
-      {}
       <FadeIn direction="none" delay={0.25}>
         <p className="text-center text-sm text-muted-foreground">
           Remember your password?{" "}

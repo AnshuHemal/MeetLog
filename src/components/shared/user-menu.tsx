@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import React, { useState } from "react";
+import { useState } from "react";
 import { useSession } from "@/lib/auth-client";
 import { LogoutConfirmationModal } from "@/components/shared/logout-confirmation-modal";
 

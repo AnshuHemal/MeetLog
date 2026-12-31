@@ -48,7 +48,6 @@ export function WorkspaceSidebar({ workspace, userWorkspaces, user }: WorkspaceS
 
   const sidebarContent = (
     <div className="flex h-full flex-col overflow-hidden">
-      {}
       <div className="px-3 py-3">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -90,14 +89,12 @@ export function WorkspaceSidebar({ workspace, userWorkspaces, user }: WorkspaceS
         </DropdownMenu>
       </div>
 
-      {}
       <nav className="flex-1 px-2 py-2 space-y-0.5 overflow-y-auto">
         {mainItems.map(renderItem)}
       </nav>
 
       <Separator className="mx-3 w-auto" />
 
-      {}
       <div className="flex flex-col gap-1 px-2 py-3">
         {settingsItems.map(renderItem)}
 

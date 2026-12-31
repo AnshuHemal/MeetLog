@@ -69,7 +69,6 @@ export async function createMeetingAction(payload: {
       } else {
         transcriptionJobId = await startSarvamTranscriptionJob(
           audioUrl,
-          payload.languageCode,
           payload.numSpeakers
         );
       }

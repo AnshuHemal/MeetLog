@@ -58,7 +58,6 @@ export default async function WorkspaceLayout({
         workspaceSlug: workspace.slug,
         workspaceName: workspace.name,
         currentUserRole: membership.role as WorkspaceRole,
-        projects:      [],
         members:       memberList,
       }}
     >

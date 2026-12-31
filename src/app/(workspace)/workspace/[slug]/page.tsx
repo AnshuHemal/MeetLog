@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { PlayCircle, Clock, Video, FileAudio, Plus, AlertCircle, RefreshCw, Loader2 } from "lucide-react";
+import { Clock, Video, Plus, RefreshCw } from "lucide-react";
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { FadeIn } from "@/components/motion/fade-in";
@@ -86,7 +86,6 @@ export default async function WorkspacePage({ params }: WorkspacePageProps) {
       <InstallSuggestion />
 
       <main className="flex-1 p-4 w-full sm:p-6">
-        {}
         <FadeIn direction="down" className="mb-5 flex items-center justify-between sm:mb-8">
           <div>
             <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
@@ -104,7 +103,6 @@ export default async function WorkspacePage({ params }: WorkspacePageProps) {
           </Button>
         </FadeIn>
 
-        {}
         <FadeIn delay={0.05} className="mb-6 sm:mb-8">
           <div className="grid grid-cols-3 gap-2 sm:gap-4">
             {stats.map(({ label, value, icon: Icon, description }) => (
@@ -122,7 +120,6 @@ export default async function WorkspacePage({ params }: WorkspacePageProps) {
           </div>
         </FadeIn>
 
-        {}
         <FadeIn delay={0.1} className="mt-2">
           <MeetingsList
             initialMeetings={meetings.map((m) => ({

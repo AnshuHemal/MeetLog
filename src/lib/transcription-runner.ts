@@ -69,7 +69,7 @@ export async function restartOrFailSarvamJob(meetingId: string, errorMessage: st
 
   try {
     if (meeting.retryCount >= MAX_SARVAM_RESTARTS) throw new Error("No restarts left");
-    const sarvamJobId = await startSarvamTranscriptionJob(meeting.audioUrl, meeting.languageCode, meeting.numSpeakers ?? undefined);
+    const sarvamJobId = await startSarvamTranscriptionJob(meeting.audioUrl, meeting.numSpeakers ?? undefined);
     await prisma.meeting.update({
       where: { id: meetingId },
       data: {

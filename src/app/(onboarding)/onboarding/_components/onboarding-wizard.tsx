@@ -51,10 +51,8 @@ export function OnboardingWizard() {
   return (
     <FadeIn className="flex flex-col gap-6">
 
-      {}
       <div className="rounded-2xl border border-border bg-card shadow-md overflow-hidden">
 
-        {}
         <div className="border-b border-border px-8 py-5">
           <div className="flex items-center justify-center gap-0">
             {STEPS.map((step, i) => {
@@ -64,9 +62,7 @@ export function OnboardingWizard() {
               return (
                 <div key={step} className="flex items-center">
 
-                  {}
                   <div className="flex items-center gap-2.5">
-                    {}
                     <motion.div
                       animate={{
                         backgroundColor: isCompleted
@@ -104,7 +100,6 @@ export function OnboardingWizard() {
                       </AnimatePresence>
                     </motion.div>
 
-                    {}
                     <div className="flex flex-col">
                       <span className={`text-sm font-semibold leading-none transition-colors ${isCurrent ? "text-foreground" : isCompleted ? "text-primary" : "text-muted-foreground"}`}>
                         {STEP_META[step].label}
@@ -115,7 +110,6 @@ export function OnboardingWizard() {
                     </div>
                   </div>
 
-                  {}
                   {i < STEPS.length - 1 && (
                     <div className="mx-4 flex-1">
                       <div className="relative h-px w-16 bg-border overflow-hidden rounded-full">
@@ -134,7 +128,6 @@ export function OnboardingWizard() {
           </div>
         </div>
 
-        {}
         <div className="px-8 py-10 overflow-hidden">
           <AnimatePresence mode="wait" custom={direction}>
             <motion.div
@@ -163,7 +156,6 @@ export function OnboardingWizard() {
 
       </div>
 
-      {}
       <FadeIn direction="none" delay={0.2}>
         <p className="text-center text-sm text-muted-foreground">
           Step {currentIndex + 1} of {STEPS.length}

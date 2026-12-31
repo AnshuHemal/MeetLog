@@ -112,44 +112,6 @@ export async function updateSegmentAnnotationAction(
   return { success: true };
 }
 
-export async function analyzeMeetingSentimentAction(
-  meetingId: string,
-  workspaceSlug: string
-) {
-  const access = await authorizeMeeting(meetingId, "MEMBER");
-  if (!access.success) return access;
-
-  const segments = await prisma.transcriptSegment.findMany({
-    where: { meetingId },
-    select: { id: true, text: true, speakerId: true },
-    orderBy: { index: "asc" },
-  });
-
-  if (segments.length === 0) return { success: false, error: "No segments found." };
-
-  const { analyzeSentimentBatch } = await import("@/lib/gemini");
-
-  const BATCH_SIZE = 150;
-  const allResults = [];
-  for (let i = 0; i < segments.length; i += BATCH_SIZE) {
-    const batch = segments.slice(i, i + BATCH_SIZE);
-    const batchResults = await analyzeSentimentBatch(batch);
-    allResults.push(...batchResults);
-  }
-
-  await Promise.all(
-    allResults.map((result) =>
-      prisma.transcriptSegment.update({
-        where: { id: result.id },
-        data: { sentiment: result.sentiment },
-      })
-    )
-  );
-
-  revalidatePath(`/workspace/${workspaceSlug}/meetings/${meetingId}`);
-  return { success: true, analyzed: allResults.length };
-}
-
 export async function pingUserPresenceAction(
   meetingId: string,
   workspaceSlug: string
@@ -208,14 +170,14 @@ async function followTranscription(meetingId: string, userId: string) {
 
 /** Starts a transcription with the service that was used for the meeting before. Returns the ID of the job. */
 async function startSameTranscription(
-  meeting: { id: string; sarvamJobId: string | null; languageCode: string; numSpeakers: number | null },
+  meeting: { id: string; sarvamJobId: string | null; numSpeakers: number | null },
   audioUrl: string,
 ): Promise<string> {
   const usedSarvam = meeting.sarvamJobId !== null && !meeting.sarvamJobId.startsWith("gemini_");
   if (!usedSarvam) return `gemini_${meeting.id}_${Date.now()}`; // Gemini starts in the background
 
   const { startSarvamTranscriptionJob } = await import("@/lib/sarvam");
-  return startSarvamTranscriptionJob(audioUrl, meeting.languageCode, meeting.numSpeakers ?? undefined);
+  return startSarvamTranscriptionJob(audioUrl, meeting.numSpeakers ?? undefined);
 }
 
 export async function retryMeetingAction(meetingId: string, workspaceSlug: string) {
@@ -253,11 +215,8 @@ export async function retryMeetingAction(meetingId: string, workspaceSlug: strin
   }
 }
 
-export async function retranscribeMeetingAction(
-  meetingId: string,
-  workspaceSlug: string,
-  provider: "GEMINI" | "SARVAM" = "GEMINI"
-) {
+/** Transcribes the recording again, always with Gemini. */
+export async function retranscribeMeetingAction(meetingId: string, workspaceSlug: string) {
   const access = await authorizeMeeting(meetingId, "MEMBER");
   if (!access.success) return access;
 
@@ -266,32 +225,17 @@ export async function retranscribeMeetingAction(
     return { success: false, error: "Meeting not found." };
   }
 
-  let jobId: string;
-  if (provider === "GEMINI") {
-    jobId = `gemini_${meeting.id}_${Date.now()}`;
-  } else {
-    const { startSarvamTranscriptionJob } = await import("@/lib/sarvam");
-    jobId = await startSarvamTranscriptionJob(
-      meeting.audioUrl,
-      meeting.languageCode,
-      meeting.numSpeakers ?? undefined
-    );
-  }
-
   await prisma.$transaction([
     prisma.transcriptSegment.deleteMany({ where: { meetingId } }),
     prisma.meeting.update({
       where: { id: meetingId },
       data: {
         status: "TRANSCRIBING",
-        sarvamJobId: jobId,
+        sarvamJobId: `gemini_${meetingId}_${Date.now()}`,
         retryCount: 0,
         lastError: null,
         nextRetryAt: null,
-        progressMessage:
-          provider === "GEMINI"
-            ? "Queued for Google Gemini audio intelligence pipeline..."
-            : "Submitted to Sarvam AI cluster...",
+        progressMessage: "Queued for Google Gemini audio intelligence pipeline...",
       },
     }),
   ]);

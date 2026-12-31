@@ -208,7 +208,6 @@ export const ModernWaveformVisualizer = React.memo(function ModernWaveformVisual
         style={{ width: "100%", height: "100%" }}
       />
 
-      {}
       {hoverState.visible && audioDuration > 0 && (() => {
         const hoveredChapter = chapters.find((c, i) => {
           const nextStart = chapters[i + 1]?.startTime ?? audioDuration;

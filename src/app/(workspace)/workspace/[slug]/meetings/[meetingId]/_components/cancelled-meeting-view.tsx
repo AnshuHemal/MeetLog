@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Ban,
-  RotateCcw,
   Trash2,
   LayoutDashboard,
   Loader2,
@@ -14,7 +13,7 @@ import {
   AudioLines,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { motion, AnimatePresence } from "motion/react";
+import { motion } from "motion/react";
 import { toast } from "sonner";
 import { retranscribeMeetingAction } from "../actions";
 import { deleteMeetingAction } from "../../actions";
@@ -54,10 +53,10 @@ export function CancelledMeetingView({
     return `${mins}m ${secs}s`;
   };
 
-  const handleRestart = async (provider: "GEMINI" | "SARVAM" = "GEMINI") => {
+  const handleRestart = async () => {
     setIsRestarting(true);
     try {
-      const res = await retranscribeMeetingAction(meetingId, workspaceSlug, provider);
+      const res = await retranscribeMeetingAction(meetingId, workspaceSlug);
       if (res.success) {
         toast.success("Transcription restarted! Allocating AI workers...");
         setTimeout(() => {
@@ -173,7 +172,7 @@ export function CancelledMeetingView({
                 {/* Primary: Restart with Gemini */}
                 <Button
                   type="button"
-                  onClick={() => handleRestart("GEMINI")}
+                  onClick={handleRestart}
                   disabled={isRestarting || isDeleting}
                   className="w-full h-11 rounded-xl bg-primary text-primary-foreground font-bold shadow-md shadow-primary/20 hover:bg-primary/90 gap-2 cursor-pointer transition-all"
                 >

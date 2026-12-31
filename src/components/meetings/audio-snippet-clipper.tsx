@@ -1,18 +1,15 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import { useState, useRef, useEffect } from "react";
 import {
-  Scissors, Play, Pause, Copy, Check, Share2, Code,
-  Volume2, Sparkles, X, RotateCcw, Sliders
+  Scissors, Play, Pause, Check, Share2, Code,
+  Sparkles, Sliders
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
@@ -116,10 +113,8 @@ export function AudioSnippetClipperModal({
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-2xl bg-card border-border p-0 overflow-hidden shadow-2xl rounded-2xl">
         
-        {}
         <audio ref={audioRef} src={audioUrl} preload="metadata" />
 
-        {}
         <div className="p-6 border-b border-border bg-muted/30 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="size-10 rounded-xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center shadow-xs">
@@ -141,10 +136,8 @@ export function AudioSnippetClipperModal({
 
         <div className="p-6 space-y-6">
 
-          {}
           <div className="w-full h-44 rounded-2xl bg-gradient-to-br from-slate-900 via-purple-950 to-indigo-950 p-6 flex flex-col justify-between relative overflow-hidden shadow-inner border border-purple-500/20 text-white">
             
-            {}
             <div className={`absolute -top-12 -left-12 size-40 rounded-full bg-primary/20 blur-2xl transition-all duration-700 ${isPlaying ? "scale-125 opacity-100" : "opacity-40"}`} />
 
             <div className="flex items-center justify-between z-10">
@@ -159,7 +152,6 @@ export function AudioSnippetClipperModal({
               </span>
             </div>
 
-            {}
             <div className="z-10 my-auto text-center space-y-1">
               <span className="text-[11px] font-bold text-purple-300/80 uppercase tracking-wider block">
                 {speakerName}
@@ -169,7 +161,6 @@ export function AudioSnippetClipperModal({
               </p>
             </div>
 
-            {}
             <div className="w-full h-1.5 bg-white/15 rounded-full overflow-hidden z-10">
               <div
                 className="h-full bg-gradient-to-r from-purple-400 to-pink-400 transition-all duration-100"
@@ -183,7 +174,6 @@ export function AudioSnippetClipperModal({
             </div>
           </div>
 
-          {}
           <div className="space-y-4 border border-border p-4 rounded-xl bg-muted/20">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-xs font-bold text-foreground">
@@ -230,7 +220,6 @@ export function AudioSnippetClipperModal({
             </div>
           </div>
 
-          {}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
             
             <Button

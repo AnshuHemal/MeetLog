@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import {
@@ -8,7 +8,6 @@ import {
   Ban,
   ExternalLink,
   Loader2,
-  X,
   AlertTriangle,
   ChevronUp,
   ChevronDown,

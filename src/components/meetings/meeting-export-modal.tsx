@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import {
   FileText,
   Download,
@@ -38,13 +38,6 @@ interface Segment {
   text: string;
 }
 
-interface Chapter {
-  startTime: number;
-  endTime: number;
-  title: string;
-  summary: string;
-}
-
 interface MeetingExportModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -59,8 +52,6 @@ interface MeetingExportModalProps {
   actionItems: Task[];
   speakerMap: Record<string, string>;
   details: MeetingDetails;
-  chapters?: Chapter[];
-  workspaceName?: string;
 }
 
 function formatInline(text: string): string {
@@ -156,8 +147,6 @@ export function MeetingExportModal({
   actionItems,
   speakerMap,
   details,
-  chapters = [],
-  workspaceName = "Workspace",
 }: MeetingExportModalProps) {
   const [fileName, setFileName] = useState("");
   const [selectedFormat, setSelectedFormat] = useState<"doc" | "pdf" | "md">("doc");
@@ -173,10 +162,6 @@ export function MeetingExportModal({
       setFileName(`${cleanTitle} - MoM & Transcript`);
     }
   }, [isOpen, meeting.title]);
-
-  const uniqueSpeakers = Array.from(
-    new Set(segments.map((s) => speakerMap[s.speakerId] || s.speakerId))
-  );
 
   const isLong = meeting.durationSeconds >= 3600;
 

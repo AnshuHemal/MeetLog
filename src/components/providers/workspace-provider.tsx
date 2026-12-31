@@ -9,7 +9,6 @@ interface WorkspaceContextValue {
   workspaceSlug: string;
   workspaceName: string;
   currentUserRole: WorkspaceRole;
-  projects: { id: string; name: string; key: string }[];
   members: { id: string; name: string; image: string | null; email?: string }[];
 }
 
@@ -27,12 +26,6 @@ export function WorkspaceProvider({
       {children}
     </WorkspaceContext.Provider>
   );
-}
-
-export function useWorkspace(): WorkspaceContextValue {
-  const ctx = useContext(WorkspaceContext);
-  if (!ctx) throw new Error("useWorkspace must be used inside WorkspaceProvider");
-  return ctx;
 }
 
 export function useWorkspaceSafe(): WorkspaceContextValue | null {

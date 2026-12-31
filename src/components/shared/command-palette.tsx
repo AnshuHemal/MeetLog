@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useTransition } from "react";
+import { useState, useEffect, useRef, useTransition } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Search, FileAudio, Clock, ArrowRight, Loader2, X, Command } from "lucide-react";
+import { Search, FileAudio, ArrowRight, Loader2, X, Command } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { searchWorkspaceMeetingsAction, type SearchResults } from "@/app/(workspace)/workspace/[slug]/search/actions";
 import { useWorkspaceSafe } from "@/components/providers/workspace-provider";
@@ -122,7 +122,6 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             className="w-full max-w-xl bg-card border border-border shadow-2xl rounded-2xl overflow-hidden flex flex-col h-[400px] max-h-[80vh]"
             onClick={(e) => e.stopPropagation()}
           >
-            {}
             <div className="flex items-center gap-3 px-4 py-3.5 border-b border-border bg-muted/20 shrink-0">
               <Search className="size-5 text-muted-foreground shrink-0" />
               <input
@@ -145,7 +144,6 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               )}
             </div>
 
-            {}
             <div className="flex-1 overflow-y-auto p-3 space-y-4 scrollbar-thin select-none">
               {query.trim() ? (
                 <>
@@ -157,7 +155,6 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                     </div>
                   )}
 
-                  {}
                   {results.meetings.length > 0 && (
                     <div className="space-y-1.5">
                       <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground px-2">Meetings</p>
@@ -179,7 +176,6 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                     </div>
                   )}
 
-                  {}
                   {results.segments.length > 0 && (
                     <div className="space-y-1.5">
                       <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground px-2">Transcript Matches</p>
@@ -220,7 +216,6 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               )}
             </div>
 
-            {}
             <div className="px-4 py-2.5 border-t border-border bg-muted/20 shrink-0 flex items-center justify-between text-xs text-muted-foreground font-semibold">
               <span>Search matches will highlight keywords automatically</span>
               <span className="flex items-center gap-1">

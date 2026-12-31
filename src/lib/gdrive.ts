@@ -180,7 +180,7 @@ export function getGoogleDriveFileId(urlOrId: string): string {
     const urlObj = new URL(cleaned);
     const id = urlObj.searchParams.get("id");
     if (id) return id;
-  } catch (e) {}
+  } catch {}
 
   const dMatch = cleaned.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
   if (dMatch) return dMatch[1];

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useMemo } from "react";
-import { Play, Pause, ChevronLeft, Volume2, Volume1, VolumeX, Search, Edit2, Check, ListTodo, FileText, Loader2, RotateCcw, RotateCw, Compass, Mail, Copy, Share, Globe, Lock, Bot, Highlighter, MessageSquare, Trash2, Sparkles, Scissors, Download, Video } from "lucide-react";
+import { Play, Pause, ChevronLeft, Search, Edit2, Check, ListTodo, FileText, Loader2, RotateCcw, RotateCw, Compass, Mail, Copy, Share, Globe, Lock, Bot, MessageSquare, Trash2, Sparkles, Scissors, Download, Video } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -41,7 +41,6 @@ interface Segment {
   index: number;
   highlightColor?: string | null;
   noteText?: string | null;
-  sentiment?: string | null;
   isEdited?: boolean | null;
 }
 
@@ -434,7 +433,7 @@ export function MeetingViewerClient({
 
     setIsRetranscribing(true);
     try {
-      const res = await retranscribeMeetingAction(meeting.id, workspaceSlug, "GEMINI");
+      const res = await retranscribeMeetingAction(meeting.id, workspaceSlug);
       if (res.success) {
         window.location.reload();
       } else {
@@ -728,11 +727,6 @@ export function MeetingViewerClient({
     onSkipForward: skipForward,
   });
 
-  const handleTimelineChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const time = parseFloat(e.target.value);
-    seekTo(time);
-  };
-
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const activeEl = document.activeElement;
@@ -896,7 +890,6 @@ export function MeetingViewerClient({
           </TabsList>
         </div>
 
-        {}
         <TabsContent value="chapters" className="flex-1 overflow-y-auto p-4 sm:p-5 focus-visible:ring-0 m-0">
           <div className="flex items-center justify-between border-b border-border pb-3 mb-4">
             <div>
@@ -1024,7 +1017,6 @@ export function MeetingViewerClient({
           )}
         </TabsContent>
 
-        {}
         {/* ASK AI TAB */}
         <TabsContent value="ask-ai" className="m-0 flex flex-1 flex-col overflow-hidden focus-visible:ring-0">
           <MeetingChat onPlay={seekToAndPlay} />
@@ -1110,7 +1102,6 @@ export function MeetingViewerClient({
           </div>
         </TabsContent>
 
-        {}
         <TabsContent value="actions" className="flex-1 overflow-y-auto p-5 focus-visible:ring-0 m-0">
           <MeetingTasks
             meetingId={meeting.id}
@@ -1128,13 +1119,10 @@ export function MeetingViewerClient({
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden bg-background">
-      {}
       <div className="flex flex-1 overflow-hidden">
         
-        {}
         <div className="flex-1 flex flex-col border-r border-border overflow-hidden">
           
-          {}
           {/* Header Topbar */}
           {/* On phones and tablets this wraps into two rows: title and actions, then search and toggles. */}
           <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/20 px-3 py-2 shrink-0 lg:flex-nowrap lg:justify-between lg:gap-4 lg:px-6 lg:py-3">
@@ -1216,7 +1204,6 @@ export function MeetingViewerClient({
                 )}
               </div>
 
-              {}
               {!isReadOnly && activeUsers.length > 0 && (
                 <div className="hidden items-center gap-1 shrink-0 xl:flex">
                   <div className="flex -space-x-1.5 overflow-hidden">
@@ -1238,7 +1225,6 @@ export function MeetingViewerClient({
                 </div>
               )}
 
-              {}
               {!isReadOnly && (
                 <Button
                   onClick={handleRetranscribe}
@@ -1285,7 +1271,6 @@ export function MeetingViewerClient({
                           </button>
                         </div>
 
-                        {}
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             {isPublic ? (
@@ -1306,7 +1291,6 @@ export function MeetingViewerClient({
                           />
                         </div>
 
-                        {}
                         {isPublic && (
                           <div className="space-y-1.5 pt-2 border-t border-border">
                             <Label className="text-[10px] font-bold text-muted-foreground">Share Link</Label>
@@ -1349,7 +1333,6 @@ export function MeetingViewerClient({
             </div>
           </div>
 
-          {}
           {allSpeakers.length > 1 && (
             <div className="flex items-center gap-2 px-3 py-2.5 bg-muted/10 border-b border-border shrink-0 text-xs overflow-x-auto scrollbar-none lg:px-6">
               <span className="hidden text-muted-foreground font-semibold shrink-0 mr-1 lg:inline">Filter speakers:</span>
@@ -1395,7 +1378,6 @@ export function MeetingViewerClient({
             </div>
           )}
 
-          {}
           <div
             ref={transcriptContainerRef}
             className="flex-1 overflow-y-auto px-3 py-4 space-y-3 relative lg:px-6 lg:py-6 lg:space-y-6"
@@ -1471,7 +1453,6 @@ export function MeetingViewerClient({
               </div>
             </div>
 
-            {}
             {isSearching && (
               <div className="sticky top-0 z-30 -mx-3 -mt-4 mb-4 px-3 pt-3 pb-2.5 lg:-mx-6 lg:-mt-6 lg:px-6 bg-background/95 backdrop-blur-md border-b border-primary/20 shadow-xs animate-in fade-in duration-150">
                 <div className="flex items-center justify-between text-xs text-primary font-semibold mb-1.5">
@@ -1481,14 +1462,12 @@ export function MeetingViewerClient({
                   </span>
                   <span className="text-[10px] text-muted-foreground font-mono">Filtering {segments.length} sentences</span>
                 </div>
-                {}
                 <div className="h-1.5 w-full bg-primary/15 rounded-full overflow-hidden relative">
                   <div className="h-full bg-primary rounded-full animate-pulse w-full" />
                 </div>
               </div>
             )}
 
-            {}
             {!isSearching && debouncedSearchQuery.length >= 2 && (
               <div className="sticky top-0 z-30 -mx-3 -mt-4 mb-4 px-3 py-2.5 lg:-mx-6 lg:-mt-6 lg:px-6 bg-background/95 backdrop-blur-md border-b border-border flex items-center justify-between shadow-xs animate-in fade-in duration-150">
                 <div className="flex items-center gap-2 text-xs">
@@ -1511,7 +1490,6 @@ export function MeetingViewerClient({
               </div>
             )}
 
-            {}
             {!isSearching && debouncedSearchQuery.length >= 2 && filteredSegments.length === 0 && (
               <div className="flex flex-col items-center justify-center py-16 text-center text-muted-foreground space-y-3">
                 <div className="p-3 bg-muted/40 rounded-full border border-border">
@@ -1556,7 +1534,6 @@ export function MeetingViewerClient({
                   }}
                   className={`group flex items-start gap-3 rounded-xl p-3 border transition-all duration-200 lg:gap-4 ${highlightClasses}`}
                 >
-                  {}
                   <button
                     onClick={() => seekToAndPlay(seg.startTime)}
                     className={`group/avatar flex size-9 shrink-0 items-center justify-center rounded-xl border transition-all duration-200 shadow-xs cursor-pointer text-xs font-bold font-mono relative overflow-hidden ${
@@ -1577,7 +1554,6 @@ export function MeetingViewerClient({
                     }
                     title={isActive && isPlaying ? "Pause audio" : "Play from this sentence"}
                   >
-                    {}
                     {isActive && isPlaying ? (
                       <div className="flex items-center justify-center w-full h-full">
                         <span className="group-hover/avatar:hidden flex items-end justify-center gap-0.5 h-3.5">
@@ -1600,7 +1576,6 @@ export function MeetingViewerClient({
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border/40 pb-1.5 mb-1.5">
                       <div className="flex min-w-0 items-center gap-2">
-                        {}
                         {!isReadOnly && editingSpeakerId === seg.speakerId ? (
                           <div className="flex items-center gap-1.5 mt-0.5">
                             <Input
@@ -1638,7 +1613,6 @@ export function MeetingViewerClient({
                           </button>
                         )}
 
-                        {}
                         <button
                           onClick={() => seekTo(seg.startTime)}
                           className="text-xs text-primary font-medium hover:underline bg-primary/10 px-1.5 py-0.5 rounded"
@@ -1646,22 +1620,8 @@ export function MeetingViewerClient({
                           {formatTime(seg.startTime)}
                         </button>
 
-                        {}
-                        {seg.sentiment && (
-                          <span
-                            className={`size-2 rounded-full shrink-0 ${
-                              seg.sentiment === "positive"
-                                ? "bg-emerald-500"
-                                : seg.sentiment === "negative"
-                                ? "bg-rose-500"
-                                : "bg-muted-foreground/40"
-                            }`}
-                            title={`Sentiment: ${seg.sentiment}`}
-                          />
-                        )}
                       </div>
 
-                      {}
                       {!isReadOnly && (
                         <div
                           className={`items-center gap-1.5 transition-opacity max-lg:w-full max-lg:flex-wrap ${
@@ -1670,7 +1630,6 @@ export function MeetingViewerClient({
                               : "hidden opacity-0 group-hover:opacity-100 lg:flex"
                           }`}
                         >
-                          {}
                           <button
                             onClick={() =>
                               setClipperState({
@@ -1688,7 +1647,6 @@ export function MeetingViewerClient({
                             <span>Clip</span>
                           </button>
 
-                          {}
                           <div className="flex h-9 items-center gap-2 border border-border bg-card px-2 rounded-lg shadow-2xs lg:h-auto lg:gap-1 lg:px-1.5 lg:py-0.5">
                             <button
                               onClick={() => handleSaveHighlight(seg.id, "yellow")}
@@ -1729,7 +1687,6 @@ export function MeetingViewerClient({
                             )}
                           </div>
 
-                          {}
                           <Button
                             variant="ghost"
                             size="icon"
@@ -1745,7 +1702,6 @@ export function MeetingViewerClient({
                             <MessageSquare className="size-3" />
                           </Button>
 
-                          {}
                           <Button
                             variant="ghost"
                             size="icon"
@@ -1762,9 +1718,7 @@ export function MeetingViewerClient({
                       )}
                     </div>
 
-                    {}
                     <div className="mt-1.5 text-sm text-foreground/90 leading-relaxed">
-                      {}
                       {!isReadOnly && editingSegmentId === seg.id ? (
                         <div className="flex flex-col gap-2 mt-2">
                           <textarea
@@ -1820,7 +1774,6 @@ export function MeetingViewerClient({
                         </p>
                       )}
 
-                      {}
                       {seg.noteText && (
                         <div className="mt-2.5 group/note bg-yellow-500/5 dark:bg-yellow-500/10 border border-yellow-500/20 text-foreground/80 rounded-lg p-2.5 text-xs flex items-start gap-1.5 shadow-2xs transition-all duration-200 hover:border-yellow-500/40 hover:bg-yellow-500/8">
                           <span className="text-yellow-600 shrink-0 text-sm">💡</span>
@@ -1830,7 +1783,6 @@ export function MeetingViewerClient({
                           </div>
                           {!isReadOnly && (
                             <div className="flex items-center gap-0.5 shrink-0 ml-1 opacity-0 group-hover/note:opacity-100 pointer-coarse:opacity-100 transition-opacity duration-150">
-                              {}
                               <button
                                 onClick={() => {
                                   setEditingNoteSegmentId(seg.id);
@@ -1841,7 +1793,6 @@ export function MeetingViewerClient({
                               >
                                 <Edit2 className="size-3" />
                               </button>
-                              {}
                               <button
                                 onClick={() => handleDeleteNote(seg.id)}
                                 title="Delete note"
@@ -1854,7 +1805,6 @@ export function MeetingViewerClient({
                         </div>
                       )}
 
-                      {}
                       {!isReadOnly && editingNoteSegmentId === seg.id && (
                         <div className="mt-2.5 border border-border bg-card rounded-lg p-3 space-y-2">
                           <Label className="text-[10px] font-bold text-muted-foreground">Add annotation comment</Label>
@@ -1892,14 +1842,12 @@ export function MeetingViewerClient({
 
         </div>
 
-        {}
         <div className="hidden w-[380px] flex-col border-l border-border bg-muted/10 overflow-hidden lg:flex xl:w-[480px]">
           {renderInsightsDashboard({ defaultValue: "summary" })}
         </div>
 
       </div>
 
-      {}
       <Drawer open={mobileInsightsOpen} onOpenChange={setMobileInsightsOpen}>
         <DrawerContent className="h-[82dvh] max-h-[82dvh]! rounded-t-3xl! border-border bg-card lg:hidden">
           <DrawerTitle className="px-5 pb-2 pt-3 text-base font-bold">Insights</DrawerTitle>
@@ -1914,7 +1862,6 @@ export function MeetingViewerClient({
       <footer className="shrink-0 border-t border-border bg-card px-4 pb-safe lg:px-6">
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-x-3 gap-y-1 py-2 lg:flex lg:h-20 lg:justify-between lg:gap-4 lg:py-0">
         
-        {}
         <div className="col-start-2 row-start-2 flex items-center gap-3 shrink-0">
           <div className="flex items-center gap-3 lg:gap-1.5">
             <Button
@@ -1962,7 +1909,6 @@ export function MeetingViewerClient({
           </div>
         </div>
 
-        {}
         <div className="col-span-3 row-start-1 flex w-full flex-1 items-center gap-2 lg:gap-3">
           <span className="text-xs font-semibold font-mono text-muted-foreground min-w-[42px] lg:min-w-[54px] text-right shrink-0 select-none">
             {formatTime(currentTime)}
@@ -2012,12 +1958,10 @@ export function MeetingViewerClient({
 
       </footer>
 
-      {}
       {isDraftingEmail && (
         <div className="fixed inset-0 bg-background/80 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
           <div className="bg-card border border-border rounded-xl shadow-xl w-full max-w-lg overflow-hidden flex flex-col h-[500px] max-h-[85vh] animate-in zoom-in-95 duration-200">
             
-            {}
             <div className="px-5 py-4 border-b border-border flex items-center justify-between bg-muted/20 shrink-0">
               <div className="flex items-center gap-2">
                 <Mail className="size-4 text-primary" />
@@ -2031,7 +1975,6 @@ export function MeetingViewerClient({
               </button>
             </div>
 
-            {}
             <div className="flex-1 overflow-y-auto p-5">
               {draftLoading ? (
                 <div className="flex flex-col items-center justify-center h-full space-y-3">
@@ -2045,7 +1988,6 @@ export function MeetingViewerClient({
               )}
             </div>
 
-            {}
             {!draftLoading && (
               <div className="px-5 py-3.5 border-t border-border bg-muted/20 flex items-center justify-end gap-2 shrink-0">
                 <Button
@@ -2083,7 +2025,6 @@ export function MeetingViewerClient({
         </div>
       )}
 
-      {}
       <AudioSnippetClipperModal
         isOpen={clipperState.isOpen}
         onClose={() => setClipperState((prev) => ({ ...prev, isOpen: false }))}
@@ -2104,8 +2045,6 @@ export function MeetingViewerClient({
         actionItems={actionItems}
         speakerMap={speakerMap}
         details={details}
-        chapters={chapters}
-        workspaceName="Workspace"
       />
       {canEdit && (
         <MeetingDetailsDialog

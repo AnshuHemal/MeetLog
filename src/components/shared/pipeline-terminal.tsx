@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Terminal,
   Copy,
@@ -9,13 +9,10 @@ import {
   Minimize2,
   Trash2,
   Radio,
-  Clock,
-  Sparkles,
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
 import { LocalTime } from "@/components/shared/local-time";
-import { Button } from "@/components/ui/button";
 
 export interface TerminalLogEntry {
   id: string;

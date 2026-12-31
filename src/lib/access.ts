@@ -59,10 +59,6 @@ export function authorizeWorkspace(workspaceSlug: string, minRole: WorkspaceRole
   return authorize({ slug: String(workspaceSlug) }, minRole, "Workspace not found.");
 }
 
-export function authorizeWorkspaceById(workspaceId: string, minRole: WorkspaceRole) {
-  return authorize({ id: String(workspaceId) }, minRole, "Workspace not found.");
-}
-
 /**
  * Checks the caller's role in the workspace that owns the meeting. The workspace is looked
  * up from the meeting, never taken from the caller. A meeting the caller may not see gives

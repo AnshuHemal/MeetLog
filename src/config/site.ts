@@ -54,5 +54,3 @@ export const siteConfig = {
     github: "https://github.com/meetlog-app",
   },
 } as const;
-
-export type SiteConfig = typeof siteConfig;

@@ -1,8 +1,7 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
-import { motion, AnimatePresence } from "motion/react";
-import { Mic, Square, Pause, Play, RotateCcw, Volume2, Sparkles, AlertCircle } from "lucide-react";
+import { useState, useRef, useEffect } from "react";
+import { Mic, Square, Pause, Play, RotateCcw, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLeaveWarning } from "@/hooks/use-leave-warning";
 import { useWakeLock } from "@/hooks/use-wake-lock";
@@ -234,7 +233,6 @@ export function AudioStudioRecorder({
   return (
     <div className="flex flex-col items-center justify-center border-2 border-dashed border-primary/30 rounded-2xl p-4 sm:p-8 bg-card/80 shadow-xs space-y-6 relative overflow-hidden">
       
-      {}
       <div className="flex items-center justify-between w-full">
         <div className="flex items-center gap-2">
           <div className={`size-3 rounded-full ${recordingState === "recording" ? "bg-red-500 animate-ping" : "bg-muted-foreground"}`} />
@@ -246,13 +244,11 @@ export function AudioStudioRecorder({
           </span>
         </div>
 
-        {}
         <div className="text-xl font-extrabold font-mono text-foreground tracking-widest bg-muted/40 px-3 py-1 rounded-lg border border-border shadow-3xs">
           {formatTimer(timerSeconds)}
         </div>
       </div>
 
-      {}
       <div className="w-full h-36 bg-background/90 border border-border rounded-xl flex items-center justify-center p-2 overflow-hidden relative shadow-inner">
         {recordingState === "idle" && (
           <div className="flex flex-col items-center justify-center text-center space-y-2">
@@ -271,7 +267,6 @@ export function AudioStudioRecorder({
         />
       </div>
 
-      {}
       {errorMessage && (
         <div className="p-4 rounded-xl border border-destructive/30 bg-destructive/5 text-xs text-foreground space-y-3 w-full animate-in fade-in duration-200">
           <div className="flex items-center justify-between">
@@ -314,7 +309,6 @@ export function AudioStudioRecorder({
         </p>
       )}
 
-      {}
       <div className="flex items-center gap-4">
         {recordingState === "idle" && (
           <Button

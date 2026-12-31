@@ -64,20 +64,6 @@ export function formatMinutes(minutes: number): string {
   return `${h}h ${m}m`;
 }
 
-export function parseTimeInput(input: string): number | null {
-  const s = input.trim().toLowerCase();
-  if (!s) return null;
-
-  if (/^\d+$/.test(s)) return parseInt(s, 10);
-
-  let total = 0;
-  const hMatch = s.match(/(\d+)\s*h/);
-  const mMatch = s.match(/(\d+)\s*m/);
-  if (hMatch) total += parseInt(hMatch[1], 10) * 60;
-  if (mMatch) total += parseInt(mMatch[1], 10);
-  return total > 0 ? total : null;
-}
-
 /** A time zone from the browser. UTC when it is not one. */
 export function readTimeZone(value: unknown): string {
   try {

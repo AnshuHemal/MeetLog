@@ -4,7 +4,7 @@ import { promisify } from "util";
 import { join } from "path";
 import os from "os";
 import { randomUUID } from "crypto";
-import { writeFile, readFile, unlink, mkdir } from "fs/promises";
+import { writeFile, readFile, mkdir } from "fs/promises";
 import { createWriteStream, existsSync, mkdirSync } from "fs";
 import { getFfmpegBinary, extractAudioFromVideo, isMediaVideo } from "./media-extractor";
 import { downloadGoogleDriveFile } from "./gdrive";

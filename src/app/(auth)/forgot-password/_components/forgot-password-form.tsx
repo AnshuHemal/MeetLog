@@ -56,7 +56,6 @@ export function ForgotPasswordForm() {
     <FadeIn className="flex flex-col gap-6">
       <div className="rounded-2xl border border-border bg-card px-8 py-10 shadow-md">
 
-        {}
         <FadeIn direction="down" delay={0.05} className="mb-8 flex flex-col items-center gap-3 text-center">
           <motion.div
             className="flex size-14 items-center justify-center rounded-2xl bg-primary/10"
@@ -77,7 +76,6 @@ export function ForgotPasswordForm() {
           </div>
         </FadeIn>
 
-        {}
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <FadeIn delay={0.1} className="flex flex-col gap-1.5">
             <Label htmlFor="email">Email address</Label>
@@ -97,7 +95,6 @@ export function ForgotPasswordForm() {
             />
           </FadeIn>
 
-          {}
           <AnimatePresence mode="wait">
             {error && (
               <motion.div
@@ -136,7 +133,6 @@ export function ForgotPasswordForm() {
 
       </div>
 
-      {}
       <FadeIn direction="none" delay={0.2}>
         <p className="text-center text-sm text-muted-foreground">
           Remember your password?{" "}

@@ -90,7 +90,6 @@ export function parseMultiPartSarvamJob(idOrJson: string): MultiPartJobPayload |
 
 async function uploadAndStartSingleSlice(
   slice: AudioSlice,
-  languageCode: string = "en-IN",
   numSpeakers?: number,
   failedKeys: ApiKey[] = []
 ): Promise<string> {
@@ -165,7 +164,6 @@ async function uploadAndStartSingleSlice(
 
 export async function startSarvamTranscriptionJob(
   audioUrl: string,
-  languageCode: string = "en-IN",
   numSpeakers?: number
 ): Promise<string> {
   requireApiKeys("SARVAM", "Sarvam AI is not set up yet. Please upload the recording with Google Gemini.");
@@ -187,7 +185,7 @@ export async function startSarvamTranscriptionJob(
 
   // Single Part (<2 hours)
   if (slices.length === 1) {
-    return uploadAndStartSingleSlice(slices[0], languageCode, numSpeakers);
+    return uploadAndStartSingleSlice(slices[0], numSpeakers);
   }
 
   // Multi-Part (>2 hours)
@@ -199,7 +197,7 @@ export async function startSarvamTranscriptionJob(
   const partResults: MultiPartJobSliceInfo[] = [];
 
   for (const slice of slices) {
-    const jobId = await uploadAndStartSingleSlice(slice, languageCode, numSpeakers, failedKeys);
+    const jobId = await uploadAndStartSingleSlice(slice, numSpeakers, failedKeys);
     partResults.push({
       jobId,
       startOffsetSeconds: slice.startOffsetSeconds,

@@ -3,8 +3,8 @@
 import { useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
-  X, Keyboard, Navigation, FileText, LayoutDashboard,
-  Zap, Globe, MousePointer2,
+  X, Keyboard, Navigation, 
+  Globe,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -145,7 +145,6 @@ export function KeyboardShortcutsModal({ open, onClose, shortcuts }: KeyboardSho
             className="relative w-full max-w-2xl overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            {}
             <div className="flex items-center justify-between border-b border-border px-6 py-4">
               <div className="flex items-center gap-3">
                 <div className="flex size-9 items-center justify-center rounded-xl bg-primary/10">
@@ -170,16 +169,13 @@ export function KeyboardShortcutsModal({ open, onClose, shortcuts }: KeyboardSho
               </div>
             </div>
 
-            {}
             <div className="max-h-[65vh] overflow-y-auto p-6">
               <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-                {}
                 <div className="flex flex-col gap-6">
                   {leftGroups.map(({ group, entries, start }) => (
                     <GroupSection key={group} group={group} entries={entries} startIndex={start} />
                   ))}
                 </div>
-                {}
                 <div className="flex flex-col gap-6">
                   {rightGroups.map(({ group, entries, start }) => (
                     <GroupSection key={group} group={group} entries={entries} startIndex={start} />
@@ -188,7 +184,6 @@ export function KeyboardShortcutsModal({ open, onClose, shortcuts }: KeyboardSho
               </div>
             </div>
 
-            {}
             <div className="flex items-center justify-between border-t border-border bg-muted/20 px-6 py-3">
               <p className="text-sm text-muted-foreground">
                 Shortcuts are disabled when typing in an input field

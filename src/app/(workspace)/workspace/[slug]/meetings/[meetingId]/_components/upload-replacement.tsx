@@ -127,7 +127,6 @@ export function UploadReplacement({
     <AnimatePresence>
       {open && (
         <>
-          {}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -137,7 +136,6 @@ export function UploadReplacement({
             onClick={() => onOpenChange(false)}
           />
 
-          {}
           <motion.div
             initial={{ opacity: 0, scale: 0.95, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -149,7 +147,6 @@ export function UploadReplacement({
               className="w-full max-w-md rounded-2xl border border-border bg-card shadow-2xl overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
-              {}
               <div className="flex items-center justify-between px-6 py-4 border-b border-border">
                 <div>
                   <h2 className="text-base font-bold text-foreground">
@@ -167,10 +164,8 @@ export function UploadReplacement({
                 </button>
               </div>
 
-              {}
               <div className="px-6 py-5">
                 <AnimatePresence mode="wait">
-                  {}
                   {phase === "select" && (
                     <motion.div
                       key="select"
@@ -237,7 +232,6 @@ export function UploadReplacement({
                     </motion.div>
                   )}
 
-                  {}
                   {phase === "uploading" && (
                     <motion.div
                       key="uploading"
@@ -264,7 +258,6 @@ export function UploadReplacement({
                     </motion.div>
                   )}
 
-                  {}
                   {phase === "processing" && (
                     <motion.div
                       key="processing"
@@ -285,7 +278,6 @@ export function UploadReplacement({
                     </motion.div>
                   )}
 
-                  {}
                   {phase === "success" && (
                     <motion.div
                       key="success"
@@ -305,7 +297,6 @@ export function UploadReplacement({
                     </motion.div>
                   )}
 
-                  {}
                   {phase === "error" && (
                     <motion.div
                       key="error"
@@ -337,7 +328,6 @@ export function UploadReplacement({
                   )}
                 </AnimatePresence>
 
-                {}
                 {phase === "select" && errorMsg && (
                   <div className="mt-3 flex items-start gap-2 rounded-lg bg-destructive/5 p-3">
                     <AlertTriangle className="size-4 text-destructive shrink-0 mt-0.5" />
@@ -346,7 +336,6 @@ export function UploadReplacement({
                 )}
               </div>
 
-              {}
               {phase === "select" && (
                 <div className="px-6 py-4 border-t border-border flex justify-end gap-3">
                   <Button

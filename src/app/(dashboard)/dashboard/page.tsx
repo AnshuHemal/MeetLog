@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { siteConfig } from "@/config/site";
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { FadeIn, StaggerChildren } from "@/components/motion/fade-in";

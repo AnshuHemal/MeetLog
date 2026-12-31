@@ -47,7 +47,3 @@ export function addMeetingLog(
 export function getMeetingLogs(meetingId: string): PipelineLog[] {
   return meetingLogs.get(meetingId) || [];
 }
-
-export function clearMeetingLogs(meetingId: string): void {
-  meetingLogs.delete(meetingId);
-}

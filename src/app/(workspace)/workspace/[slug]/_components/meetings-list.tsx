@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { FileAudio, PlayCircle, AlertCircle, Loader2, List, LayoutGrid, Plus } from "lucide-react";
 import axios from "axios";
@@ -87,13 +87,11 @@ export function MeetingsList({ initialMeetings, workspaceSlug }: MeetingsListPro
 
   return (
     <div className="space-y-4">
-      {}
       <div className="mb-4 flex items-center justify-between border-b border-border/50 pb-3">
         <h2 className="text-lg font-semibold text-foreground">Recent Recordings</h2>
         
         {meetings.length > 0 && (
           <div className="flex items-center gap-2">
-            {}
             <Button variant="ghost" size="sm" asChild className="sm:hidden h-8 text-xs">
               <Link href={`/workspace/${workspaceSlug}/upload`}>
                 <Plus className="mr-1 size-3.5" /> Upload
@@ -183,7 +181,6 @@ export function MeetingsList({ initialMeetings, workspaceSlug }: MeetingsListPro
               </div>
 
               <div className="flex items-center justify-between sm:justify-end gap-3 border-t sm:border-0 pt-3 sm:pt-0 border-border">
-                {}
                 <div>
                   {meeting.status === "COMPLETED" && (
                     <span className="inline-flex items-center rounded-full bg-green-500/10 px-2.5 py-0.5 text-xs font-semibold text-green-600 dark:text-green-400">
@@ -258,7 +255,6 @@ export function MeetingsList({ initialMeetings, workspaceSlug }: MeetingsListPro
                     <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10">
                       <FileAudio className={`size-5 text-primary ${isTranscribing ? "animate-pulse" : ""}`} />
                     </div>
-                    {}
                     <div>
                       {isCompleted && (
                         <span className="inline-flex items-center rounded-full bg-green-500/10 px-2.5 py-0.5 text-xs font-semibold text-green-600 dark:text-green-400">

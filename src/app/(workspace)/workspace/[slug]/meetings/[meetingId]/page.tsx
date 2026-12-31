@@ -178,7 +178,6 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
               index: seg.index,
               highlightColor: seg.highlightColor,
               noteText: seg.noteText,
-              sentiment: seg.sentiment,
               isEdited: seg.isEdited,
             }));
           })()}

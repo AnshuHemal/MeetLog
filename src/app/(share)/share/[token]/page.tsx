@@ -56,7 +56,6 @@ export default async function SharePage({ params }: SharePageProps) {
 
   return (
     <div className="flex h-dvh w-full flex-col overflow-hidden bg-background px-safe pt-safe">
-      {}
       <header className="flex h-14 items-center justify-between border-b border-border bg-card px-4 shrink-0 sm:px-6">
         <div className="flex items-center gap-2">
           <Logo asLink={false} size={24} />
@@ -91,7 +90,6 @@ export default async function SharePage({ params }: SharePageProps) {
           index: seg.index,
           highlightColor: seg.highlightColor,
           noteText: seg.noteText,
-          sentiment: seg.sentiment,
           isEdited: seg.isEdited,
         }))}
         details={getPublicDetails(toMeetingDetails(meeting))}

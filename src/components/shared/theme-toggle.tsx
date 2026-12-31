@@ -5,7 +5,6 @@ import { useEffect, useState, useCallback } from "react";
 import { Moon, Sun, Monitor } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { Button } from "@/components/ui/button";
-import { saveUserTheme, type ThemeValue } from "@/lib/theme-actions";
 
 export function ThemeToggle() {
   const { theme, setTheme, resolvedTheme } = useTheme();
@@ -14,14 +13,12 @@ export function ThemeToggle() {
   useEffect(() => setMounted(true), []);
 
   const toggle = useCallback(() => {
-    const next: ThemeValue =
+    const next =
       theme === "light" ? "dark"
       : theme === "dark" ? "system"
       : "light";
 
     setTheme(next);
-
-    saveUserTheme(next).catch(() => {});
   }, [theme, setTheme]);
 
   if (!mounted) {

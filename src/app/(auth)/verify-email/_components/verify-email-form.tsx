@@ -140,7 +140,6 @@ export function VerifyEmailForm() {
     <FadeIn className="flex flex-col gap-6">
       <div className="rounded-2xl border border-border bg-card px-8 py-10 shadow-md">
 
-        {}
         <FadeIn direction="down" delay={0.05} className="mb-8 flex flex-col items-center gap-3 text-center">
           <motion.div
             className="flex size-14 items-center justify-center rounded-2xl bg-primary/10"
@@ -188,7 +187,6 @@ export function VerifyEmailForm() {
           </div>
         </FadeIn>
 
-        {}
         <FadeIn delay={0.1} className="mb-6">
           <div
             className="flex items-center justify-center gap-2.5"
@@ -230,7 +228,6 @@ export function VerifyEmailForm() {
             ))}
           </div>
 
-          {}
           <div className="mt-4 h-0.5 w-full overflow-hidden rounded-full bg-border">
             <motion.div
               className={cn(
@@ -243,7 +240,6 @@ export function VerifyEmailForm() {
           </div>
         </FadeIn>
 
-        {}
         <AnimatePresence mode="wait">
           {status === "success" && (
             <motion.div
@@ -272,7 +268,6 @@ export function VerifyEmailForm() {
           )}
         </AnimatePresence>
 
-        {}
         <FadeIn delay={0.15}>
           <Button
             className="w-full"
@@ -301,7 +296,6 @@ export function VerifyEmailForm() {
           </Button>
         </FadeIn>
 
-        {}
         <FadeIn direction="none" delay={0.2} className="mt-4 text-center">
           <p className="text-sm text-muted-foreground">
             Didn&apos;t receive the code?{" "}
@@ -324,7 +318,6 @@ export function VerifyEmailForm() {
 
       </div>
 
-      {}
       <FadeIn direction="none" delay={0.25}>
         <p className="text-center text-sm text-muted-foreground">
           Wrong email?{" "}

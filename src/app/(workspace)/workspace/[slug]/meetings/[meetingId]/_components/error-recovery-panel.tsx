@@ -10,7 +10,6 @@ import {
   ChevronUp,
   Loader2,
   CheckCircle2,
-  Clock,
   Info,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -69,7 +68,6 @@ export function ErrorRecoveryPanel({
       <div className="rounded-2xl border border-border bg-card shadow-lg overflow-hidden">
         <div className="@4xl/page:grid @4xl/page:grid-cols-[minmax(0,1fr)_24rem]">
           <div className="min-w-0 @4xl/page:pb-6">
-            {}
             <div className="px-6 pt-6 pb-4">
               <div className="flex items-start gap-4">
                 <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-destructive/10">
@@ -87,7 +85,6 @@ export function ErrorRecoveryPanel({
               </div>
             </div>
 
-            {}
             {lastError && (
               <div className="px-6">
                 <button
@@ -123,9 +120,7 @@ export function ErrorRecoveryPanel({
             )}
           </div>
 
-          {}
           <div className="px-6 py-5 space-y-3 @4xl/page:py-6">
-            {}
             <Button
               onClick={handleRetry}
               disabled={isRetrying}
@@ -145,7 +140,6 @@ export function ErrorRecoveryPanel({
               )}
             </Button>
 
-            {}
             <Button
               variant="outline"
               className="w-full gap-2"
@@ -162,7 +156,6 @@ export function ErrorRecoveryPanel({
               Upload Different Audio
             </Button>
 
-            {}
             <AnimatePresence>
               {retryResult && (
                 <motion.div
@@ -199,7 +192,6 @@ export function ErrorRecoveryPanel({
           </div>
         </div>
 
-        {}
         <div className="px-6 py-4 bg-muted/30 border-t border-border">
           <div className="flex items-start gap-2">
             <Info className="size-4 text-muted-foreground shrink-0 mt-0.5" />

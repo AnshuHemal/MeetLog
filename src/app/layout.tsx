@@ -4,7 +4,6 @@ import { Inter, JetBrains_Mono } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { ThemeProvider } from "@/components/providers/theme-provider";
-import { getUserTheme } from "@/lib/theme-actions";
 import { NavigationProgress } from "@/components/shared/navigation-progress";
 import { InstallEventCapture } from "@/components/pwa/install-event-capture";
 import { PwaProvider } from "@/components/pwa/pwa-provider";
@@ -127,7 +126,6 @@ const jsonLd = {
     "@type": "Offer",
     price: "0",
     priceCurrency: "USD",
-    description: "Free plan available. Pro plan from $12/member/month.",
   },
   author: {
     "@type": "Organization",
@@ -135,24 +133,14 @@ const jsonLd = {
     url: siteConfig.url,
     sameAs: [siteConfig.social.twitter, siteConfig.social.github],
   },
-  featureList: [
-    "Sprint Planning",
-    "Roadmap View",
-    "Time Tracking",
-    "Custom Workflows",
-    "Real-time Collaboration",
-    "Global Search",
-    "Issue Templates",
-  ],
+  featureList: ["Transcripts with speakers", "AI summaries", "Minutes of meeting", "Tasks", "Questions about meetings", "Word and PDF export"],
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const userTheme = await getUserTheme();
-
   return (
     <html
       lang="en"
@@ -160,7 +148,6 @@ export default async function RootLayout({
       className={`${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
       <head>
-        {}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
@@ -173,12 +160,11 @@ export default async function RootLayout({
       >
         <ThemeProvider
           attribute="class"
-          defaultTheme={userTheme}
+          defaultTheme="system"
           enableSystem
           disableTransitionOnChange
           nonce=""
         >
-          {}
           <Suspense fallback={null}>
             <NavigationProgress />
           </Suspense>
@@ -188,10 +174,8 @@ export default async function RootLayout({
           <Toaster position="top-center" offset={TOAST_OFFSET} mobileOffset={TOAST_OFFSET} />
         </ThemeProvider>
 
-        {}
         <Analytics />
 
-        {}
         <SpeedInsights />
       </body>
     </html>
