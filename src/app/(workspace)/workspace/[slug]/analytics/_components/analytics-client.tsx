@@ -1,313 +1,254 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import {
-  getWorkspaceAnalyticsDataAction,
-  type ExtendedAnalyticsData,
-} from "../actions";
-import {
-  BarChart2, Clock, CheckCircle2, AlertCircle, Users, Loader2,
-  TrendingUp, Activity, PieChart, ShieldAlert, Zap, Award,
-} from "lucide-react";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { ArrowRight, BarChart2, CalendarX2, UploadCloud } from "lucide-react";
+import { FadeIn } from "@/components/motion/fade-in";
+import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
-import { motion } from "motion/react";
-import {
-  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
-  Cell, PieChart as RePieChart, Pie, Legend
-} from "recharts";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { AnalyticsFacts } from "@/lib/analytics/facts";
+import { getStartPeriod, PERIODS, summarize, type AnalyticsSummary, type Period } from "@/lib/analytics/summary";
+import { cn } from "@/lib/utils";
+import { ColumnChart } from "./column-chart";
+import { formatBucket, formatBucketTitle, formatHours, QUIET_COLOR } from "./format";
+import { RankedBars } from "./ranked-bars";
+import { Segments } from "./segments";
+import { SpeakingTime } from "./speaking-time";
 
 interface AnalyticsClientProps {
   workspaceSlug: string;
-  workspaceName: string;
+  facts: AnalyticsFacts;
+  /** Everyone but viewers. */
+  canEdit: boolean;
 }
 
-export function AnalyticsClient({
-  workspaceSlug,
-  workspaceName,
-}: AnalyticsClientProps) {
-  const [data, setData] = useState<ExtendedAnalyticsData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+const MINUTE = 60;
+const HOUR = 60 * MINUTE;
+const TIME_STEPS = [5 * MINUTE, 10 * MINUTE, 15 * MINUTE, 30 * MINUTE, ...[1, 2, 5, 10, 20, 50, 100, 200, 500].map((hours) => hours * HOUR)];
+const COUNT_STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
 
-  useEffect(() => {
-    async function loadData() {
-      try {
-        setLoading(true);
-        const result = await getWorkspaceAnalyticsDataAction(workspaceSlug);
-        setData(result);
-      } catch (err: any) {
-        console.error(err);
-        setError(err.message || "Failed to load analytics data.");
-      } finally {
-        setLoading(false);
-      }
-    }
-    loadData();
-  }, [workspaceSlug]);
+const noSubscription = () => () => {};
 
-  const getInitials = (name: string) => {
-    const parts = name.trim().split(/\s+/);
-    if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
-    return name.slice(0, 2).toUpperCase();
-  };
-
-  if (loading) {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center min-h-[60vh] space-y-4">
-        <Loader2 className="size-8 text-primary animate-spin" />
-        <p className="text-xs text-muted-foreground font-semibold">Compiling workspace intelligence...</p>
-      </div>
-    );
-  }
-
-  if (error || !data) {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center min-h-[60vh] max-w-md mx-auto text-center px-4">
-        <div className="size-12 rounded-full bg-rose-500/10 flex items-center justify-center mb-4">
-          <AlertCircle className="size-6 text-rose-500" />
-        </div>
-        <h3 className="text-sm font-bold text-foreground">Failed to compile analytics</h3>
-        <p className="text-xs text-muted-foreground mt-2">{error || "An unexpected error occurred."}</p>
-        <Button onClick={() => window.location.reload()} className="mt-4 h-8 text-xs font-semibold cursor-pointer">
-          Retry
-        </Button>
-      </div>
-    );
-  }
+export function AnalyticsClient(props: AnalyticsClientProps) {
+  // Weeks begin at midnight where the reader is. The server does not know that place.
+  const isBrowser = useSyncExternalStore(noSubscription, () => true, () => false);
 
   return (
-    <div className="flex-1 overflow-y-auto bg-background p-4 space-y-6 w-full sm:p-6 sm:space-y-8 animate-in fade-in duration-300">
-      
-      {}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-6">
-        <div>
-          <div className="flex items-center gap-2">
-            <BarChart2 className="size-5 text-primary" />
-            <span className="text-[11px] font-bold text-primary uppercase tracking-widest bg-primary/10 px-2 py-0.5 rounded-md">
-              Executive Dashboard
-            </span>
-          </div>
-          <h1 className="text-xl font-extrabold tracking-tight text-foreground mt-2 sm:text-2xl">
-            Workspace Intelligence & Team Metrics
-          </h1>
-          <p className="text-xs text-muted-foreground mt-1">
-            Real-time analytics for <strong className="text-foreground">{workspaceName}</strong> meeting frequency, speaker talk-time matrix, and task execution velocity.
-          </p>
-        </div>
+    <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:px-6 sm:py-8">
+      {props.facts.meetings.length === 0 && props.facts.tasks.length === 0 ? (
+        <EmptyState
+          icon={BarChart2}
+          title="Nothing to count yet"
+          description="Your numbers appear here once the first meeting is transcribed."
+          action={
+            props.canEdit && (
+              <Button asChild>
+                <Link href={`/workspace/${props.workspaceSlug}/upload`}>
+                  <UploadCloud className="size-4" /> Upload a meeting
+                </Link>
+              </Button>
+            )
+          }
+        />
+      ) : isBrowser ? (
+        <Dashboard {...props} />
+      ) : (
+        <LoadingDashboard />
+      )}
+    </div>
+  );
+}
 
-        {}
-        <div className="flex items-center gap-3 bg-card border border-border p-3 rounded-xl shadow-2xs shrink-0">
-          <div className={`size-3 rounded-full ${
-            data.fatigueIndex.riskLevel === "HIGH" ? "bg-red-500 animate-ping" :
-            data.fatigueIndex.riskLevel === "MODERATE" ? "bg-amber-500" : "bg-emerald-500"
-          }`} />
-          <div>
-            <div className="text-xs font-bold text-foreground">{data.fatigueIndex.riskLabel}</div>
-            <div className="text-[10px] text-muted-foreground font-mono">
-              {data.fatigueIndex.avgHoursPerWeek} hrs meetings this week
-            </div>
+function Dashboard({ workspaceSlug, facts, canEdit }: AnalyticsClientProps) {
+  const [now] = useState(() => new Date());
+  const [period, setPeriod] = useState<Period>(() => getStartPeriod(facts, now));
+  const summary = useMemo(() => summarize(facts, period, now), [facts, period, now]);
+  const isEmpty = summary.current.meetings === 0 && summary.tasksTotal === 0;
+
+  return (
+    <div className="space-y-5 sm:space-y-6">
+      <Segments
+        label="Period"
+        options={PERIODS.map(({ key, label }) => ({ value: key, label }))}
+        value={period.key}
+        onChange={(key) => setPeriod(PERIODS.find((option) => option.key === key) ?? period)}
+      />
+
+      {isEmpty ? (
+        <EmptyState
+          bordered
+          icon={CalendarX2}
+          title={`No meetings in the last ${period.label}`}
+          description="Choose a longer period to see older ones."
+        />
+      ) : (
+        <>
+          <Totals summary={summary} period={period} />
+          <div className="grid gap-5 sm:gap-6 lg:grid-cols-2">
+            <MeetingTimeCard summary={summary} period={period} />
+            <TasksCard summary={summary} period={period} />
+            {summary.meetingSpeakers.length > 0 && (
+              <Card title="Speaking time" description="Estimated from the times in the transcripts." delay={0.15}>
+                <SpeakingTime summary={summary} workspaceSlug={workspaceSlug} canEdit={canEdit} />
+              </Card>
+            )}
+            <OpenTasksCard summary={summary} workspaceSlug={workspaceSlug} />
           </div>
-        </div>
+          <p className="text-center text-xs leading-5 text-muted-foreground">Meetings and tasks count on the day they were added to MeetLog.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Totals({ summary: { current, previous, tasksDone, tasksTotal }, period }: { summary: AnalyticsSummary; period: Period }) {
+  const average = (totals: typeof current) => (totals.meetings > 0 ? totals.seconds / totals.meetings : 0);
+  const before = `the ${period.label} before`;
+
+  /** "2 more than the 3 months before" */
+  const compare = (now: number, then: number, format: (value: number) => string, more: string, less: string) => {
+    if (previous.meetings === 0) return `None in ${before}`;
+    const difference = format(Math.abs(now - then));
+    if (difference === format(0)) return `Same as ${before}`;
+    return `${difference} ${now > then ? more : less} than ${before}`;
+  };
+
+  const tiles = [
+    { label: "Meetings", value: String(current.meetings), note: compare(current.meetings, previous.meetings, String, "more", "fewer") },
+    { label: "Recorded time", value: formatHours(current.seconds), note: compare(current.seconds, previous.seconds, formatHours, "more", "less") },
+    { label: "Average length", value: formatHours(average(current)), note: compare(average(current), average(previous), formatHours, "longer", "shorter") },
+    {
+      label: "Tasks done",
+      value: tasksTotal > 0 ? `${tasksDone} of ${tasksTotal}` : "0",
+      note: tasksTotal > 0 ? `${Math.round((tasksDone / tasksTotal) * 100)}% of the tasks from this period` : "No tasks in this period",
+    },
+  ];
+
+  return (
+    <dl className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      {tiles.map(({ label, value, note }, index) => (
+        <FadeIn key={label} delay={index * 0.04} className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+          <dt className="text-sm text-muted-foreground">{label}</dt>
+          <dd>
+            <span className="mt-1 block text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{value}</span>
+            <span className="mt-1.5 block text-xs leading-4 text-muted-foreground text-pretty">{note}</span>
+          </dd>
+        </FadeIn>
+      ))}
+    </dl>
+  );
+}
+
+function MeetingTimeCard({ summary: { meetingTime, current }, period }: { summary: AnalyticsSummary; period: Period }) {
+  return (
+    <Card title="Meeting time" description={`On average ${formatHours(current.seconds / period.count)} per ${period.unit}.`} delay={0.05}>
+      <ColumnChart
+        key={period.key}
+        caption={`Recorded meeting time for each ${period.unit} of the last ${period.label}`}
+        series={[{ label: "Meeting time", color: "bg-primary" }]}
+        steps={TIME_STEPS}
+        formatTick={(seconds) => (seconds === 0 ? "0" : formatHours(seconds))}
+        columns={meetingTime.map((bucket) => ({
+          key: bucket.start.toISOString(),
+          label: formatBucket(bucket, period),
+          title: formatBucketTitle(bucket, period),
+          values: [bucket.seconds],
+          details: [
+            bucket.meetings === 0
+              ? "No meetings"
+              : `${formatHours(bucket.seconds)} in ${bucket.meetings} ${bucket.meetings === 1 ? "meeting" : "meetings"}`,
+          ],
+        }))}
+      />
+    </Card>
+  );
+}
+
+function TasksCard({ summary: { tasks, tasksTotal }, period }: { summary: AnalyticsSummary; period: Period }) {
+  return (
+    <Card title="Tasks" description={`By the ${period.unit} they came up, and what became of them.`} delay={0.1}>
+      {tasksTotal === 0 ? (
+        <p className="py-14 text-center text-sm text-muted-foreground">No tasks in this period</p>
+      ) : (
+        <ColumnChart
+          key={period.key}
+          caption={`Tasks that came up in each ${period.unit} of the last ${period.label}, done and open`}
+          series={[
+            { label: "Done", color: "bg-primary" },
+            { label: "Still open", color: QUIET_COLOR },
+          ]}
+          steps={COUNT_STEPS}
+          formatTick={String}
+          columns={tasks.map((bucket) => ({
+            key: bucket.start.toISOString(),
+            label: formatBucket(bucket, period),
+            title: formatBucketTitle(bucket, period),
+            values: [bucket.done, bucket.open],
+            details: [`${bucket.done} done`, `${bucket.open} still open`],
+          }))}
+        />
+      )}
+    </Card>
+  );
+}
+
+function OpenTasksCard({ summary: { openTasks, tasksTotal }, workspaceSlug }: { summary: AnalyticsSummary; workspaceSlug: string }) {
+  return (
+    <Card title="Open tasks by person" description="From the meetings of this period." delay={0.2}>
+      {openTasks.length === 0 ? (
+        <p className="py-14 text-center text-sm text-muted-foreground">{tasksTotal > 0 ? "All tasks are done" : "No tasks in this period"}</p>
+      ) : (
+        <>
+          <RankedBars
+            items={openTasks.map(({ name, count }) => ({
+              key: name ?? "",
+              label: name ?? "Nobody by name",
+              value: count,
+              valueLabel: String(count),
+              isMuted: name === null,
+            }))}
+          />
+          <Link href={`/workspace/${workspaceSlug}/tasks`} className="mt-4 inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline">
+            Open the tasks board <ArrowRight className="size-3.5" />
+          </Link>
+        </>
+      )}
+    </Card>
+  );
+}
+
+interface CardProps {
+  title: string;
+  description: string;
+  delay: number;
+  children: React.ReactNode;
+}
+
+function Card({ title, description, delay, children }: CardProps) {
+  return (
+    <FadeIn delay={delay} className="min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-6">
+      <h2 className="text-base font-semibold text-foreground">{title}</h2>
+      <p className="mb-5 mt-0.5 text-sm text-muted-foreground">{description}</p>
+      {children}
+    </FadeIn>
+  );
+}
+
+function LoadingDashboard() {
+  return (
+    <div aria-hidden className="space-y-5 sm:space-y-6">
+      <Skeleton className="h-11 w-72 rounded-xl" />
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {[0, 1, 2, 3].map((tile) => (
+          <Skeleton key={tile} className="h-31 rounded-2xl" />
+        ))}
       </div>
-
-      {}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-        
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="bg-card border border-border p-5 rounded-2xl shadow-2xs space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Total Recordings</span>
-            <div className="size-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
-              <Activity className="size-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-extrabold text-foreground">{data.totalMeetings}</div>
-          <p className="text-[11px] text-muted-foreground">Processed transcripts in workspace</p>
-        </motion.div>
-
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.05 }} className="bg-card border border-border p-5 rounded-2xl shadow-2xs space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Total Recorded Time</span>
-            <div className="size-8 rounded-xl bg-purple-500/10 text-purple-500 flex items-center justify-center">
-              <Clock className="size-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-extrabold text-foreground">{data.totalHours} hrs</div>
-          <p className="text-[11px] text-muted-foreground">Audio content captured & indexed</p>
-        </motion.div>
-
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="bg-card border border-border p-5 rounded-2xl shadow-2xs space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Action Completion Rate</span>
-            <div className="size-8 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center">
-              <CheckCircle2 className="size-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-extrabold text-foreground">{data.completionRate}%</div>
-          <p className="text-[11px] text-muted-foreground">{data.completedActions} of {data.totalActions} tasks completed</p>
-        </motion.div>
-
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }} className="bg-card border border-border p-5 rounded-2xl shadow-2xs space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Fatigue Risk Level</span>
-            <div className="size-8 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
-              <Zap className="size-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-extrabold text-foreground">{data.fatigueIndex.riskLevel}</div>
-          <p className="text-[11px] text-muted-foreground">{data.fatigueIndex.totalMeetingsThisWeek} syncs held past 7 days</p>
-        </motion.div>
-
+      <div className="grid gap-5 sm:gap-6 lg:grid-cols-2">
+        {[0, 1].map((card) => (
+          <Skeleton key={card} className={cn("h-80 rounded-2xl", card === 1 && "max-lg:hidden")} />
+        ))}
       </div>
-
-      {}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        
-        {}
-        <div className="bg-card border border-border p-4 rounded-2xl sm:p-6 shadow-2xs space-y-6 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Users className="size-5 text-primary" />
-                <h2 className="text-base font-bold text-foreground">Speaker Monopolization & Talk-Time Matrix</h2>
-              </div>
-              <span className="text-[10px] font-bold text-muted-foreground bg-muted px-2 py-0.5 rounded-full uppercase tracking-wider">
-                Speaker Diarization
-              </span>
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">
-              Distribution of total speaking time across top workspace participants.
-            </p>
-          </div>
-
-          {data.speakerMatrix.length > 0 ? (
-            <div className="space-y-4">
-              {data.speakerMatrix.map((sp) => (
-                <div key={sp.name} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs font-semibold">
-                    <div className="flex items-center gap-2">
-                      <div className="size-6 rounded-full bg-primary/10 text-primary font-bold flex items-center justify-center text-[10px] border border-primary/20">
-                        {getInitials(sp.name)}
-                      </div>
-                      <span className="text-foreground font-bold">{sp.name}</span>
-                      {sp.talkTimePercent > 50 && (
-                        <span className="text-[9px] font-extrabold text-red-500 bg-red-500/10 px-1.5 py-0.2 rounded border border-red-500/20">
-                          High Talk Ratio
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-3 text-muted-foreground">
-                      <span>{sp.words.toLocaleString()} words</span>
-                      <span className="font-bold text-foreground">{sp.talkTimePercent}% ({sp.durationFormatted})</span>
-                    </div>
-                  </div>
-                  {}
-                  <div className="w-full h-2 rounded-full bg-muted overflow-hidden">
-                    <div
-                      className="h-full transition-all duration-500 rounded-full"
-                      style={{ width: `${sp.talkTimePercent}%`, backgroundColor: sp.color }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="text-center py-8 text-xs text-muted-foreground">
-              No speaker data captured yet. Upload meetings to populate speaker matrix.
-            </div>
-          )}
-        </div>
-
-        {}
-        <div className="bg-card border border-border p-4 rounded-2xl sm:p-6 shadow-2xs space-y-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <TrendingUp className="size-5 text-emerald-500" />
-              <h2 className="text-base font-bold text-foreground">Task Execution Velocity</h2>
-            </div>
-            <span className="text-[10px] font-bold text-emerald-500 bg-emerald-500/10 px-2 py-0.5 rounded-full uppercase tracking-wider">
-              Weekly Trends
-            </span>
-          </div>
-
-          <div className="h-64 w-full pt-2">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data.taskVelocity} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <XAxis dataKey="weekLabel" stroke="#888888" fontSize={11} tickLine={false} axisLine={false} />
-                <YAxis stroke="#888888" fontSize={11} tickLine={false} axisLine={false} />
-                <Tooltip
-                  contentStyle={{ backgroundColor: "rgba(15, 23, 42, 0.9)", borderRadius: "12px", border: "none", color: "#fff", fontSize: "12px" }}
-                />
-                <Legend iconType="circle" wrapperStyle={{ fontSize: "11px", paddingTop: "8px" }} />
-                <Bar dataKey="created" name="Tasks Created" fill="#3B82F6" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="completed" name="Tasks Completed" fill="#10B981" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-      </div>
-
-      {}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        
-        {}
-        <div className="bg-card border border-border p-4 rounded-2xl sm:p-6 shadow-2xs space-y-4 lg:col-span-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <PieChart className="size-5 text-purple-500" />
-              <h2 className="text-base font-bold text-foreground">Discussion Topic & Sentiment Heatmap</h2>
-            </div>
-            <span className="text-[10px] font-bold text-purple-500 bg-purple-500/10 px-2 py-0.5 rounded-full uppercase tracking-wider">
-              NLP Classification
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-            {data.sentimentBreakdown.map((item) => (
-              <div key={item.category} className="border border-border rounded-xl p-4 bg-muted/30 space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold">
-                  <span className="truncate max-w-[140px] text-foreground">{item.category}</span>
-                  <span className="font-mono text-primary">{item.percent}%</span>
-                </div>
-                <div className="w-full h-1.5 rounded-full bg-muted overflow-hidden">
-                  <div className="h-full rounded-full" style={{ width: `${item.percent}%`, backgroundColor: item.color }} />
-                </div>
-                <p className="text-[10px] text-muted-foreground">{item.count} transcript segments tagged</p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {}
-        <div className="bg-card border border-border p-4 rounded-2xl sm:p-6 shadow-2xs space-y-4 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center gap-2">
-              <ShieldAlert className="size-5 text-amber-500" />
-              <h2 className="text-base font-bold text-foreground">Workload Recommendation</h2>
-            </div>
-            <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-              {data.fatigueIndex.riskDescription}
-            </p>
-          </div>
-
-          <div className="border border-border rounded-xl p-4 bg-muted/40 space-y-2">
-            <div className="flex items-center justify-between text-xs font-bold text-foreground">
-              <span>Weekly Focus vs Sync Ratio</span>
-              <span className="text-emerald-500 font-mono">Good</span>
-            </div>
-            <div className="w-full bg-border h-2 rounded-full overflow-hidden flex">
-              <div className="bg-primary h-full" style={{ width: "70%" }} title="Deep Work Focus Time" />
-              <div className="bg-amber-500 h-full" style={{ width: "30%" }} title="Meeting Sync Time" />
-            </div>
-            <div className="flex items-center justify-between text-[10px] text-muted-foreground pt-1">
-              <span>70% Focus Time</span>
-              <span>30% Sync Time</span>
-            </div>
-          </div>
-        </div>
-
-      </div>
-
     </div>
   );
 }

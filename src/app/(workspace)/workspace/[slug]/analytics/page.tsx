@@ -1,13 +1,14 @@
-import { notFound } from "next/navigation";
-import { requireUser } from "@/lib/session";
-import { prisma } from "@/lib/prisma";
-import { AnalyticsClient } from "./_components/analytics-client";
-import { WorkspaceTopbar } from "../_components/workspace-topbar";
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { loadAnalyticsFacts } from "@/lib/analytics/facts";
+import { prisma } from "@/lib/prisma";
+import { requireUser } from "@/lib/session";
+import { WorkspaceTopbar } from "../_components/workspace-topbar";
+import { AnalyticsClient } from "./_components/analytics-client";
 
 export const metadata: Metadata = {
-  title: "Workspace Intelligence & Analytics",
-  description: "Gain deeper insights into speaking times, action completion rates, and meeting patterns.",
+  title: "Analytics",
+  description: "Meeting time, tasks and speaking time of your workspace.",
 };
 
 interface PageProps {
@@ -18,29 +19,19 @@ export default async function AnalyticsPage({ params }: PageProps) {
   const { slug } = await params;
   const user = await requireUser();
 
-  const workspace = await prisma.workspace.findUnique({
-    where: { slug },
-    include: {
-      members: {
-        where: { userId: user.id }
-      }
-    }
+  const membership = await prisma.workspaceMember.findFirst({
+    where: { userId: user.id, workspace: { slug } },
+    select: { role: true, workspace: { select: { id: true, name: true } } },
   });
-
-  if (!workspace || workspace.members.length === 0) {
-    notFound();
-  }
+  if (!membership) notFound();
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto">
-      <WorkspaceTopbar
-        workspaceName={workspace.name}
-        workspaceSlug={workspace.slug}
-        pageTitle="Analytics"
-      />
+      <WorkspaceTopbar workspaceName={membership.workspace.name} workspaceSlug={slug} pageTitle="Analytics" />
       <AnalyticsClient
         workspaceSlug={slug}
-        workspaceName={workspace.name}
+        facts={await loadAnalyticsFacts(membership.workspace.id)}
+        canEdit={membership.role !== "VIEWER"}
       />
     </div>
   );

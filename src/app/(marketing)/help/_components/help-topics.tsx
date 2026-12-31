@@ -66,6 +66,10 @@ export const HELP_TOPICS: HelpTopic[] = [
         answer: "Open Ask AI in the menu and write your question, in any language. The AI looks for the right meetings by itself and shows where each part of the answer was said. You can ask follow-up questions such as \"who said that?\". For one question it reads up to about six hours of meetings in full and the summaries of the others, so name the meeting or the period if you know it. Other members cannot see your chat.",
       },
       {
+        question: "Why do I not see people under Speaking time in Analytics?",
+        answer: "People are only added up across meetings once they have a name, because \"Speaker 1\" is somebody else in every meeting. Open a meeting, tap a speaker and type the name. Use the same spelling in every meeting. Until then, Analytics shows who spoke most in each single meeting.",
+      },
+      {
         question: "How do I save or print a transcript?",
         answer: "Open the meeting and choose Export. You can save it as a Word document, a PDF or a Markdown file.",
       },

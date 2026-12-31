@@ -114,3 +114,8 @@ export function consolidateSpeakerDiarization<
 
   return entries;
 }
+
+/** True for the names a transcript starts with, such as "Speaker 2", before someone types a real one. */
+export function isDefaultSpeakerName(name: string): boolean {
+  return /^speaker[\s_-]*\d*$/i.test(name.trim());
+}
