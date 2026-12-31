@@ -1,13 +1,16 @@
-/** Dates of meetings in the time zone of the reader. `locale` is for documents, which are in English. */
+/**
+ * Dates of meetings in the time zone of the reader. `locale` is for documents, which are in English,
+ * and `timeZone` for those that must say the same to everybody.
+ */
 
-export function formatMeetingDay(heldAt: string, locale?: string): string {
-  return new Date(heldAt).toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+export function formatMeetingDay(heldAt: string, locale?: string, timeZone?: string): string {
+  return new Date(heldAt).toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone });
 }
 
 /** "10:00 – 10:45 AM" */
-export function formatMeetingTime(heldAt: string, durationSeconds: number, locale?: string): string {
+export function formatMeetingTime(heldAt: string, durationSeconds: number, locale?: string, timeZone?: string): string {
   const start = new Date(heldAt);
-  const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" });
+  const time = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", timeZone });
   return durationSeconds >= 60 ? time.formatRange(start, new Date(start.getTime() + durationSeconds * 1000)) : time.format(start);
 }
 

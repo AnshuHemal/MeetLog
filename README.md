@@ -65,7 +65,7 @@ Built with **Next.js 15**, **React 19**, **Neon Serverless PostgreSQL**, and a *
 - **Multi-Lingual Audio Processing**: Native speech-to-text recognition optimized for Indian languages, Hinglish, and global dialects powered by Sarvam AI & OpenAI Whisper.
 - **Interactive Audio Workspace**: Custom waveform audio player with synced playback, speed toggles, and volume boosts.
 - **Executive Summaries & Tasks**: Instant AI extraction of key discussion points, decisions made, and automated action items.
-- **Minutes of Meeting (MOM)**: An AI draft with date, attendees, decisions, open points and tasks with owners. Every point plays the moment it comes from, and can be corrected in place.
+- **Minutes of Meeting (MOM)**: An AI draft with date, attendees, decisions, open points and tasks with owners. Every point plays the moment it comes from, and can be corrected in place. A final version is locked, kept, and can be downloaded as Word or PDF.
 - **Custom Dictionary**: Names and special words that new Gemini transcripts should spell your way.
 
 ### 2. 🗄️ Multi-Provider API Key Pool & Auto-Rotation

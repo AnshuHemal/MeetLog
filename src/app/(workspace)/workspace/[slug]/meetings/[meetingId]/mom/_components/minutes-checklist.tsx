@@ -1,29 +1,31 @@
 "use client";
 
 import { CalendarDays, CircleCheck, TriangleAlert, UserPlus, Users, type LucideIcon } from "lucide-react";
-import type { MeetingDetails } from "@/lib/meeting-details/types";
+import type { MinutesFactsData } from "@/lib/minutes/record";
+import { isUnproven, isWithoutOwner, type MinutesItem } from "@/lib/minutes/sections";
 import { pluralize } from "@/lib/utils";
-import { countUnnamed } from "./minutes-facts";
-import { isUnproven, isWithoutOwner, type MinutesItem } from "./sections";
 
-interface MinutesChecklistProps {
-  details: MeetingDetails;
-  items: MinutesItem[];
-  onEditDetails: () => void;
+interface Missing {
+  icon: LucideIcon;
+  text: string;
+  /** The line to fill in. Without it, the details of the meeting. */
+  item?: MinutesItem;
 }
 
-/** What is still missing before the MOM can go out. Each entry leads to the place. */
-export function MinutesChecklist({ details, items, onEditDetails }: MinutesChecklistProps) {
-  const unnamed = countUnnamed(details);
+/** What should be filled in before the MOM goes out. */
+export function getMissing({ heldAt, unnamed }: MinutesFactsData, items: MinutesItem[]): Missing[] {
   const withoutOwner = items.filter(isWithoutOwner);
   const unproven = items.filter(isUnproven);
+  return [
+    ...(heldAt ? [] : [{ icon: CalendarDays, text: "date and time" }]),
+    ...(unnamed > 0 ? [{ icon: Users, text: `${pluralize(unnamed, "speaker")} without a name` }] : []),
+    ...(withoutOwner.length > 0 ? [{ icon: UserPlus, text: `${pluralize(withoutOwner.length, "point")} without an owner`, item: withoutOwner[0] }] : []),
+    ...(unproven.length > 0 ? [{ icon: TriangleAlert, text: `${pluralize(unproven.length, "point")} to check`, item: unproven[0] }] : []),
+  ];
+}
 
-  const missing: { icon: LucideIcon; text: string; onClick: () => void }[] = [];
-  if (!details.heldAt) missing.push({ icon: CalendarDays, text: "Date and time", onClick: onEditDetails });
-  if (unnamed > 0) missing.push({ icon: Users, text: `${pluralize(unnamed, "speaker")} without a name`, onClick: onEditDetails });
-  if (withoutOwner.length > 0) missing.push({ icon: UserPlus, text: `${pluralize(withoutOwner.length, "point")} without an owner`, onClick: () => showItem(withoutOwner[0]) });
-  if (unproven.length > 0) missing.push({ icon: TriangleAlert, text: `${pluralize(unproven.length, "point")} to check`, onClick: () => showItem(unproven[0]) });
-
+/** Each entry leads to the place where it can be filled in. */
+export function MinutesChecklist({ missing, onEditDetails }: { missing: Missing[]; onEditDetails: () => void }) {
   if (missing.length === 0) {
     return (
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -34,14 +36,14 @@ export function MinutesChecklist({ details, items, onEditDetails }: MinutesCheck
   return (
     <div className="flex flex-wrap items-center gap-2">
       <p className="mr-1 text-sm text-muted-foreground">Still missing:</p>
-      {missing.map(({ icon: Icon, text, onClick }) => (
+      {missing.map(({ icon: Icon, text, item }) => (
         <button
           key={text}
           type="button"
-          onClick={onClick}
+          onClick={() => (item ? showItem(item) : onEditDetails())}
           className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 text-xs font-medium text-amber-800 outline-none transition-colors hover:bg-amber-500/20 focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:h-10 dark:text-amber-300"
         >
-          <Icon className="size-3.5" /> {text}
+          <Icon className="size-3.5" /> {text.charAt(0).toUpperCase() + text.slice(1)}
         </button>
       ))}
     </div>

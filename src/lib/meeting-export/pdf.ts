@@ -115,6 +115,7 @@ export async function createPdf(html: string, onPage: (page: number, pages: numb
         if (!isFirst) pdf.addPage();
         isFirst = false;
         pdf.addImage(canvas.toDataURL("image/jpeg", JPEG_QUALITY), "JPEG", PAGE.margin, PAGE.margin, CONTENT_WIDTH_MM, partHeight / PIXELS_PER_MM);
+        addHiddenText(pdf, part, y, partHeight);
       }
     }
     return pdf;
@@ -124,6 +125,62 @@ export async function createPdf(html: string, onPage: (page: number, pages: numb
     fontStyles.forEach((style) => style.remove());
   }
 }
+
+const POINTS_PER_MM = 72 / 25.4;
+/** Letters end above the bottom of their line. */
+const BASELINE = 0.76;
+
+interface TextLine {
+  text: string;
+  left: number;
+  right: number;
+  top: number;
+  height: number;
+}
+
+/** Lies on the picture, so that words can be found, marked and copied. */
+function addHiddenText(pdf: jsPDF, part: HTMLElement, top: number, height: number): void {
+  const origin = part.getBoundingClientRect();
+  const texts = part.ownerDocument.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+  pdf.setFont("helvetica", "normal");
+
+  while (texts.nextNode()) {
+    for (const line of readLines(texts.currentNode as Text)) {
+      const y = line.top - origin.top - top;
+      if (y < 0 || y >= height) continue;
+      pdf.setFontSize((line.height / PIXELS_PER_MM) * POINTS_PER_MM * BASELINE);
+      pdf.text(line.text, PAGE.margin + (line.left - origin.left) / PIXELS_PER_MM, PAGE.margin + (y + line.height * BASELINE) / PIXELS_PER_MM, {
+        renderingMode: "invisible",
+        horizontalScale: (line.right - line.left) / PIXELS_PER_MM / pdf.getTextWidth(line.text),
+      });
+    }
+  }
+}
+
+/** The lines into which the browser has broken a text. */
+function readLines(node: Text): TextLine[] {
+  const lines: TextLine[] = [];
+  const range = node.ownerDocument.createRange();
+  for (const { 0: word, index } of node.data.matchAll(/\S+/g)) {
+    const text = toPlainLetters(word);
+    range.setStart(node, index);
+    range.setEnd(node, index + word.length);
+    const { left, right, top, width, height } = range.getBoundingClientRect();
+    if (!text || width === 0) continue;
+
+    const line = lines.at(-1);
+    if (line && Math.abs(line.top - top) < 1) {
+      line.text += ` ${text}`;
+      line.right = right;
+    } else lines.push({ text, left, right, top, height });
+  }
+  return lines;
+}
+
+const PLAIN_LETTERS: Record<string, string> = { "₹": "Rs", "€": "EUR", "–": "-", "—": "-", "−": "-", "‘": "'", "’": "'", "“": '"', "”": '"', "…": "...", "•": "-" };
+
+/** The fonts that every PDF has know only western letters. Others can be read, but not copied. */
+const toPlainLetters = (text: string) => text.replace(/[^\x20-\x7e\xa1-\xff]/g, (letter) => PLAIN_LETTERS[letter] ?? "");
 
 /**
  * Adds the font to all of these documents, or to none. One that arrives late would change the

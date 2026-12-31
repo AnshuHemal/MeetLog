@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { authorizeMeeting } from "@/lib/access";
 import { detailsInclude, loadVoiceSamples, toMeetingDetails } from "@/lib/meeting-details/server";
-import { loadMinutes, loadQuotes } from "@/lib/minutes/server";
+import { loadMinutes, loadQuotes, loadVersion } from "@/lib/minutes/server";
 import { prisma } from "@/lib/prisma";
 import { isYouTubeUrl, getRecordingUrl } from "@/lib/recording-url";
 import { requireUser } from "@/lib/session";
@@ -15,17 +15,18 @@ export const maxDuration = 300;
 
 interface MomPageProps {
   params: Promise<{ slug: string; meetingId: string }>;
+  searchParams: Promise<{ version?: string | string[] }>;
 }
 
-export async function generateMetadata({ params }: MomPageProps): Promise<Metadata> {
+export async function generateMetadata({ params }: Pick<MomPageProps, "params">): Promise<Metadata> {
   const { meetingId } = await params;
   const access = await authorizeMeeting(meetingId, "VIEWER");
   const meeting = access.success && (await prisma.meeting.findUnique({ where: { id: meetingId }, select: { title: true } }));
   return { title: meeting ? `MOM: ${meeting.title}` : "MOM" };
 }
 
-export default async function MomPage({ params }: MomPageProps) {
-  const { slug, meetingId } = await params;
+export default async function MomPage({ params, searchParams }: MomPageProps) {
+  const [{ slug, meetingId }, query] = await Promise.all([params, searchParams]);
   const user = await requireUser();
 
   const membership = await prisma.workspaceMember.findFirst({
@@ -56,7 +57,13 @@ export default async function MomPage({ params }: MomPageProps) {
   const names = new Map(details.speakers.map(({ speakerId, name }) => [speakerId, name]));
   const tasks = meeting.actionItems.map(toTask);
   const [minutes, voiceSamples] = await Promise.all([loadMinutes(meetingId), loadVoiceSamples(meetingId)]);
-  const moments = [...minutes.points, ...tasks].flatMap(({ saidAt }) => saidAt ?? []);
+
+  // The version in the address. Without one, the newest while the MOM is final, and otherwise the draft
+  const { versions, isFinal } = minutes;
+  const version = versions.find(({ number }) => String(number) === query.version) ?? (isFinal ? versions.at(0) : undefined);
+  const record = version ? await loadVersion(meetingId, version.number) : null;
+
+  const moments = [...(record?.lines ?? [...minutes.points, ...tasks])].flatMap(({ saidAt }) => saidAt ?? []);
   const quotes = await loadQuotes(meetingId, moments, (speakerId) => names.get(speakerId) ?? speakerId);
 
   return (
@@ -71,6 +78,7 @@ export default async function MomPage({ params }: MomPageProps) {
         quotes={quotes}
         voiceSamples={voiceSamples}
         canEdit={membership.role !== "VIEWER"}
+        final={version && record ? { version, record } : null}
       />
     </div>
   );

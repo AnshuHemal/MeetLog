@@ -4,31 +4,23 @@ import { Pencil } from "lucide-react";
 import { LocalTime } from "@/components/shared/local-time";
 import { Button } from "@/components/ui/button";
 import { formatMeetingDay, formatMeetingTime } from "@/lib/meeting-details/format";
-import { getAttendees, type MeetingDetails } from "@/lib/meeting-details/types";
-import { isDefaultSpeakerName } from "@/lib/speaker-id";
+import type { MinutesFactsData } from "@/lib/minutes/record";
 import { pluralize } from "@/lib/utils";
 import { SectionNumber } from "./section-number";
 
 interface MinutesFactsProps {
-  details: MeetingDetails;
-  durationSeconds: number;
+  facts: MinutesFactsData;
   /** Without it, they can only be read. */
   onEdit?: () => void;
 }
 
-export const countUnnamed = ({ speakers }: MeetingDetails) => speakers.filter(({ name }) => isDefaultSpeakerName(name)).length;
-
 /** Points 1 to 3 of the MOM. They belong to the meeting, so they are changed there. */
-export function MinutesFacts({ details, durationSeconds, onEdit }: MinutesFactsProps) {
-  const { heldAt } = details;
-  const attendees = getAttendees(details);
-  const unnamed = countUnnamed(details);
-
+export function MinutesFacts({ facts: { heldAt, durationSeconds, timeZone, attendees, unnamed }, onEdit }: MinutesFactsProps) {
   return (
     <section aria-label="Date, time and attendees" className="flex items-start gap-3 rounded-2xl border border-border bg-card p-5 sm:gap-6 sm:p-6">
       <dl className="grid min-w-0 flex-1 gap-x-8 gap-y-5 @2xl/page:grid-cols-[auto_auto_minmax(0,1fr)]">
-        <Fact number={1} name="Date">{heldAt ? <LocalTime>{formatMeetingDay(heldAt)}</LocalTime> : <Missing>Not entered</Missing>}</Fact>
-        <Fact number={2} name="Time">{heldAt ? <LocalTime>{formatMeetingTime(heldAt, durationSeconds)}</LocalTime> : <Missing>Not entered</Missing>}</Fact>
+        <Fact number={1} name="Date">{heldAt ? <LocalTime>{formatMeetingDay(heldAt, undefined, timeZone)}</LocalTime> : <Missing>Not entered</Missing>}</Fact>
+        <Fact number={2} name="Time">{heldAt ? <LocalTime>{formatMeetingTime(heldAt, durationSeconds, undefined, timeZone)}</LocalTime> : <Missing>Not entered</Missing>}</Fact>
         <Fact number={3} name="Attendees">
           {attendees.map(({ name, company }, index) => (
             <span key={name}>

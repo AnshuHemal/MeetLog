@@ -15,7 +15,7 @@ import {
 import { cn } from "@/lib/utils";
 import { PlayMoment } from "./moment-player";
 import { PointForm, type FormField } from "./point-form";
-import { hasOwner, isUnproven, isWithoutOwner, SECTIONS, type MinutesItem } from "./sections";
+import { hasOwner, isUnproven, isWithoutOwner, SECTIONS, type MinutesItem } from "@/lib/minutes/sections";
 import type { MinutesEditor } from "./use-minutes-items";
 
 interface PointLineProps {
@@ -23,8 +23,8 @@ interface PointLineProps {
   isFirst: boolean;
   isLast: boolean;
   people: string[];
-  editor: MinutesEditor;
-  canEdit: boolean;
+  /** Null when it can only be read. */
+  editor: MinutesEditor | null;
 }
 
 const AMBER = "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300";
@@ -34,12 +34,13 @@ const CHIP = "inline-flex h-7 max-w-full items-center gap-1.5 rounded-full borde
 const formatDueDate = (day: string) => new Date(day).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 /** One line of the MOM: what was said, where, and who takes care of it. */
-export function PointLine({ item, isFirst, isLast, people, editor, canEdit }: PointLineProps) {
+export function PointLine({ item, isFirst, isLast, people, editor }: PointLineProps) {
   const [editing, setEditing] = useState<FormField | null>(null);
   const { place, text, ownerName, dueDate, saidAt } = item;
+  const canEdit = editor !== null;
   const needsProof = isUnproven(item);
 
-  if (editing) {
+  if (editor && editing) {
     return (
       <li>
         <PointForm
@@ -100,7 +101,7 @@ export function PointLine({ item, isFirst, isLast, people, editor, canEdit }: Po
         )}
       </div>
 
-      {canEdit && (
+      {editor && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon-sm" aria-label={`Options for: ${text}`} className="shrink-0 text-muted-foreground hover:text-foreground pointer-coarse:size-10">

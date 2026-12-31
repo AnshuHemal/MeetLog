@@ -5,9 +5,11 @@ import { useRouter } from "next/navigation";
 import { MeetingDetailsDialog, type VoiceSample } from "@/components/meetings/meeting-details-dialog";
 import type { MeetingDetails } from "@/lib/meeting-details/types";
 import { isDraftRunningAction } from "@/lib/minutes/actions";
-import type { Minutes, Quotes } from "@/lib/minutes/types";
+import type { MinutesRecord } from "@/lib/minutes/record";
+import type { Minutes, MinutesVersionInfo, Quotes } from "@/lib/minutes/types";
 import type { Task } from "@/lib/tasks/types";
 import { MinutesDocument } from "./minutes-document";
+import { MinutesFinal } from "./minutes-final";
 import { MinutesStart } from "./minutes-start";
 import { MomentPlayer, usePlayer } from "./moment-player";
 
@@ -30,18 +32,20 @@ interface MinutesPageProps {
   quotes: Quotes;
   voiceSamples: Record<string, VoiceSample>;
   canEdit: boolean;
+  /** A final version to show instead of the draft. */
+  final: { version: MinutesVersionInfo; record: MinutesRecord } | null;
 }
 
-/** The MOM of a meeting: first a button to create it, then the document to check and correct. */
-export function MinutesPage({ recordingUrl, quotes, ...content }: MinutesPageProps) {
+/** The MOM of a meeting: first a button to create it, then the document to check and correct, and in the end its final version. */
+export function MinutesPage({ recordingUrl, quotes, final, ...content }: MinutesPageProps) {
   return (
     <MomentPlayer meeting={content.meeting} recordingUrl={recordingUrl} quotes={quotes}>
-      <MinutesContent {...content} />
+      {final ? <MinutesFinal {...content} {...final} /> : <MinutesContent {...content} />}
     </MomentPlayer>
   );
 }
 
-function MinutesContent({ meeting, details, tasks, minutes, voiceSamples, canEdit }: Omit<MinutesPageProps, "recordingUrl" | "quotes">) {
+function MinutesContent({ meeting, details, tasks, minutes, voiceSamples, canEdit }: Omit<MinutesPageProps, "recordingUrl" | "quotes" | "final">) {
   const { play } = usePlayer();
   const [isEditingDetails, setIsEditingDetails] = useState(false);
   useRefreshWhenWritten(meeting.id, minutes.isDrafting);

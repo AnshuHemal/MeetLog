@@ -14,7 +14,7 @@ import { AudioSnippetClipperModal } from "@/components/meetings/audio-snippet-cl
 import { MeetingChat } from "@/components/chat/meeting-chat";
 import { MeetingTasks } from "@/components/tasks/meeting-tasks";
 import { MeetingDetailsCard } from "@/components/meetings/meeting-details-card";
-import { MinutesLink } from "@/components/meetings/minutes-link";
+import { MinutesLink, type MinutesStatus } from "@/components/meetings/minutes-link";
 import { getRecordingUrl } from "@/lib/recording-url";
 import { MeetingDetailsDialog, type VoiceSample } from "@/components/meetings/meeting-details-dialog";
 import { useCanEdit } from "@/hooks/use-can-edit";
@@ -119,8 +119,7 @@ interface MeetingViewerClientProps {
   isReadOnly?: boolean;
   /** True while the server is still writing the summary, action items and chapters. */
   insightsPending?: boolean;
-  /** There is a MOM to open. */
-  hasMinutes?: boolean;
+  minutesStatus?: MinutesStatus;
 }
 
 export function MeetingViewerClient({
@@ -131,7 +130,7 @@ export function MeetingViewerClient({
   workspaceSlug,
   isReadOnly = false,
   insightsPending = false,
-  hasMinutes = false,
+  minutesStatus = "none",
 }: MeetingViewerClientProps) {
   const router = useRouter();
   const [segments, setSegments] = useState<Segment[]>(initialSegments);
@@ -1038,8 +1037,8 @@ export function MeetingViewerClient({
             durationSeconds={meeting.durationSeconds}
             onEdit={canEdit ? () => setIsEditingDetails(true) : undefined}
           />
-          {!isReadOnly && (canEdit || hasMinutes) && (
-            <MinutesLink href={`/workspace/${workspaceSlug}/meetings/${meeting.id}/mom`} hasMinutes={hasMinutes} />
+          {!isReadOnly && (canEdit || minutesStatus !== "none") && (
+            <MinutesLink href={`/workspace/${workspaceSlug}/meetings/${meeting.id}/mom`} status={minutesStatus} />
           )}
           {!isReadOnly && (
             <div className="flex items-center gap-2">

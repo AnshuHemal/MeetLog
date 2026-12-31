@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_POINT_LENGTH, type MinutesPlace } from "@/lib/minutes/types";
 import { MAX_ASSIGNEE_LENGTH } from "@/lib/tasks/types";
-import { hasOwner, type MinutesItem } from "./sections";
+import { hasOwner, type MinutesItem } from "@/lib/minutes/sections";
 import type { ItemValues } from "./use-minutes-items";
 
 export type FormField = "text" | "owner";

@@ -4,7 +4,7 @@ import { deletePointAction, movePointAction, restorePointAction, savePointAction
 import type { MinutesPlace, MinutesPoint } from "@/lib/minutes/types";
 import { createTaskAction, deleteTaskAction, restoreTaskAction, updateTaskAction } from "@/lib/tasks/actions";
 import { NEW_TASK, type Task } from "@/lib/tasks/types";
-import { toItems, type MinutesItem } from "./sections";
+import { toItems, type MinutesItem } from "@/lib/minutes/sections";
 
 const UNDO_MS = 8000;
 

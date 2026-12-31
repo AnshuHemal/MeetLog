@@ -78,14 +78,17 @@ export function parseTimeInput(input: string): number | null {
   return total > 0 ? total : null;
 }
 
-/** Writes days as "Wednesday, 30 December 2026" in the time zone of a person. Uses UTC for an unknown one. */
-export function getDateFormatter(timeZone: string): (date: Date) => string {
-  const options: Intl.DateTimeFormatOptions = { weekday: "long", day: "numeric", month: "long", year: "numeric" };
-  let formatter: Intl.DateTimeFormat;
+/** A time zone from the browser. UTC when it is not one. */
+export function readTimeZone(value: unknown): string {
   try {
-    formatter = new Intl.DateTimeFormat("en-GB", { ...options, timeZone });
+    return new Intl.DateTimeFormat("en", { timeZone: String(value) }).resolvedOptions().timeZone;
   } catch {
-    formatter = new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" });
+    return "UTC";
   }
+}
+
+/** Writes days as "Wednesday, 30 December 2026" in the time zone of a person. */
+export function getDateFormatter(timeZone: string): (date: Date) => string {
+  const formatter = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: readTimeZone(timeZone) });
   return (date) => formatter.format(date);
 }

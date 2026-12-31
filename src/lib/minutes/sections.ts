@@ -1,4 +1,4 @@
-import type { MinutesPlace, MinutesPoint } from "@/lib/minutes/types";
+import type { MinutesPlace, MinutesPoint } from "./types";
 import type { Task } from "@/lib/tasks/types";
 
 export interface MinutesSectionInfo {

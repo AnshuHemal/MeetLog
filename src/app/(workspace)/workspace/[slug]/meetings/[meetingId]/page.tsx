@@ -57,7 +57,7 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
         },
         ...detailsInclude,
         actionItems: { orderBy: taskOrder },
-        minutes: { select: { draftedAt: true } },
+        minutes: { select: { draftedAt: true, finalizedAt: true } },
       },
     }),
     loadConversation({ workspaceId: membership.workspaceId, userId: user.id, meetingId }),
@@ -186,7 +186,7 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
           actionItems={meeting.actionItems.map(toTask)}
           workspaceSlug={slug}
           insightsPending={areInsightsPending(meeting)}
-          hasMinutes={Boolean(meeting.minutes?.draftedAt)}
+          minutesStatus={meeting.minutes?.finalizedAt ? "final" : meeting.minutes?.draftedAt ? "draft" : "none"}
         />
       </MeetingChatProvider>
     </div>

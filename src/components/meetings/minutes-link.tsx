@@ -1,8 +1,16 @@
 import Link from "next/link";
 import { ChevronRight, ClipboardList } from "lucide-react";
 
+export type MinutesStatus = "none" | "draft" | "final";
+
+const ABOUT: Record<MinutesStatus, string> = {
+  none: "Minutes with decisions, open points and who does what",
+  draft: "Draft, to check and correct",
+  final: "Final, ready to download",
+};
+
 /** The way from a meeting to its MOM. */
-export function MinutesLink({ href, hasMinutes }: { href: string; hasMinutes: boolean }) {
+export function MinutesLink({ href, status }: { href: string; status: MinutesStatus }) {
   return (
     <Link
       href={href}
@@ -12,8 +20,8 @@ export function MinutesLink({ href, hasMinutes }: { href: string; hasMinutes: bo
         <ClipboardList className="size-4.5" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold text-foreground">{hasMinutes ? "Open MOM" : "Create MOM"}</span>
-        <span className="block text-xs text-muted-foreground">Minutes with decisions, open points and who does what</span>
+        <span className="block text-sm font-semibold text-foreground">{status === "none" ? "Create MOM" : "Open MOM"}</span>
+        <span className="block text-xs text-muted-foreground">{ABOUT[status]}</span>
       </span>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
     </Link>

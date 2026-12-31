@@ -26,6 +26,17 @@ export interface Minutes {
   /** Why the last draft failed. */
   error: string | null;
   points: MinutesPoint[];
+  /** Nobody can change it until it is opened again. */
+  isFinal: boolean;
+  /** Every version that was final, the newest first. */
+  versions: MinutesVersionInfo[];
+}
+
+export interface MinutesVersionInfo {
+  number: number;
+  finalizedAt: string;
+  /** Null when this person has no account anymore. */
+  finalizedBy: string | null;
 }
 
 /** What was said at a moment, by the second at which the line begins. */

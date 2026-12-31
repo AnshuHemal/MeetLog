@@ -5,10 +5,14 @@ import { after } from "next/server";
 import type { MinutesPoint as PointRow } from "@/generated/prisma/client";
 import { MinutesSection } from "@/generated/prisma/enums";
 import { authorizeMeeting, type AccessDenied } from "@/lib/access";
-import { cleanName } from "@/lib/meeting-details/server";
+import { cleanName, detailsInclude, toMeetingDetails } from "@/lib/meeting-details/server";
 import { prisma } from "@/lib/prisma";
+import { taskOrder, toTask } from "@/lib/tasks/server";
+import { readTimeZone } from "@/lib/time-utils";
 import { writeDraft } from "./draft";
-import { isDraftRunning, pointOrder, takeDraftLease } from "./server";
+import { toRecord } from "./record";
+import { toItems } from "./sections";
+import { isDraftRunning, pointOrder, takeDraftLease, toPoint } from "./server";
 import { MAX_POINT_LENGTH, type MinutesPlace, type MinutesPoint } from "./types";
 
 type Result = { success: true } | AccessDenied;
@@ -16,6 +20,7 @@ type Result = { success: true } | AccessDenied;
 const DONE: Result = { success: true };
 const fail = (error: string): AccessDenied => ({ success: false, error });
 const NOT_FOUND = "This point was not found. It may have been deleted.";
+const IS_FINAL = "This MOM is final. Open it again to change it.";
 
 const isSection = (value: unknown): value is MinutesSection => typeof value === "string" && Object.hasOwn(MinutesSection, value);
 
@@ -28,11 +33,65 @@ export async function startDraftAction(meetingId: string, timeZone: string): Pro
   if (!access.success) return access;
   const id = String(meetingId);
 
-  const meeting = await prisma.meeting.findUnique({ where: { id }, select: { status: true, _count: { select: { segments: true } } } });
+  const meeting = await prisma.meeting.findUnique({ where: { id }, select: { status: true, minutes: { select: { finalizedAt: true } }, _count: { select: { segments: true } } } });
   if (meeting?.status !== "COMPLETED" || meeting._count.segments === 0) return fail("This meeting has no finished transcript.");
+  if (meeting.minutes?.finalizedAt) return fail(IS_FINAL);
 
   if (await takeDraftLease(id)) after(() => writeDraft(id, String(timeZone)));
   await refreshPage(id, access.workspaceId);
+  return DONE;
+}
+
+/**
+ * Saves the MOM as it is now as a new version, and locks it. `timeZone` is the one in which its date
+ * and time are written, for everybody who reads it.
+ */
+export async function finalizeMinutesAction(meetingId: string, timeZone: string): Promise<Result> {
+  return changeMinutes(meetingId, async (minutesId, workspaceId, userId) => {
+    const id = String(meetingId);
+    if (await isDraftRunning(id)) return fail("The AI is still writing. Please wait until the draft is ready.");
+
+    return prisma.$transaction(async (tx): Promise<Result> => {
+      // Only one person can lock it, so two versions never get the same number
+      const { count } = await tx.meetingMinutes.updateMany({
+        where: { id: minutesId, finalizedAt: null, draftedAt: { not: null } },
+        data: { finalizedAt: new Date() },
+      });
+      if (count === 0) return fail("Somebody else has just marked this MOM as final.");
+
+      const { points, versions, meeting } = await tx.meetingMinutes.findUniqueOrThrow({
+        where: { id: minutesId },
+        select: {
+          points: { orderBy: [...pointOrder] },
+          versions: { orderBy: { number: "desc" }, take: 1 },
+          meeting: { select: { title: true, durationSeconds: true, heldAt: true, createdAt: true, ...detailsInclude, actionItems: { orderBy: taskOrder } } },
+        },
+      });
+      const record = toRecord({
+        title: meeting.title,
+        durationSeconds: meeting.durationSeconds,
+        details: toMeetingDetails(meeting),
+        items: toItems(points.map(toPoint), meeting.actionItems.map(toTask)),
+        timeZone: readTimeZone(timeZone),
+      });
+
+      // Opened again without a change: the old version is still right
+      const recordJson = JSON.stringify(record);
+      const last = versions.at(0);
+      if (last?.recordJson !== recordJson) {
+        await tx.minutesVersion.create({ data: { minutesId, number: (last?.number ?? 0) + 1, recordJson, finalizedById: userId } });
+      }
+      return DONE;
+    });
+  });
+}
+
+/** Lets people change a final MOM. The version stays, and the next one gets a new number. */
+export async function reopenMinutesAction(meetingId: string): Promise<Result> {
+  const access = await authorizeMeeting(meetingId, "MEMBER");
+  if (!access.success) return access;
+  await prisma.meetingMinutes.updateMany({ where: { meetingId: String(meetingId) }, data: { finalizedAt: null } });
+  await refreshPage(String(meetingId), access.workspaceId);
   return DONE;
 }
 
@@ -130,14 +189,15 @@ export async function movePointAction(meetingId: string, from: { place: MinutesP
 
 type Database = Pick<typeof prisma, "minutesPoint">;
 
-/** Everything here needs the same: somebody who may edit, and minutes that are there. */
-async function changeMinutes(meetingId: string, change: (minutesId: string, workspaceId: string) => Promise<Result>): Promise<Result> {
+/** Everything here needs the same: somebody who may edit, and minutes that are there and not final. */
+async function changeMinutes(meetingId: string, change: (minutesId: string, workspaceId: string, userId: string) => Promise<Result>): Promise<Result> {
   const access = await authorizeMeeting(meetingId, "MEMBER");
   if (!access.success) return access;
-  const minutes = await prisma.meetingMinutes.findUnique({ where: { meetingId: String(meetingId) }, select: { id: true } });
+  const minutes = await prisma.meetingMinutes.findUnique({ where: { meetingId: String(meetingId) }, select: { id: true, finalizedAt: true } });
   if (!minutes) return fail("This meeting has no MOM yet.");
+  if (minutes.finalizedAt) return fail(IS_FINAL);
 
-  const result = await change(minutes.id, access.workspaceId);
+  const result = await change(minutes.id, access.workspaceId, access.user.id);
   if (result.success) await refreshPage(String(meetingId), access.workspaceId);
   return result;
 }
@@ -174,7 +234,7 @@ async function placeAt(row: PointRow, index: number): Promise<void> {
 
 async function refreshPage(meetingId: string, workspaceId: string): Promise<void> {
   const slug = await loadSlug(workspaceId);
-  if (slug) revalidatePath(`/workspace/${slug}/meetings/${meetingId}/mom`);
+  if (slug) revalidatePath(`/workspace/${slug}/meetings/${meetingId}`, "layout");
 }
 
 /** Tasks are also in the meeting and in Analytics. */

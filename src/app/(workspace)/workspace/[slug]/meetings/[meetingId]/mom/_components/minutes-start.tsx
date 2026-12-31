@@ -1,19 +1,18 @@
 "use client";
 
-import { useTransition } from "react";
-import Link from "next/link";
-import { ArrowLeft, Loader2, Sparkles } from "lucide-react";
-import { toast } from "sonner";
+import { Loader2, Sparkles } from "lucide-react";
 import { FadeIn } from "@/components/motion/fade-in";
 import { Button } from "@/components/ui/button";
 import type { MeetingDetails } from "@/lib/meeting-details/types";
-import { startDraftAction } from "@/lib/minutes/actions";
+import { toFacts } from "@/lib/minutes/record";
 import type { Minutes } from "@/lib/minutes/types";
 import type { Task } from "@/lib/tasks/types";
-import { countUnnamed, MinutesFacts } from "./minutes-facts";
+import { MinutesFacts } from "./minutes-facts";
+import { MinutesHeader } from "./minutes-header";
 import type { MinutesMeeting } from "./minutes-page";
 import { SectionNumber } from "./section-number";
-import { SECTIONS } from "./sections";
+import { useStartDraft } from "./use-start-draft";
+import { SECTIONS } from "@/lib/minutes/sections";
 
 interface MinutesStartProps {
   meeting: MinutesMeeting;
@@ -24,36 +23,22 @@ interface MinutesStartProps {
   onEditDetails: () => void;
 }
 
-/** Starts a draft and tells about problems. The page then shows by itself that it is being written. */
-export function useStartDraft(meetingId: string): [isStarting: boolean, start: () => void] {
-  const [isStarting, startTransition] = useTransition();
-  const start = () =>
-    startTransition(async () => {
-      const result = await startDraftAction(meetingId, Intl.DateTimeFormat().resolvedOptions().timeZone).catch(() => null);
-      if (!result?.success) toast.error(result?.error ?? "This did not work. Please check your connection and try again.");
-    });
-  return [isStarting, start];
-}
-
 /** Before there is a MOM: check the basics, then let the AI write it. */
 export function MinutesStart({ meeting, details, tasks, minutes, canEdit, onEditDetails }: MinutesStartProps) {
   const [isStarting, start] = useStartDraft(meeting.id);
   const isWriting = isStarting || minutes.isDrafting;
-  const isIncomplete = details.heldAt === null || countUnnamed(details) > 0;
+  const facts = toFacts(details, meeting.durationSeconds);
+  const isIncomplete = facts.heldAt === null || facts.unnamed > 0;
   const willReplaceTasks = tasks.some(({ isFromAi }) => isFromAi);
 
   return (
     <div className="grid gap-4 p-4 sm:gap-6 sm:p-6">
-      <header className="min-w-0">
-        <BackToMeeting href={meeting.href} />
-        <h1 className="mt-2 text-xl font-semibold tracking-tight text-foreground wrap-anywhere sm:text-2xl">{meeting.title}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {canEdit ? "The AI reads the whole transcript and writes a draft of the minutes. You check it and correct it." : "Nobody has created a MOM for this meeting yet."}
-        </p>
-      </header>
+      <MinutesHeader title={meeting.title} meetingHref={meeting.href}>
+        {canEdit ? "The AI reads the whole transcript and writes a draft of the minutes. You check it and correct it." : "Nobody has created a MOM for this meeting yet."}
+      </MinutesHeader>
 
       <FadeIn>
-        <MinutesFacts details={details} durationSeconds={meeting.durationSeconds} onEdit={canEdit && !isWriting ? onEditDetails : undefined} />
+        <MinutesFacts facts={facts} onEdit={canEdit && !isWriting ? onEditDetails : undefined} />
       </FadeIn>
 
       {canEdit && (
@@ -91,13 +76,5 @@ export function MinutesStart({ meeting, details, tasks, minutes, canEdit, onEdit
         </FadeIn>
       )}
     </div>
-  );
-}
-
-export function BackToMeeting({ href }: { href: string }) {
-  return (
-    <Link href={href} className="hidden items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground lg:inline-flex">
-      <ArrowLeft className="size-4" /> Back to the meeting
-    </Link>
   );
 }

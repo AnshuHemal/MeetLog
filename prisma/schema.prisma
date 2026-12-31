@@ -30,6 +30,7 @@ model User {
   aiChatMessages AIChatMessage[]
   pushSubscriptions PushSubscription[]
   transcriptAlerts TranscriptAlert[]
+  minutesVersions MinutesVersion[]
 
   @@map("users")
 }
@@ -244,13 +245,34 @@ model MeetingMinutes {
   draftedAt     DateTime?
   /// Why there is no new draft.
   draftError    String?
+  /// Nobody can change it while this is set. What people see then is the newest version.
+  finalizedAt   DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
   meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
   points  MinutesPoint[]
+  versions MinutesVersion[]
 
   @@map("meeting_minutes")
+}
+
+/// A MOM as it was when somebody marked it as final. It never changes again, whatever happens to
+/// the meeting, its tasks and the names.
+model MinutesVersion {
+  id            String   @id @default(cuid())
+  minutesId     String
+  number        Int
+  /// A MinutesRecord, see src/lib/minutes/record.ts.
+  recordJson    String   @db.Text
+  finalizedById String?
+  createdAt     DateTime @default(now())
+
+  minutes     MeetingMinutes @relation(fields: [minutesId], references: [id], onDelete: Cascade)
+  finalizedBy User?          @relation(fields: [finalizedById], references: [id], onDelete: SetNull)
+
+  @@unique([minutesId, number])
+  @@map("minutes_versions")
 }
 
 model MinutesPoint {
