@@ -15,7 +15,7 @@ import { DueDate } from "./due-date";
 import { TaskDialog } from "./task-dialog";
 
 interface MeetingTasksProps {
-  meeting: { id: string; title: string };
+  meetingId: string;
   tasks: Task[];
   onChange: (update: (tasks: Task[]) => Task[]) => void;
   speakerNames: string[];
@@ -24,7 +24,7 @@ interface MeetingTasksProps {
 }
 
 /** The "Actions" tab of a meeting. */
-export function MeetingTasks({ meeting, tasks, onChange, speakerNames, isReadOnly, emptyMessage }: MeetingTasksProps) {
+export function MeetingTasks({ meetingId, tasks, onChange, speakerNames, isReadOnly, emptyMessage }: MeetingTasksProps) {
   const canEdit = useCanEdit() && !isReadOnly;
   const members = useWorkspaceSafe()?.members ?? [];
   // Stays set while the window closes, so that its text does not change in front of the reader
@@ -104,7 +104,7 @@ export function MeetingTasks({ meeting, tasks, onChange, speakerNames, isReadOnl
         isOpen={isDialogOpen}
         onOpenChange={setIsDialogOpen}
         task={openTask}
-        meetings={[meeting]}
+        meetingId={meetingId}
         people={people}
         onSaved={(task) => put(task)}
         onDelete={(task) =>

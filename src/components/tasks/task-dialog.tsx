@@ -6,7 +6,6 @@ import { Segments } from "@/components/shared/segments";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { useToday } from "@/hooks/use-today";
 import { addDays, getNextMonday } from "@/lib/due-date";
@@ -32,8 +31,8 @@ interface TaskDialogProps {
   onOpenChange: (isOpen: boolean) => void;
   /** The task to change. Without it, a new one is written. */
   task?: Task;
-  /** The meetings a new task can belong to. With only one, there is nothing to choose. */
-  meetings: { id: string; title: string }[];
+  /** The meeting a new task belongs to. */
+  meetingId: string;
   /** Names to choose from, the most useful first. */
   people: string[];
   onSaved: (task: Task) => void;
@@ -64,9 +63,8 @@ export function TaskDialog({ isOpen, onOpenChange, ...form }: TaskDialogProps) {
   );
 }
 
-function TaskForm({ task, meetings, people, onSaved, onDelete, onClose }: Omit<TaskDialogProps, "isOpen" | "onOpenChange"> & { onClose: () => void }) {
+function TaskForm({ task, meetingId, people, onSaved, onDelete, onClose }: Omit<TaskDialogProps, "isOpen" | "onOpenChange"> & { onClose: () => void }) {
   const [details, setDetails] = useState<TaskDetails>(task ?? NEW_TASK);
-  const [meetingId, setMeetingId] = useState(task?.meetingId ?? meetings[0]?.id ?? "");
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const id = useId();
@@ -110,18 +108,6 @@ function TaskForm({ task, meetings, people, onSaved, onDelete, onClose }: Omit<T
           className="max-h-48 text-base md:text-sm"
         />
       </Field>
-
-      {!task && meetings.length > 1 && (
-        <Field label="Meeting" htmlFor={`${id}-meeting`}>
-          <div className="*:w-full">
-            <NativeSelect id={`${id}-meeting`} value={meetingId} onChange={(event) => setMeetingId(event.target.value)} className="h-11 text-base md:h-9 md:text-sm">
-              {meetings.map((meeting) => (
-                <NativeSelectOption key={meeting.id} value={meeting.id}>{meeting.title}</NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </div>
-        </Field>
-      )}
 
       <PersonField id={`${id}-person`} value={details.assigneeName ?? ""} people={people} onChange={(assigneeName) => change({ assigneeName })} />
       <DueDateField id={`${id}-due`} value={details.dueDate} onChange={(dueDate) => change({ dueDate })} />

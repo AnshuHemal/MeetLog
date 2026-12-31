@@ -9,7 +9,7 @@ import { FadeIn } from "@/components/motion/fade-in";
 
 export const metadata: Metadata = {
   title: "Log in",
-  description: `Log in to your ${siteConfig.name} account and get back to shipping. Access your workspace, boards, and issues instantly.`,
+  description: `Log in to your ${siteConfig.name} account and open your meetings, transcripts and summaries.`,
   robots: { index: false, follow: false },
   openGraph: {
     title: `Log in`,

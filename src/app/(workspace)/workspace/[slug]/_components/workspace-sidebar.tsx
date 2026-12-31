@@ -36,7 +36,7 @@ export function WorkspaceSidebar({
   const [showLogoutModal, setShowLogoutModal] = useState(false);
 
   const nav = getWorkspaceNav(workspace.slug, isAppAdmin);
-  const mainItems = [nav.home, nav.upload, nav.meetings, nav.askAi, nav.tasks, nav.analytics];
+  const mainItems = [nav.home, nav.upload, nav.meetings, nav.askAi, nav.analytics];
   const settingsItems = [nav.settings, nav.vocabulary, nav.apiKeys].filter((item): item is NavItem => item !== null);
 
   const renderItem = (item: NavItem) => (

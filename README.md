@@ -8,7 +8,7 @@
 
 ### **Enterprise AI Meeting Intelligence, High-Precision Transcription & Key Pool Engine**
 
-*Transform audio recordings into structured intelligence with multi-lingual speech recognition, speaker diarization, automated Kanban action items, and multi-provider API key failover.*
+*Transform audio recordings into structured intelligence with multi-lingual speech recognition, speaker diarization, automated action items, and multi-provider API key failover.*
 
 <p align="center">
   <a href="https://github.com/AnshuHemal/MeetLog/stargazers"><img src="https://img.shields.io/github/stars/AnshuHemal/MeetLog?style=for-the-badge&color=FFE838&logo=github" alt="Stars" /></a>
@@ -41,7 +41,7 @@
 
 ## 🌟 Overview
 
-**MeetLog** is a production-grade AI meeting intelligence platform engineered for enterprise workflows. It converts raw audio recordings into high-fidelity transcripts, timestamped summaries, speaker segments, and automated Kanban action items.
+**MeetLog** is a production-grade AI meeting intelligence platform engineered for enterprise workflows. It converts raw audio recordings into high-fidelity transcripts, timestamped summaries, speaker segments, and automated action items.
 
 Built with **Next.js 15**, **React 19**, **Neon Serverless PostgreSQL**, and a **dynamic Multi-Provider API Key Pool**, MeetLog ensures continuous zero-downtime operation through automated key rotation, load balancing, and instant health checks.
 
@@ -64,7 +64,7 @@ Built with **Next.js 15**, **React 19**, **Neon Serverless PostgreSQL**, and a *
 ### 1. 🎯 Precision Transcription & AI Intelligence
 - **Multi-Lingual Audio Processing**: Native speech-to-text recognition optimized for Indian languages, Hinglish, and global dialects powered by Sarvam AI & OpenAI Whisper.
 - **Interactive Audio Workspace**: Custom waveform audio player with synced playback, speed toggles, and volume boosts.
-- **Executive Summaries & Task Board**: Instant AI extraction of key discussion points, decisions made, and automated Kanban action items.
+- **Executive Summaries & Tasks**: Instant AI extraction of key discussion points, decisions made, and automated action items.
 - **Custom Vocabulary Calibration**: Tailor domain-specific terminology, acronyms, and phonetic corrections to boost transcription accuracy.
 
 ### 2. 🗄️ Multi-Provider API Key Pool & Auto-Rotation
@@ -74,7 +74,7 @@ Built with **Next.js 15**, **React 19**, **Neon Serverless PostgreSQL**, and a *
 
 ### 3. 📱 Installable Mobile App (PWA)
 - **Install:** On Android, tap *Install* when MeetLog suggests it. On iPhone, tap *Share* → *Add to Home Screen*. The *More* menu has an *Install app* button too.
-- **Made for touch:** Bottom tab bar, swipeable sheets and task board, lock-screen playback controls.
+- **Made for touch:** Bottom tab bar, swipeable sheets, lock-screen playback controls.
 - **Record and share:** The screen stays on while recording. On Android, voice notes, videos and links can be shared straight to MeetLog from other apps.
 - **Offline:** Shows its own offline page and reconnects by itself. Meetings are never stored on the device.
 - **Notifications:** Tells you when a transcript is ready or has failed, even with the app closed. On iPhone the app has to be on the home screen first.

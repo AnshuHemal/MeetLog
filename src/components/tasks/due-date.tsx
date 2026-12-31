@@ -6,7 +6,7 @@ import { formatDay } from "@/lib/due-date";
 import type { TaskDetails } from "@/lib/tasks/types";
 import { cn } from "@/lib/utils";
 
-export const isOverdue = ({ dueDate, status }: Pick<TaskDetails, "dueDate" | "status">, today: string | null) =>
+const isOverdue = ({ dueDate, status }: Pick<TaskDetails, "dueDate" | "status">, today: string | null) =>
   today !== null && dueDate !== null && dueDate < today && status !== "COMPLETED";
 
 /** When a task is due. Red once that day has passed, unless the task is done. */

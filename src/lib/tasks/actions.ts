@@ -66,7 +66,7 @@ async function authorizeTask(taskId: string) {
   return task || access.success ? access : fail("This task was not found. It may have been deleted.");
 }
 
-/** Tasks are on the board, in their meeting and in Analytics. */
+/** Tasks are in their meeting and in Analytics. */
 async function refreshPages(workspaceId: string): Promise<void> {
   const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId }, select: { slug: true } });
   if (workspace) revalidatePath(`/workspace/${workspace.slug}`, "layout");

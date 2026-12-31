@@ -1,5 +1,5 @@
 import {
-  BarChart2, BookOpen, CheckSquare, FileAudio, Home, KeyRound, Plus, Search, Settings, Sparkles,
+  BarChart2, BookOpen, FileAudio, Home, KeyRound, Plus, Search, Settings, Sparkles,
   type LucideIcon,
 } from "lucide-react";
 
@@ -38,7 +38,6 @@ export function getWorkspaceNav(slug: string, isAppAdmin: boolean) {
     upload: item("/upload", "Upload Meeting", Plus, { shortLabel: "New" }),
     meetings: item("/meetings", "Meetings", FileAudio),
     askAi: item("/ai-chat", "Ask AI", Sparkles),
-    tasks: item("/tasks", "Tasks Board", CheckSquare, { shortLabel: "Tasks" }),
     analytics: item("/analytics", "Analytics", BarChart2),
     search: item("/search", "Search", Search),
     settings: item("/settings", "Settings", Settings, { exact: true }),

@@ -144,7 +144,6 @@ const jsonLd = {
     sameAs: [siteConfig.social.twitter, siteConfig.social.github],
   },
   featureList: [
-    "Kanban Board",
     "Sprint Planning",
     "Roadmap View",
     "Time Tracking",

@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ArrowRight, AudioLines, BarChart2, CalendarX2, CircleCheck, Clock, Timer, UploadCloud } from "lucide-react";
+import { AudioLines, BarChart2, CalendarX2, CircleCheck, Clock, Timer, UploadCloud } from "lucide-react";
 import { FadeIn } from "@/components/motion/fade-in";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Button } from "@/components/ui/button";
@@ -99,7 +99,7 @@ function Dashboard({ workspaceSlug, facts, canEdit }: AnalyticsClientProps) {
                 <SpeakingTime summary={summary} workspaceSlug={workspaceSlug} canEdit={canEdit} />
               </Card>
             )}
-            <OpenTasksCard summary={summary} workspaceSlug={workspaceSlug} />
+            <OpenTasksCard summary={summary} />
           </div>
           <p className="text-center text-xs leading-5 text-muted-foreground">Meetings and tasks count on the day they were added to MeetLog.</p>
         </>
@@ -211,7 +211,7 @@ function TasksCard({ summary: { tasks, tasksTotal }, period }: { summary: Analyt
   );
 }
 
-function OpenTasksCard({ summary: { openTasks, tasksTotal, meetingSpeakers }, workspaceSlug }: { summary: AnalyticsSummary; workspaceSlug: string }) {
+function OpenTasksCard({ summary: { openTasks, tasksTotal, meetingSpeakers } }: { summary: AnalyticsSummary }) {
   const isAlone = meetingSpeakers.length === 0;
 
   return (
@@ -219,20 +219,15 @@ function OpenTasksCard({ summary: { openTasks, tasksTotal, meetingSpeakers }, wo
       {openTasks.length === 0 ? (
         <p className="py-14 text-center text-sm text-muted-foreground">{tasksTotal > 0 ? "All tasks are done" : "No tasks in this period"}</p>
       ) : (
-        <>
-          <RankedBars
-            items={openTasks.map(({ name, count }) => ({
-              key: name ?? "",
-              label: name ?? "Nobody by name",
-              value: count,
-              valueLabel: String(count),
-              isMuted: name === null,
-            }))}
-          />
-          <Link href={`/workspace/${workspaceSlug}/tasks`} className="mt-4 inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline">
-            Open the tasks board <ArrowRight className="size-3.5" />
-          </Link>
-        </>
+        <RankedBars
+          items={openTasks.map(({ name, count }) => ({
+            key: name ?? "",
+            label: name ?? "Nobody by name",
+            value: count,
+            valueLabel: String(count),
+            isMuted: name === null,
+          }))}
+        />
       )}
     </Card>
   );

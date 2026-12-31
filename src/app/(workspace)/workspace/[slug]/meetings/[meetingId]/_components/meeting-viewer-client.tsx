@@ -1096,7 +1096,7 @@ export function MeetingViewerClient({
         {}
         <TabsContent value="actions" className="flex-1 overflow-y-auto p-5 focus-visible:ring-0 m-0">
           <MeetingTasks
-            meeting={meeting}
+            meetingId={meeting.id}
             tasks={actionItems}
             onChange={setActionItems}
             speakerNames={Object.values(speakerMap).filter((name) => !isDefaultSpeakerName(name))}

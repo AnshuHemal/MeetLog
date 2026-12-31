@@ -40,7 +40,7 @@ export function MobileMenuSheet({ workspace, userWorkspaces, isAppAdmin, user }:
   const [showLogout, setShowLogout] = useState(false);
 
   const nav = getWorkspaceNav(workspace.slug, isAppAdmin);
-  const tiles = [nav.tasks, nav.analytics, nav.search, nav.vocabulary, nav.settings, nav.apiKeys].filter(
+  const tiles = [nav.analytics, nav.search, nav.vocabulary, nav.settings, nav.apiKeys].filter(
     (item): item is NavItem => item !== null,
   );
 
@@ -100,7 +100,8 @@ export function MobileMenuSheet({ workspace, userWorkspaces, isAppAdmin, user }:
               initial="hidden"
               animate="visible"
               variants={{ visible: { transition: { staggerChildren: 0.035 } } }}
-              className="grid grid-cols-3 gap-2"
+              // Four tiles in rows of three would leave one alone
+              className={cn("grid gap-2", tiles.length === 4 ? "grid-cols-2" : "grid-cols-3")}
             >
               {tiles.map((item) => {
                 const isActive = isNavItemActive(pathname, item);
