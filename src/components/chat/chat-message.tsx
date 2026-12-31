@@ -14,29 +14,32 @@ import type { FailedQuestion, PendingAnswer } from "./use-chat";
 export function Question({ text }: { text: string }) {
   return (
     <div className="flex justify-end">
-      <p className="max-w-[85%] whitespace-pre-wrap rounded-3xl rounded-br-lg bg-primary px-4 py-2.5 text-[15px] leading-6 text-primary-foreground wrap-anywhere">
+      <p className="max-w-[min(85%,48rem)] whitespace-pre-wrap rounded-3xl rounded-br-lg bg-primary px-4 py-2.5 text-[15px] leading-6 text-primary-foreground wrap-anywhere">
         {text}
       </p>
     </div>
   );
 }
 
-function AnswerRow({ children }: { children: React.ReactNode }) {
+/** On a wide screen, the sources are next to the text. That place is kept free while the answer is written. */
+function AnswerRow({ sources, children }: { sources?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="flex gap-3">
       <span aria-hidden className="mt-0.5 hidden size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary @xl/chat:flex">
         <Sparkles className="size-4" />
       </span>
-      <div className="min-w-0 flex-1 space-y-3">{children}</div>
+      <div className="flex min-w-0 flex-1 flex-col gap-3 @5xl/chat:grid @5xl/chat:grid-cols-[minmax(0,1fr)_minmax(22rem,30%)] @5xl/chat:items-start @5xl/chat:gap-x-8">
+        <div className="min-w-0 space-y-3">{children}</div>
+        {sources}
+      </div>
     </div>
   );
 }
 
 export function Answer({ message }: { message: ChatMessage }) {
   return (
-    <AnswerRow>
+    <AnswerRow sources={<ChatSources citations={message.citations} />}>
       <ChatAnswer text={message.text} citations={message.citations} />
-      <ChatSources citations={message.citations} />
       <CopyButton message={message} />
     </AnswerRow>
   );

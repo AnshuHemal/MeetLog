@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Building2, KeyRound, Trash2, UserRound } from "lucide-react";
 import { planAccountDeletion } from "@/lib/deletion/account";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
@@ -39,22 +40,22 @@ export default async function SettingsPage({ params }: SettingsPageProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-background">
       <WorkspaceTopbar workspaceName={workspace.name} workspaceSlug={slug} pageTitle="Settings" />
-      <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto w-full max-w-5xl divide-y divide-border px-4 pb-10 sm:px-6 lg:px-8">
-          <SettingsSection order={0} title="Your profile" description="How you appear in MeetLog.">
+      <div className="@container/page flex-1 overflow-y-auto">
+        <div className="grid gap-4 p-4 sm:gap-6 sm:p-6 @4xl/page:grid-cols-2">
+          <SettingsSection order={0} icon={<UserRound className="size-5" />} title="Your profile" description="How you appear in MeetLog.">
             <ProfileForm user={user} />
           </SettingsSection>
-          <SettingsSection order={1} title="Password" description="For signing in with your email address.">
+          <SettingsSection order={1} icon={<KeyRound className="size-5" />} title="Password" description="For signing in with your email address.">
             <PasswordForm
               email={user.email}
               hasPassword={signIns.includes("credential")}
               otherSignIns={signIns.flatMap((id) => SIGN_IN_NAMES[id] ?? [])}
             />
           </SettingsSection>
-          <SettingsSection order={2} title="Workspace" description="The place where your meetings are.">
+          <SettingsSection order={2} icon={<Building2 className="size-5" />} title="Workspace" description="The place where your meetings are.">
             <WorkspaceForm slug={slug} name={workspace.name} canRename={role === "OWNER" || role === "ADMIN"} />
           </SettingsSection>
-          <SettingsSection order={3} title="Delete" description="Gone for good. We cannot bring it back." isDangerous>
+          <SettingsSection order={3} icon={<Trash2 className="size-5" />} title="Delete" description="Gone for good. We cannot bring it back." isDangerous>
             {role === "OWNER" && (
               <DeleteWorkspace slug={slug} name={workspace.name} meetings={workspace._count.meetings} otherPeople={workspace._count.members - 1} />
             )}

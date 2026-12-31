@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { findWorkspaceNameProblem, MAX_WORKSPACE_NAME_LENGTH } from "@/lib/workspace-name";
 import { renameWorkspaceAction } from "../actions";
-import { SettingsForm } from "./settings-section";
+import { FieldGrid, ReadOnlyField, SettingsForm } from "./settings-section";
 
 interface WorkspaceFormProps {
   slug: string;
@@ -43,20 +43,23 @@ export function WorkspaceForm({ slug, name: currentName, canRename }: WorkspaceF
       canSave={newName !== currentName && findWorkspaceNameProblem(newName) === null}
       isSaving={isSaving}
       onSave={save}
-      hint="Links to your meetings keep working."
+      hint="The address stays the same, so links to your meetings keep working."
     >
-      <div className="space-y-2">
-        <Label htmlFor="workspace-name">Workspace name</Label>
-        <Input
-          id="workspace-name"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          maxLength={MAX_WORKSPACE_NAME_LENGTH}
-          enterKeyHint="done"
-          autoComplete="off"
-          className="h-11 text-base md:h-9 md:text-sm"
-        />
-      </div>
+      <FieldGrid>
+        <div className="min-w-0 space-y-2">
+          <Label htmlFor="workspace-name">Workspace name</Label>
+          <Input
+            id="workspace-name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            maxLength={MAX_WORKSPACE_NAME_LENGTH}
+            enterKeyHint="done"
+            autoComplete="off"
+            className="h-11 text-base md:h-9 md:text-sm"
+          />
+        </div>
+        <ReadOnlyField label="Address" value={`/workspace/${slug}`} />
+      </FieldGrid>
     </SettingsForm>
   );
 }

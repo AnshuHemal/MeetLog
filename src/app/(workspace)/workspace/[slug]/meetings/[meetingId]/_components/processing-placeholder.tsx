@@ -258,7 +258,7 @@ export function ProcessingPlaceholder({
     : Math.min(98, Math.max(8, phaseIndex * 20 + Math.min(18, pollCount * 2)));
 
   return (
-    <div className="w-full max-w-7xl mx-auto space-y-6">
+    <div className="w-full space-y-6">
       {/* ─── Top Header Card ────────────────────────────────────────────── */}
       <div className="flex flex-col md:flex-row items-center justify-between gap-4 p-6 rounded-2xl border border-border bg-card shadow-sm relative overflow-hidden">
         <div className="flex items-center gap-4">

@@ -433,8 +433,8 @@ export function IntegrationsPageClient({ workspaceSlug, canManage, integrations 
     integrations.find((i) => i.type === type) ?? null;
 
   return (
-    <div className="flex-1 overflow-y-auto">
-      <div className="max-w-2xl mx-auto px-4 py-5 space-y-6 sm:px-6 sm:py-8">
+    <div className="@container/page flex-1 overflow-y-auto">
+      <div className="w-full space-y-6 p-4 sm:p-6">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5">
             <div className="size-8 rounded-lg bg-primary/10 flex items-center justify-center">
@@ -455,15 +455,18 @@ export function IntegrationsPageClient({ workspaceSlug, canManage, integrations 
 
         <div className="space-y-3 pt-2">
           <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground px-1">Project Management Sync</h2>
-          {INTEGRATION_CONFIGS.map((config) => (
-            <IntegrationCard
-              key={config.type}
-              workspaceSlug={workspaceSlug}
-              canManage={canManage}
-              existing={getExisting(config.type)}
-              {...config}
-            />
-          ))}
+          {/* An open card grows on its own, so the one next to it keeps its height */}
+          <div className="grid items-start gap-3 sm:gap-4 @4xl/page:grid-cols-2">
+            {INTEGRATION_CONFIGS.map((config) => (
+              <IntegrationCard
+                key={config.type}
+                workspaceSlug={workspaceSlug}
+                canManage={canManage}
+                existing={getExisting(config.type)}
+                {...config}
+              />
+            ))}
+          </div>
         </div>
 
         <p className="text-xs text-muted-foreground text-center pb-4">

@@ -37,7 +37,7 @@ export function ChatWelcome({ workspaceSlug, meetingCount, latestMeetingTitle, o
       </FadeIn>
 
       {meetingCount > 0 ? (
-        <StaggerChildren className="mt-6 grid gap-2.5 text-left sm:grid-cols-2">
+        <StaggerChildren className="mt-6 grid gap-2.5 text-left sm:grid-cols-2 @5xl/chat:mt-8 @5xl/chat:grid-cols-4 @5xl/chat:gap-4">
           {suggestions.map((suggestion) => (
             <motion.button
               key={suggestion}

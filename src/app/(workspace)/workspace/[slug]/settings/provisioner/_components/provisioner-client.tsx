@@ -206,7 +206,7 @@ export function ProvisionerPageClient({
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 md:p-8 space-y-8 max-w-6xl mx-auto">
+    <div className="flex-1 overflow-y-auto p-6 md:p-8 space-y-8 w-full">
       {}
       <motion.div
         initial={{ opacity: 0, y: -10 }}
@@ -396,12 +396,12 @@ export function ProvisionerPageClient({
 
       {}
       <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div className="flex items-center gap-1.5 p-1 bg-muted/40 border border-border rounded-xl">
+        <div className="flex max-w-full items-center gap-1.5 overflow-x-auto p-1 bg-muted/40 border border-border rounded-xl scrollbar-none">
           {["ALL", "PROVISIONED", "ACTIVE", "FAILED", "KEYS"].map((status) => (
             <button
               key={status}
               onClick={() => setFilterStatus(status)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 filterStatus === status
                   ? "bg-card text-foreground shadow-xs border border-border/60"
                   : "text-muted-foreground hover:text-foreground"

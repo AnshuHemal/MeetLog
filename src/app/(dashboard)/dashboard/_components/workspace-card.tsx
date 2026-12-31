@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { motion } from "motion/react";
-import { Users, FolderKanban, ArrowRight, Crown, Shield, Eye } from "lucide-react";
+import { Users, FolderKanban, ArrowRight, Crown, Plus, Shield, Eye } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { fadeUpVariants } from "@/components/motion/fade-in";
@@ -102,6 +102,22 @@ export function WorkspaceCard({ workspace }: WorkspaceCardProps) {
             <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-1" />
           </span>
         </div>
+      </Link>
+    </motion.div>
+  );
+}
+
+export function NewWorkspaceCard() {
+  return (
+    <motion.div variants={fadeUpVariants} className="h-full">
+      <Link
+        href="/onboarding"
+        className="group flex h-full min-h-32 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border bg-card/50 p-5 text-sm font-semibold text-muted-foreground transition-colors duration-200 hover:border-primary/50 hover:bg-primary/5 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+      >
+        <span className="flex size-11 items-center justify-center rounded-xl bg-muted transition-colors group-hover:bg-primary/10">
+          <Plus className="size-5" />
+        </span>
+        Create new workspace
       </Link>
     </motion.div>
   );

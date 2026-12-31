@@ -93,7 +93,7 @@ export function CancelledMeetingView({
   };
 
   return (
-    <div className="w-full max-w-2xl mx-auto space-y-6">
+    <div className="@container/page w-full space-y-6">
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
@@ -106,7 +106,7 @@ export function CancelledMeetingView({
           className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-48 w-96 rounded-full bg-amber-500/10 dark:bg-amber-400/5 blur-3xl"
         />
 
-        <div className="p-8 sm:p-10 space-y-8 relative z-10">
+        <div className="relative z-10 space-y-6 p-5 sm:p-8">
           {/* Header Badge & Icon */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
@@ -139,72 +139,74 @@ export function CancelledMeetingView({
             </button>
           </div>
 
-          {/* Details Card */}
-          <div className="rounded-2xl border border-border/80 bg-muted/30 p-5 space-y-3">
-            <div className="flex items-start gap-3">
-              <Info className="size-4 text-amber-500 shrink-0 mt-0.5" />
-              <div className="text-xs text-muted-foreground leading-relaxed">
-                <p className="font-semibold text-foreground">
-                  Transcription was halted by user request
-                </p>
-                <p className="mt-1">
-                  All active AI speech recognition workers and audio chunk streams were immediately
-                  terminated. No audio segments or summaries were committed to your workspace.
-                </p>
+          <div className="grid gap-6 @4xl/page:grid-cols-[minmax(0,1fr)_22rem] @4xl/page:gap-8">
+            {/* Details Card */}
+            <div className="rounded-2xl border border-border/80 bg-muted/30 p-5 space-y-3">
+              <div className="flex items-start gap-3">
+                <Info className="size-4 text-amber-500 shrink-0 mt-0.5" />
+                <div className="text-xs text-muted-foreground leading-relaxed">
+                  <p className="font-semibold text-foreground">
+                    Transcription was halted by user request
+                  </p>
+                  <p className="mt-1">
+                    All active AI speech recognition workers and audio chunk streams were immediately
+                    terminated. No audio segments or summaries were committed to your workspace.
+                  </p>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-border/60 flex flex-wrap items-center gap-6 text-xs text-muted-foreground font-medium">
+                <div className="flex items-center gap-1.5">
+                  <Clock className="size-3.5 text-primary" />
+                  <span>Audio Duration: {formatDuration(durationSeconds)}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <AudioLines className="size-3.5 text-primary" />
+                  <span>Media: Preserved in cloud storage</span>
+                </div>
               </div>
             </div>
 
-            <div className="pt-3 border-t border-border/60 flex flex-wrap items-center gap-6 text-xs text-muted-foreground font-medium">
-              <div className="flex items-center gap-1.5">
-                <Clock className="size-3.5 text-primary" />
-                <span>Audio Duration: {formatDuration(durationSeconds)}</span>
+            {/* Action Buttons */}
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 @4xl/page:grid-cols-1">
+                {/* Primary: Restart with Gemini */}
+                <Button
+                  type="button"
+                  onClick={() => handleRestart("GEMINI")}
+                  disabled={isRestarting || isDeleting}
+                  className="w-full h-11 rounded-xl bg-primary text-primary-foreground font-bold shadow-md shadow-primary/20 hover:bg-primary/90 gap-2 cursor-pointer transition-all"
+                >
+                  {isRestarting ? (
+                    <>
+                      <Loader2 className="size-4 animate-spin" />
+                      <span>Restarting Pipeline...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="size-4" />
+                      <span>Restart Transcription</span>
+                    </>
+                  )}
+                </Button>
+
+                {/* Secondary: Delete Meeting */}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setDeleteDialogOpen(true)}
+                  disabled={isRestarting || isDeleting}
+                  className="w-full h-11 rounded-xl border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive font-semibold gap-2 cursor-pointer transition-all"
+                >
+                  <Trash2 className="size-4" />
+                  <span>Delete Meeting</span>
+                </Button>
               </div>
-              <div className="flex items-center gap-1.5">
-                <AudioLines className="size-3.5 text-primary" />
-                <span>Media: Preserved in cloud storage</span>
-              </div>
+
+              <p className="text-center text-[11px] text-muted-foreground">
+                You can restart anytime. The uploaded audio file is safely retained until you delete it.
+              </p>
             </div>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {/* Primary: Restart with Gemini */}
-              <Button
-                type="button"
-                onClick={() => handleRestart("GEMINI")}
-                disabled={isRestarting || isDeleting}
-                className="w-full h-11 rounded-xl bg-primary text-primary-foreground font-bold shadow-md shadow-primary/20 hover:bg-primary/90 gap-2 cursor-pointer transition-all"
-              >
-                {isRestarting ? (
-                  <>
-                    <Loader2 className="size-4 animate-spin" />
-                    <span>Restarting Pipeline...</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="size-4" />
-                    <span>Restart Transcription</span>
-                  </>
-                )}
-              </Button>
-
-              {/* Secondary: Delete Meeting */}
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setDeleteDialogOpen(true)}
-                disabled={isRestarting || isDeleting}
-                className="w-full h-11 rounded-xl border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive font-semibold gap-2 cursor-pointer transition-all"
-              >
-                <Trash2 className="size-4" />
-                <span>Delete Meeting</span>
-              </Button>
-            </div>
-
-            <p className="text-center text-[11px] text-muted-foreground">
-              You can restart anytime. The uploaded audio file is safely retained until you delete it.
-            </p>
           </div>
         </div>
       </motion.div>

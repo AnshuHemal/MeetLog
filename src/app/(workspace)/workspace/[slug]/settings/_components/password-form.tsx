@@ -11,7 +11,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { useCountdown } from "@/hooks/use-countdown";
 import { authClient } from "@/lib/auth-client";
 import { turnOffPushOnOtherDevices } from "@/lib/pwa/push-subscription";
-import { SettingsForm } from "./settings-section";
+import { FieldGrid, SettingsForm } from "./settings-section";
 
 const MIN_LENGTH = 8;
 const MAX_LENGTH = 128;
@@ -90,7 +90,7 @@ export function PasswordForm({ email, otherSignIns, ...props }: PasswordFormProp
 
   if (!hasPassword && !usesCode) {
     return (
-      <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+      <div className="flex flex-1 flex-col justify-center gap-4 p-5 sm:p-6 @md/card:flex-row @md/card:items-center @md/card:justify-between">
         <div className="text-sm leading-6 text-muted-foreground">
           <p>You sign in with {otherSignIns.join(" and ") || "a code"}. With a password, you can also sign in with your email address.</p>
           {error && <p role="alert" className="mt-1 text-destructive">{error}</p>}
@@ -110,51 +110,53 @@ export function PasswordForm({ email, otherSignIns, ...props }: PasswordFormProp
       {/* Tells password managers whose password this is */}
       <input type="email" autoComplete="username" value={email} readOnly hidden />
 
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={usesCode ? "code" : "password"}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.15 }}
-          className="space-y-2"
-        >
-          {usesCode ? (
-            <>
-              <Label htmlFor="password-code">Code from your email</Label>
-              <CodeInput id="password-code" value={proof} onChange={setProof} autoFocus isInvalid={error !== null} />
-              <p className="text-sm text-muted-foreground wrap-anywhere">
-                Sent to {email}.{" "}
-                <button type="button" onClick={sendCode} disabled={isSending || secondsToResend > 0} className={link}>
-                  {secondsToResend > 0 ? `Send again in ${secondsToResend} s` : "Send again"}
+      <FieldGrid>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={usesCode ? "code" : "password"}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.15 }}
+            className="min-w-0 space-y-2"
+          >
+            {usesCode ? (
+              <>
+                <Label htmlFor="password-code">Code from your email</Label>
+                <CodeInput id="password-code" value={proof} onChange={setProof} autoFocus isInvalid={error !== null} />
+                <p className="text-sm text-muted-foreground wrap-anywhere">
+                  Sent to {email}.{" "}
+                  <button type="button" onClick={sendCode} disabled={isSending || secondsToResend > 0} className={link}>
+                    {secondsToResend > 0 ? `Send again in ${secondsToResend} s` : "Send again"}
+                  </button>
+                </p>
+              </>
+            ) : (
+              <>
+                <Label htmlFor="current-password">Current password</Label>
+                <PasswordInput id="current-password" value={proof} onChange={(event) => setProof(event.target.value)} autoComplete="current-password" aria-invalid={error !== null} className={INPUT_CLASS} />
+                <button type="button" onClick={sendCode} disabled={isSending} className={`text-sm ${link}`}>
+                  {isSending ? "Sending a code..." : "Forgot it? Get a code by email"}
                 </button>
-              </p>
-            </>
-          ) : (
-            <>
-              <Label htmlFor="current-password">Current password</Label>
-              <PasswordInput id="current-password" value={proof} onChange={(event) => setProof(event.target.value)} autoComplete="current-password" aria-invalid={error !== null} className={INPUT_CLASS} />
-              <button type="button" onClick={sendCode} disabled={isSending} className={`text-sm ${link}`}>
-                {isSending ? "Sending a code..." : "Forgot it? Get a code by email"}
-              </button>
-            </>
-          )}
-        </motion.div>
-      </AnimatePresence>
+              </>
+            )}
+          </motion.div>
+        </AnimatePresence>
 
-      <div className="space-y-2">
-        <Label htmlFor="new-password">New password</Label>
-        <PasswordInput
-          id="new-password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          maxLength={MAX_LENGTH}
-          autoComplete="new-password"
-          aria-describedby="new-password-hint"
-          className={INPUT_CLASS}
-        />
-        <p id="new-password-hint" className="text-sm text-muted-foreground">At least {MIN_LENGTH} characters.</p>
-      </div>
+        <div className="min-w-0 space-y-2">
+          <Label htmlFor="new-password">New password</Label>
+          <PasswordInput
+            id="new-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            maxLength={MAX_LENGTH}
+            autoComplete="new-password"
+            aria-describedby="new-password-hint"
+            className={INPUT_CLASS}
+          />
+          <p id="new-password-hint" className="text-sm text-muted-foreground">At least {MIN_LENGTH} characters.</p>
+        </div>
+      </FieldGrid>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     </SettingsForm>
   );

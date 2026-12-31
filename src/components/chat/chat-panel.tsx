@@ -73,7 +73,7 @@ export const ChatPanel = memo(function ChatPanel({ chat, workspaceSlug, onPlay, 
       <div className="@container/chat flex min-h-0 flex-1 flex-col">
         <div onMouseDown={keepKeyboardOpen} className="relative min-h-0 flex-1">
           <div ref={scrollRef} className="h-full overflow-y-auto overscroll-contain">
-            <div ref={contentRef} className="mx-auto flex min-h-full w-full max-w-3xl flex-col gap-6 px-4 py-5 @xl/chat:px-6">
+            <div ref={contentRef} className="flex min-h-full w-full flex-col gap-6 px-4 py-5 @xl/chat:px-6">
               {isEmpty && renderWelcome(handleAsk)}
 
               {messages.length > 0 && <ClearButton onClear={handleClear} isDisabled={pending !== null} />}
@@ -122,7 +122,7 @@ export const ChatPanel = memo(function ChatPanel({ chat, workspaceSlug, onPlay, 
         </div>
 
         {canAsk && (
-          <div className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-3 pt-1 @xl/chat:px-6">
+          <div className="w-full shrink-0 px-4 pb-3 pt-1 @xl/chat:px-6">
             <ChatComposer placeholder={placeholder} isBusy={pending !== null} onAsk={handleAsk} />
             <p className="mt-2 text-center text-xs text-muted-foreground">Other members can&apos;t see this chat. AI can be wrong, so check the sources.</p>
           </div>

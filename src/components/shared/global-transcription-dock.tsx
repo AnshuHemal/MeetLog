@@ -54,7 +54,9 @@ export function GlobalTranscriptionDock({ workspaceSlug }: GlobalTranscriptionDo
   // Starts closed on phones, where the open card would hide the page.
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const [isOpenChoice, setIsOpenChoice] = useState<boolean | null>(null);
-  const isMinimized = !(isOpenChoice ?? isDesktop);
+  // The question box of Ask AI fills the bottom, so the dock is a bar below it instead of covering "Send".
+  const isBar = pathname.endsWith("/ai-chat");
+  const isMinimized = !(isOpenChoice ?? (isDesktop && !isBar));
   const isTyping = useTextFieldFocused();
 
   // Poll for any active transcription jobs in this workspace
@@ -119,7 +121,7 @@ export function GlobalTranscriptionDock({ workspaceSlug }: GlobalTranscriptionDo
     <>
       <aside
         aria-label="Active transcription progress"
-        className={cn("shrink-0 lg:fixed lg:bottom-5 lg:right-5 lg:z-50", (isMeetingOpen || isTyping) && "max-lg:hidden")}
+        className={cn("shrink-0", !isBar && "lg:fixed lg:bottom-5 lg:right-5 lg:z-50", (isMeetingOpen || isTyping) && "max-lg:hidden")}
       >
         <AnimatePresence>
           <motion.div
@@ -127,7 +129,10 @@ export function GlobalTranscriptionDock({ workspaceSlug }: GlobalTranscriptionDo
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 20, scale: 0.95 }}
             transition={{ duration: 0.25, ease: "easeOut" }}
-            className="relative space-y-3 overflow-hidden border-t border-primary/25 bg-card/95 px-4 py-2 backdrop-blur-md lg:w-96 lg:rounded-2xl lg:border lg:p-4 lg:shadow-2xl"
+            className={cn(
+              "relative space-y-3 overflow-hidden border-t border-primary/25 bg-card/95 px-4 py-2 backdrop-blur-md",
+              !isBar && "lg:w-96 lg:rounded-2xl lg:border lg:p-4 lg:shadow-2xl",
+            )}
           >
             {/* Ambient Background Glow */}
             <div

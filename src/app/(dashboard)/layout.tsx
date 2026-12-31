@@ -47,7 +47,7 @@ export default async function DashboardLayout({
       </FadeIn>
 
       {}
-      <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-4 py-12">
+      <main className="relative z-10 flex-1 px-4 py-6 sm:p-6 sm:pt-8">
         {children}
       </main>
 

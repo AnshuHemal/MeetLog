@@ -14,6 +14,7 @@ interface SearchPageClientProps {
 }
 
 import { formatDurationHuman, formatSecondsToTime } from "@/lib/time-utils";
+import { cn } from "@/lib/utils";
 
 function escapeRegExp(string: string) {
   return string.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -80,7 +81,7 @@ export function SearchPageClient({ workspaceSlug, workspaceName }: SearchPageCli
         pageTitle="Global Search"
       />
 
-      <main className="max-w-4xl mx-auto w-full px-4 py-5 space-y-6 sm:px-6 sm:py-8">
+      <main className="@container/page w-full space-y-6 p-4 sm:p-6">
         {}
         <div className="space-y-4">
           <div className="relative">
@@ -139,14 +140,15 @@ export function SearchPageClient({ workspaceSlug, workspaceName }: SearchPageCli
               </div>
             )}
 
-            <div className="space-y-6">
+            {/* Meetings and what was said, next to each other. A single list has two columns. */}
+            <div className={cn("grid items-start gap-6", activeTab === "all" && results.meetings.length > 0 && results.segments.length > 0 && "@5xl/page:grid-cols-2")}>
               {}
               {(activeTab === "all" || activeTab === "meetings") && results.meetings.length > 0 && (
-                <div className="space-y-3">
+                <div className="min-w-0 space-y-3">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                     Matching Recordings
                   </h3>
-                  <div className="grid gap-3">
+                  <div className={cn("grid gap-3", (activeTab === "meetings" || results.segments.length === 0) && "@5xl/page:grid-cols-2")}>
                     {results.meetings.map((meeting) => (
                       <Link
                         key={meeting.id}
@@ -161,7 +163,7 @@ export function SearchPageClient({ workspaceSlug, workspaceName }: SearchPageCli
                             <h4 className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors truncate">
                               {highlightText(meeting.title, query)}
                             </h4>
-                            <p className="text-xs text-muted-foreground mt-0.5 truncate max-w-lg">
+                            <p className="text-xs text-muted-foreground mt-0.5 truncate">
                               {meeting.description
                                 ? highlightText(meeting.description, query)
                                 : "No description."}
@@ -183,11 +185,11 @@ export function SearchPageClient({ workspaceSlug, workspaceName }: SearchPageCli
 
               {}
               {(activeTab === "all" || activeTab === "segments") && results.segments.length > 0 && (
-                <div className="space-y-3">
+                <div className="min-w-0 space-y-3">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                     Transcripts & Conversations
                   </h3>
-                  <div className="space-y-2.5">
+                  <div className={cn("grid gap-3", (activeTab === "segments" || results.meetings.length === 0) && "@5xl/page:grid-cols-2")}>
                     {results.segments.map((seg) => (
                       <Link
                         key={seg.id}
@@ -220,7 +222,7 @@ export function SearchPageClient({ workspaceSlug, workspaceName }: SearchPageCli
         {!query.trim() && (
           <div className="rounded-2xl border border-border bg-card/40 p-6 space-y-4">
             <h3 className="text-sm font-bold text-foreground">💡 Search Tips & Tricks</h3>
-            <div className="grid gap-3 sm:grid-cols-2 text-xs text-muted-foreground">
+            <div className="grid gap-3 sm:grid-cols-2 @5xl/page:grid-cols-4 @5xl/page:gap-6 text-xs text-muted-foreground">
               <div className="space-y-1">
                 <p className="font-semibold text-foreground">Search by Keywords</p>
                 <p>Find specific sentences spoken, such as "pricing", "deadline", or "design".</p>

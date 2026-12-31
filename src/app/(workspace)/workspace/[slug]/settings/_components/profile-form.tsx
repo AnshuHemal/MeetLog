@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authClient } from "@/lib/auth-client";
 import { getInitials } from "@/lib/utils";
-import { SettingsForm } from "./settings-section";
+import { FieldGrid, ReadOnlyField, SettingsForm } from "./settings-section";
 
 const MAX_NAME_LENGTH = 80;
 
@@ -32,28 +32,29 @@ export function ProfileForm({ user }: { user: { name: string; email: string; ima
 
   return (
     <SettingsForm canSave={newName !== "" && newName !== savedName} isSaving={isSaving} onSave={save} hint="Everyone in your workspaces sees your name.">
-      <div className="flex items-end gap-4">
-        <Avatar className="size-14 shrink-0">
-          <AvatarImage src={user.image ?? undefined} alt="" />
-          <AvatarFallback className="text-base font-semibold">{getInitials(newName || user.email)}</AvatarFallback>
-        </Avatar>
-        <div className="min-w-0 flex-1 space-y-2">
-          <Label htmlFor="profile-name">Name</Label>
-          <Input
-            id="profile-name"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            maxLength={MAX_NAME_LENGTH}
-            autoComplete="name"
-            enterKeyHint="done"
-            className="h-11 text-base md:h-9 md:text-sm"
-          />
+      <FieldGrid>
+        <div className="flex min-w-0 items-end gap-4">
+          <Avatar className="size-14 shrink-0">
+            <AvatarImage src={user.image ?? undefined} alt="" />
+            <AvatarFallback className="text-base font-semibold">{getInitials(newName || user.email)}</AvatarFallback>
+          </Avatar>
+          <div className="min-w-0 flex-1 space-y-2">
+            <Label htmlFor="profile-name">Name</Label>
+            <Input
+              id="profile-name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              maxLength={MAX_NAME_LENGTH}
+              autoComplete="name"
+              enterKeyHint="done"
+              className="h-11 text-base md:h-9 md:text-sm"
+            />
+          </div>
         </div>
-      </div>
-      <div className="space-y-1">
-        <p className="text-sm font-medium text-foreground">Email</p>
-        <p className="text-sm text-muted-foreground wrap-anywhere">{user.email}</p>
-      </div>
+        <div className="flex min-w-0 flex-col justify-end">
+          <ReadOnlyField label="Email" value={user.email} />
+        </div>
+      </FieldGrid>
     </SettingsForm>
   );
 }
