@@ -79,7 +79,7 @@ export const HELP_TOPICS: HelpTopic[] = [
       },
       {
         question: "How do I save or print a transcript?",
-        answer: "Open the meeting and choose Export. You can save it as a Word document, a PDF or a Markdown file.",
+        answer: "Open the meeting and choose Export. You can save it as a Word document, a PDF or a Markdown file, with the transcript, the summary and the tasks.",
       },
     ],
   },

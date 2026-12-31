@@ -22,6 +22,10 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { escapeHtml } from "@/lib/meeting-export/html";
+import { createPdf } from "@/lib/meeting-export/pdf";
+import { buildTasksHtml, buildTasksMarkdown } from "@/lib/meeting-export/tasks";
+import type { Task } from "@/lib/tasks/types";
 import { formatSecondsToTime, formatDurationHuman } from "@/lib/time-utils";
 
 interface Segment {
@@ -30,13 +34,6 @@ interface Segment {
   startTime: number;
   endTime: number;
   text: string;
-}
-
-interface ActionItem {
-  id: string;
-  taskDescription: string;
-  assigneeName: string | null;
-  status: string;
 }
 
 interface Chapter {
@@ -58,20 +55,10 @@ interface MeetingExportModalProps {
     summaryMarkdown: string | null;
   };
   segments: Segment[];
-  actionItems: ActionItem[];
+  actionItems: Task[];
   speakerMap: Record<string, string>;
   chapters?: Chapter[];
   workspaceName?: string;
-}
-
-function escapeHtml(str: string): string {
-  if (!str) return "";
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
 }
 
 function formatInline(text: string): string {
@@ -139,7 +126,7 @@ function renderCleanSummaryHtml(
       html += `<h2 class="pdf-slice-item" style="color:#0f172a; font-size:14pt; margin:22px 0 10px 0; font-weight:700; font-family:'Poppins',sans-serif;">${escapeHtml(trimmed.slice(2))}</h2>\n`;
     } else if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
       if (!inList) {
-        html += '<ul style="margin: 8px 0 12px 24px; padding:0; color:#334155; line-height:1.6; font-family:\'Poppins\',sans-serif;">\n';
+        html += '<ul style="margin: 8px 0 12px 24px; padding:0; color:#334155; line-height:1.6; font-size:10.5pt; font-family:\'Poppins\',sans-serif;">\n';
         inList = true;
       }
       html += `<li class="pdf-slice-item" style="margin-bottom: 6px; font-family:'Poppins',sans-serif;">${formatInline(escapeHtml(trimmed.slice(2)))}</li>\n`;
@@ -172,18 +159,7 @@ export function MeetingExportModal({
   const [fileName, setFileName] = useState("");
   const [selectedFormat, setSelectedFormat] = useState<"doc" | "pdf" | "md">("doc");
   const [isGenerating, setIsGenerating] = useState(false);
-
-  // Pre-load Poppins font for modern PDF rendering
-  useEffect(() => {
-    if (!document.getElementById("google-font-poppins")) {
-      const link = document.createElement("link");
-      link.id = "google-font-poppins";
-      link.rel = "stylesheet";
-      link.href =
-        "https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap";
-      document.head.appendChild(link);
-    }
-  }, []);
+  const [pdfProgress, setPdfProgress] = useState("");
 
   // Initialize prefilled clean filename when modal opens
   useEffect(() => {
@@ -317,6 +293,14 @@ export function MeetingExportModal({
             ${summaryHtml}
           </div>
         </div>
+        ${actionItems.length > 0 ? `
+        <!-- SECTION 3: TASKS -->
+        <div style="margin-top: 24px;">
+          <h2 style="color: #0f172a; font-size: 13pt; font-weight: 600; font-family: 'Poppins', sans-serif; border-bottom: 2px solid #0f172a; padding-bottom: 5px; margin-bottom: 14px;">
+            3. Tasks
+          </h2>
+          ${buildTasksHtml(actionItems)}
+        </div>` : ""}
       </body>
       </html>
     `;
@@ -341,6 +325,8 @@ export function MeetingExportModal({
     md += `---\n\n`;
     md += `## 2. Meeting Summary\n\n`;
     md += `${meeting.summaryMarkdown || "No executive summary available."}\n`;
+
+    if (actionItems.length > 0) md += `\n---\n\n## 3. Tasks\n\n${buildTasksMarkdown(actionItems)}`;
 
     return md;
   };
@@ -405,6 +391,16 @@ export function MeetingExportModal({
         <div>
           ${summaryHtml}
         </div>
+        ${actionItems.length > 0 ? `
+        <!-- SECTION 3: TASKS -->
+        <div class="pdf-slice-item" style="margin-top: 24px;">
+          <h2 style="color: #0f172a; font-size: 13pt; font-weight: 600; font-family: 'Poppins', sans-serif; border-bottom: 2px solid #0f172a; padding-bottom: 5px; margin-bottom: 14px;">
+            3. Tasks
+          </h2>
+        </div>
+        <div>
+          ${buildTasksHtml(actionItems)}
+        </div>` : ""}
       </div>
     `;
   };
@@ -420,169 +416,14 @@ export function MeetingExportModal({
 
     if (selectedFormat === "pdf") {
       setIsGenerating(true);
+      setPdfProgress("Generating PDF...");
       try {
-        const html2canvas = (await import("html2canvas")).default;
-        const { jsPDF } = await import("jspdf");
-
-        // Ensure Poppins font is loaded before rendering canvas
-        try {
-          await document.fonts.load("400 12pt Poppins");
-          await document.fonts.load("500 12pt Poppins");
-          await document.fonts.load("600 12pt Poppins");
-          await document.fonts.load("700 16pt Poppins");
-          await document.fonts.ready;
-        } catch {}
-
-        const printDocHtml = buildPdfDocumentHtml();
-
-        // 1. Create temporary container
-        const container = document.createElement("div");
-        container.id = "pdf-direct-export";
-        container.style.position = "fixed";
-        container.style.left = "0px";
-        container.style.top = "0px";
-        container.style.width = "780px";
-        container.style.zIndex = "-1000";
-        container.style.backgroundColor = "#ffffff";
-        container.style.color = "#0f172a";
-        container.style.pointerEvents = "none";
-        container.innerHTML = printDocHtml;
-        document.body.appendChild(container);
-
-        // Measure true item boundaries using getBoundingClientRect relative to container
-        const containerRect = container.getBoundingClientRect();
-        const itemNodes = Array.from(container.querySelectorAll(".pdf-slice-item")) as HTMLElement[];
-        const items = itemNodes.map((el) => {
-          const rect = el.getBoundingClientRect();
-          const top = Math.round((rect.top - containerRect.top) * 2);
-          const bottom = Math.round((rect.bottom - containerRect.top) * 2);
-          const isForcedBreak = el.getAttribute("data-break") === "true";
-          return { top, bottom, isForcedBreak };
-        });
-
-        // 2. Render to high-resolution canvas
-        const canvas = await html2canvas(container, {
-          scale: 2,
-          useCORS: true,
-          logging: false,
-          backgroundColor: "#ffffff",
-          onclone: (clonedDoc: Document) => {
-            // Strip external stylesheets with modern "lab()" colors while preserving Poppins font
-            const styles = clonedDoc.querySelectorAll("style, link[rel='stylesheet']");
-            styles.forEach((el) => {
-              if (el.id === "google-font-poppins") return;
-              const href = el.getAttribute("href") || "";
-              if (href.includes("fonts.googleapis.com") || href.includes("fonts.gstatic.com")) return;
-              el.remove();
-            });
-
-            clonedDoc.documentElement.style.backgroundColor = "#ffffff";
-            clonedDoc.documentElement.style.color = "#0f172a";
-            clonedDoc.body.style.backgroundColor = "#ffffff";
-            clonedDoc.body.style.color = "#0f172a";
-
-            const target = clonedDoc.getElementById("pdf-direct-export");
-            if (target) {
-              target.style.position = "static";
-              target.style.zIndex = "1";
-              target.style.visibility = "visible";
-              target.style.opacity = "1";
-            }
-          },
-        });
-
-        document.body.removeChild(container);
-
-        // 3. Slice canvas into A4 pages cleanly avoiding cutting text in half
-        const pdf = new jsPDF({
-          orientation: "portrait",
-          unit: "mm",
-          format: "a4",
-        });
-
-        const pageWidth = 210;
-        const pageHeight = 297;
-        const margin = 16; // 16mm margins on all 4 sides
-        const contentWidth = pageWidth - margin * 2; // 178mm
-        const maxContentHeight = pageHeight - margin * 2; // 265mm
-
-        const canvasWidth = canvas.width;
-        const canvasHeight = canvas.height;
-        const pxPerMm = canvasWidth / contentWidth;
-        const maxPageHeightPx = maxContentHeight * pxPerMm;
-
-        let renderedHeightPx = 0;
-        let pageIndex = 0;
-
-        while (renderedHeightPx < canvasHeight) {
-          if (pageIndex > 0) {
-            pdf.addPage();
-          }
-
-          let targetEndPx = renderedHeightPx + maxPageHeightPx;
-
-          if (targetEndPx < canvasHeight) {
-            // Check if any forced break exists on this page
-            const forcedItem = items.find(
-              (it) => it.isForcedBreak && it.top > renderedHeightPx + 40 && it.top <= targetEndPx
-            );
-            if (forcedItem) {
-              targetEndPx = forcedItem.top;
-            } else {
-              // Find all items that cross targetEndPx on this page
-              const straddled = items.filter(
-                (it) => it.top >= renderedHeightPx && it.top < targetEndPx && it.bottom > targetEndPx
-              );
-              if (straddled.length > 0) {
-                // Pick the earliest straddled item
-                straddled.sort((a, b) => a.top - b.top);
-                // Snap cleanly above it with a 6px buffer
-                targetEndPx = Math.max(renderedHeightPx + 60, straddled[0].top - 6);
-              }
-            }
-          } else {
-            targetEndPx = canvasHeight;
-          }
-
-          const sliceHeightPx = targetEndPx - renderedHeightPx;
-
-          if (sliceHeightPx > 0) {
-            const pageCanvas = document.createElement("canvas");
-            pageCanvas.width = canvasWidth;
-            pageCanvas.height = sliceHeightPx;
-            const pageCtx = pageCanvas.getContext("2d");
-
-            if (pageCtx) {
-              pageCtx.fillStyle = "#ffffff";
-              pageCtx.fillRect(0, 0, canvasWidth, sliceHeightPx);
-              pageCtx.drawImage(
-                canvas,
-                0,
-                renderedHeightPx,
-                canvasWidth,
-                sliceHeightPx,
-                0,
-                0,
-                canvasWidth,
-                sliceHeightPx
-              );
-
-              const sliceImgData = pageCanvas.toDataURL("image/jpeg", 0.95);
-              const sliceHeightMm = sliceHeightPx / pxPerMm;
-
-              pdf.addImage(sliceImgData, "JPEG", margin, margin, contentWidth, sliceHeightMm);
-            }
-          }
-
-          renderedHeightPx = targetEndPx;
-          pageIndex++;
-        }
-
-        // 4. Directly trigger download of the PDF file!
+        const pdf = await createPdf(buildPdfDocumentHtml(), (page, pages) => setPdfProgress(`Page ${page} of ${pages}...`));
         pdf.save(`${sanitizedName}.pdf`);
         onClose();
       } catch (err) {
         console.error("PDF export error:", err);
+        toast.error("The PDF could not be created. Please try again, or save it as a Word document.");
       } finally {
         setIsGenerating(false);
       }
@@ -688,7 +529,7 @@ export function MeetingExportModal({
                 Export Meeting Document
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                Download a structured document with full timestamped transcripts and final summary for AI MoM generation.
+                The full transcript with times, the summary and the tasks in one document.
               </DialogDescription>
             </div>
           </div>
@@ -816,7 +657,7 @@ export function MeetingExportModal({
               {isGenerating ? (
                 <>
                   <Loader2 className="size-3.5 animate-spin" />
-                  <span>Generating PDF...</span>
+                  <span>{pdfProgress}</span>
                 </>
               ) : (
                 <>
