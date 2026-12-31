@@ -10,7 +10,14 @@ export const siteConfig = {
 
   url: process.env.NEXT_PUBLIC_APP_URL ?? "https://meetlog--web.vercel.app",
 
-  ogImage: "/og.png",
+  /** Next to links in chats and social networks. Drawn by `npm run og:image`. */
+  ogImage: {
+    url: "/og.png",
+    width: 1200,
+    height: 630,
+    type: "image/png",
+    alt: "MeetLog turns hours of meetings into minutes of reading",
+  },
 
   titleTemplate: "%s | MeetLog",
 

@@ -14,6 +14,7 @@
     "db:reset": "prisma migrate reset",
     "gdrive:token": "node scripts/get-gdrive-token.mjs",
     "pwa:assets": "node scripts/generate-pwa-assets.mjs",
+    "og:image": "node scripts/generate-og-image.mjs",
     "push:key": "node scripts/generate-push-key.mjs",
     "postinstall": "prisma generate"
   },

@@ -14,6 +14,7 @@ export const metadata: Metadata = {
     title: `Sign up free`,
     description: `Create your free ${siteConfig.name} account. No credit card required.`,
     url: `${siteConfig.url}/signup`,
+    images: [siteConfig.ogImage],
   },
 };
 

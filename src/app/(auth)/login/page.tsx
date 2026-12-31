@@ -15,6 +15,7 @@ export const metadata: Metadata = {
     title: `Log in`,
     description: `Log in to your ${siteConfig.name} account.`,
     url: `${siteConfig.url}/login`,
+    images: [siteConfig.ogImage],
   },
 };
 
