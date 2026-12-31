@@ -12,7 +12,6 @@ const SEGMENT_LABELS: Record<string, string> = {
   settings: "Settings",
   upload: "Upload Meeting",
   meetings: "Meetings",
-  provisioner: "Key Provisioner",
 };
 
 function derivePageTitle(pathname: string, slug: string): string {

@@ -1,11 +1,5 @@
 import axios from "axios";
-import {
-  waitForAvailableKey,
-  reportKeySuccess,
-  reportKeyRateLimit,
-  reportKeyExhausted,
-  parseGoogleRetryDelay,
-} from "./key-pool";
+import { isKeyProblem, parseGoogleRetryDelay, rejectKey, restKey, takeKey, type ApiKey } from "./api-keys";
 import { formatSecondsToTime } from "./time-utils";
 
 export interface GeneratedMeetingInsights {
@@ -72,79 +66,59 @@ export const TEXT_MODELS = [
   { name: "gemini-3.6-flash", thinkingLevel: "low", timeoutMs: 90_000 },
 ];
 
-/**
- * Central execution engine for Gemini LLM calls with multi-key pool rotation and multi-model failover.
- * If allowWaiting is false, immediately throws when all keys are rate-limited instead of waiting in a 30s loop!
- */
-async function callGeminiWithPool(
-  promptText: string,
-  isJson: boolean = false,
-  temperature: number = 0.2,
-  excludedKeyIds: string[] = [],
-  allowWaiting: boolean = false,
-  thinking?: "minimal"
-): Promise<string> {
-  const { getAvailableKey, waitForAvailableKey } = await import("./key-pool");
+/** Keys on which every model failed for another reason than the key, before giving up. */
+const MAX_FAILED_KEYS = 3;
 
-  let keySelection = null;
-  if (allowWaiting) {
-    keySelection = await waitForAvailableKey("GEMINI", excludedKeyIds, 30000);
-  } else {
-    keySelection = await getAvailableKey("GEMINI", excludedKeyIds);
-  }
+interface AskOptions {
+  isJson?: boolean;
+  temperature?: number;
+  thinking?: "minimal";
+}
 
-  if (!keySelection) {
-    throw new Error("All Gemini API keys are currently rate-limited or exhausted.");
-  }
+/** Asks for one answer. Moves on to the next model or key by itself, and never waits for one. */
+async function askGemini(prompt: string, { isJson = false, temperature = 0.2, thinking }: AskOptions): Promise<string> {
+  const triedKeys: ApiKey[] = [];
+  let failedKeys = 0;
 
-  const { id: keyId, key: apiKey } = keySelection;
+  for (let key = takeKey("GEMINI"); key && failedKeys < MAX_FAILED_KEYS; key = takeKey("GEMINI", triedKeys)) {
+    triedKeys.push(key);
+    let isKeyAtFault = false;
 
-  for (const { name: modelName, thinkingLevel, timeoutMs } of TEXT_MODELS) {
-    try {
-      const generateUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
-      const payload: any = {
-        contents: [{ parts: [{ text: promptText }] }],
-        generationConfig: {
-          temperature,
-          thinkingConfig: { thinkingLevel: thinking ?? thinkingLevel },
-        },
-      };
+    for (const model of TEXT_MODELS) {
+      try {
+        const { status, data } = await axios.post(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model.name}:generateContent`,
+          {
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature,
+              thinkingConfig: { thinkingLevel: thinking ?? model.thinkingLevel },
+              ...(isJson && { responseMimeType: "application/json" }),
+            },
+          },
+          {
+            headers: { "Content-Type": "application/json", "x-goog-api-key": key.value },
+            timeout: model.timeoutMs,
+            validateStatus: () => true,
+          },
+        );
+        const text = status === 200 && data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (text) return text.trim();
 
-      if (isJson) {
-        payload.generationConfig.responseMimeType = "application/json";
+        const answer = JSON.stringify(data ?? "");
+        isKeyAtFault = status === 429 || isKeyProblem(status, answer);
+        if (status === 429) restKey(key, parseGoogleRetryDelay(answer));
+        else if (isKeyAtFault) rejectKey(key, answer);
+        else console.warn(`[GEMINI] ${model.name} gave no answer (HTTP ${status}).`);
+      } catch (error) {
+        console.warn(`[GEMINI] ${model.name} could not be reached: ${error instanceof Error ? error.message : error}`);
       }
-
-      const res = await axios.post(generateUrl, payload, {
-        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-        timeout: timeoutMs,
-        validateStatus: () => true,
-      });
-
-      if (res.status === 200) {
-        const text = res.data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (text) {
-          await reportKeySuccess(keyId);
-          return text.trim();
-        }
-      } else if (res.status === 429) {
-        const retrySecs = parseGoogleRetryDelay(JSON.stringify(res.data));
-        await reportKeyRateLimit(keyId, retrySecs, JSON.stringify(res.data));
-        return callGeminiWithPool(promptText, isJson, temperature, [...excludedKeyIds, keyId], allowWaiting, thinking);
-      } else if (res.status === 402 || res.status === 403) {
-        await reportKeyExhausted(keyId, JSON.stringify(res.data));
-        return callGeminiWithPool(promptText, isJson, temperature, [...excludedKeyIds, keyId], allowWaiting, thinking);
-      }
-    } catch (err: any) {
-      if (err.message?.includes("429") || err.message?.includes("quota")) {
-        const retrySecs = parseGoogleRetryDelay(err.message);
-        await reportKeyRateLimit(keyId, retrySecs, err.message);
-        return callGeminiWithPool(promptText, isJson, temperature, [...excludedKeyIds, keyId], allowWaiting, thinking);
-      }
+      if (isKeyAtFault) break;
     }
+    if (!isKeyAtFault) failedKeys++;
   }
 
-  // If all models failed on this key, rotate to next key
-  return callGeminiWithPool(promptText, isJson, temperature, [...excludedKeyIds, keyId], allowWaiting, thinking);
+  throw new Error("Gemini did not answer with any of the API keys.");
 }
 
 export async function generateMeetingInsights(
@@ -172,14 +146,14 @@ ${transcriptText}
 `;
 
   try {
-    const textResult = await callGeminiWithPool(prompt, true, 0.2);
+    const textResult = await askGemini(prompt, { isJson: true });
     return cleanParseJson<GeneratedMeetingInsights>(textResult, {
       summary: "Executive summary was synthesized from the discussion.",
       topics: ["General Discussion"],
       actionItems: [],
     });
   } catch (error: any) {
-    console.error("Error generating insights from Gemini pool:", error.message);
+    console.error("Error generating insights with Gemini:", error.message);
     return {
       summary: "## Meeting Summary\nDiscussion recorded and transcribed successfully.",
       topics: ["Meeting"],
@@ -382,11 +356,11 @@ ${formattedTranscript}
 `;
 
   try {
-    const textResult = await callGeminiWithPool(prompt, true, 0.2);
+    const textResult = await askGemini(prompt, { isJson: true });
     const parsed = cleanParseJson<GeneratedMeetingChapter[]>(textResult, []);
     return normalizeMeetingChapters(parsed, effectiveDuration > 0 ? effectiveDuration : undefined);
   } catch (error: any) {
-    console.error("Error generating chapters from Gemini pool:", error.message);
+    console.error("Error generating chapters with Gemini:", error.message);
     return normalizeMeetingChapters([], effectiveDuration > 0 ? effectiveDuration : undefined);
   }
 }
@@ -409,9 +383,9 @@ Return ONLY the body content of the email draft with clean formatting (Greeting,
 `;
 
   try {
-    return await callGeminiWithPool(prompt, false, 0.3);
+    return await askGemini(prompt, { temperature: 0.3 });
   } catch (error: any) {
-    console.error("Error generating email from Gemini pool:", error.message);
+    console.error("Error generating email with Gemini:", error.message);
     return `Subject: Follow-up: ${title}\n\nHi Team,\n\nHere is a summary of our recent discussion:\n\n${summary}\n\nBest regards.`;
   }
 }
@@ -433,7 +407,7 @@ ${segmentList}
 `;
 
   try {
-    const textResult = await callGeminiWithPool(prompt, true, 0.1);
+    const textResult = await askGemini(prompt, { isJson: true, temperature: 0.1 });
     return cleanParseJson<SegmentSentimentResult[]>(textResult, []);
   } catch {
     return segments.map((s) => ({ id: s.id, sentiment: "neutral" }));
@@ -446,7 +420,7 @@ ${segmentList}
  */
 export async function generateGeminiJson<T>(promptText: string, fallback: T): Promise<T> {
   try {
-    return cleanParseJson(await callGeminiWithPool(promptText, true, 0.2, [], false, "minimal"), fallback);
+    return cleanParseJson(await askGemini(promptText, { isJson: true, thinking: "minimal" }), fallback);
   } catch (error) {
     console.warn("[GEMINI] No JSON answer:", error instanceof Error ? error.message : error);
     return fallback;

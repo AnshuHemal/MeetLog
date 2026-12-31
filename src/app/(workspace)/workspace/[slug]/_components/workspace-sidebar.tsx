@@ -21,23 +21,17 @@ import { getWorkspaceNav, isNavItemActive, type NavItem, type ShellUser } from "
 interface WorkspaceSidebarProps {
   workspace: { id: string; name: string; slug: string; logo: string | null };
   userWorkspaces: { id: string; name: string; slug: string }[];
-  isAppAdmin: boolean;
   user: ShellUser;
 }
 
-export function WorkspaceSidebar({
-  workspace,
-  userWorkspaces,
-  isAppAdmin,
-  user,
-}: WorkspaceSidebarProps) {
+export function WorkspaceSidebar({ workspace, userWorkspaces, user }: WorkspaceSidebarProps) {
   const pathname = usePathname();
   const { canInstall, install } = usePwa();
   const [showLogoutModal, setShowLogoutModal] = useState(false);
 
-  const nav = getWorkspaceNav(workspace.slug, isAppAdmin);
+  const nav = getWorkspaceNav(workspace.slug);
   const mainItems = [nav.home, nav.upload, nav.meetings, nav.askAi, nav.analytics];
-  const settingsItems = [nav.settings, nav.vocabulary, nav.apiKeys].filter((item): item is NavItem => item !== null);
+  const settingsItems = [nav.settings, nav.vocabulary];
 
   const renderItem = (item: NavItem) => (
     <Link

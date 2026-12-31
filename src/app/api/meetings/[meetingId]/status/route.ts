@@ -90,7 +90,7 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
 
     if (jobDetails.job_state === "Failed") {
       const errMsg = jobDetails.error_message || "Sarvam job failed";
-      console.warn(`[STATUS] Job ${meeting.sarvamJobId} failed on Sarvam: ${errMsg}. Attempting failover to next key...`);
+      console.warn(`[STATUS] Job ${meeting.sarvamJobId} failed on Sarvam: ${errMsg}. Trying again...`);
 
       const outcome = await restartOrFailSarvamJob(meetingId, errMsg);
       if (outcome === "failed") {
@@ -98,7 +98,7 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
       }
       return NextResponse.json({
         status: "TRANSCRIBING",
-        progressMessage: "API key exhausted. Rotated to next key in pool and resumed transcription...",
+        progressMessage: "Sarvam AI had a problem. Transcribing again...",
       });
     }
 

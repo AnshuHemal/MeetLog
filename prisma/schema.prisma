@@ -379,42 +379,6 @@ model WorkspaceVocabulary {
   @@map("workspace_vocabularies")
 }
 
-model ApiKeyPool {
-  id               String    @id @default(cuid())
-  provider         String    // "SARVAM" | "GROQ" | "OPENAI" | "GEMINI"
-  key              String    @db.Text
-  label            String?
-  status           String    @default("ACTIVE") // "ACTIVE" | "RATE_LIMITED" | "EXHAUSTED" | "DISABLED"
-  rateLimitResetAt DateTime?
-  usageCount       Int       @default(0)
-  errorCount       Int       @default(0)
-  lastUsedAt       DateTime?
-  lastError        String?   @db.Text
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
-
-  provisionedAccounts SarvamProvisionedAccount[]
-
-  @@index([provider, status])
-  @@map("api_key_pools")
-}
-
-model SarvamProvisionedAccount {
-  id            String   @id @default(cuid())
-  email         String   @unique
-  password      String   @db.Text
-  apiKeyPoolId  String?
-  status        String   @default("PROVISIONED") // "PROVISIONED" | "ACTIVE" | "EXPIRED" | "FAILED"
-  lastError     String?  @db.Text
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  apiKeyPool ApiKeyPool? @relation(fields: [apiKeyPoolId], references: [id], onDelete: SetNull)
-
-  @@index([status])
-  @@map("sarvam_provisioned_accounts")
-}
-
 /// A phone or browser that may receive notifications, as registered with its push service.
 model PushSubscription {
   id        String   @id @default(cuid())

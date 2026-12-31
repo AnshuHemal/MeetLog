@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Building2, HardDrive, KeyRound, Trash2, UserRound } from "lucide-react";
-import { isAppAdmin } from "@/lib/access";
+import { Building2, KeyRound, Trash2, UserRound } from "lucide-react";
 import { planAccountDeletion } from "@/lib/deletion/account";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
@@ -10,7 +9,6 @@ import { DeleteAccount } from "./_components/delete-account";
 import { DeleteWorkspace } from "./_components/delete-workspace";
 import { PasswordForm } from "./_components/password-form";
 import { ProfileForm } from "./_components/profile-form";
-import { RecordingStorage } from "./_components/recording-storage";
 import { SettingsSection } from "./_components/settings-section";
 import { WorkspaceForm } from "./_components/workspace-form";
 
@@ -54,21 +52,10 @@ export default async function SettingsPage({ params }: SettingsPageProps) {
               otherSignIns={signIns.flatMap((id) => SIGN_IN_NAMES[id] ?? [])}
             />
           </SettingsSection>
-          {isAppAdmin(user) && (
-            <SettingsSection
-              order={2}
-              icon={<HardDrive className="size-5" />}
-              title="Recording storage"
-              description="The Google Drive account that keeps all recordings. Only you see this, as the administrator."
-              isWide
-            >
-              <RecordingStorage />
-            </SettingsSection>
-          )}
-          <SettingsSection order={3} icon={<Building2 className="size-5" />} title="Workspace" description="The place where your meetings are.">
+          <SettingsSection order={2} icon={<Building2 className="size-5" />} title="Workspace" description="The place where your meetings are.">
             <WorkspaceForm slug={slug} name={workspace.name} canRename={role === "OWNER" || role === "ADMIN"} />
           </SettingsSection>
-          <SettingsSection order={4} icon={<Trash2 className="size-5" />} title="Delete" description="Gone for good. We cannot bring it back." isDangerous>
+          <SettingsSection order={3} icon={<Trash2 className="size-5" />} title="Delete" description="Gone for good. We cannot bring it back." isDangerous>
             {role === "OWNER" && (
               <DeleteWorkspace slug={slug} name={workspace.name} meetings={workspace._count.meetings} otherPeople={workspace._count.members - 1} />
             )}

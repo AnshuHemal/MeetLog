@@ -1,13 +1,15 @@
 import { setMaxListeners } from "events";
 import axios from "axios";
 import {
-  getAllActiveKeys,
+  countReadyKeys,
+  isKeyProblem,
   parseGoogleRetryDelay,
-  reportKeyExhausted,
-  reportKeyRateLimit,
-  reportKeySuccess,
-  type KeyPoolSelection,
-} from "./key-pool";
+  rejectKey,
+  requireApiKeys,
+  restKey,
+  takeKey,
+  type ApiKey,
+} from "./api-keys";
 import { splitSpeechAudio, type SpeechChunk } from "./audio-slicer";
 import { prisma } from "./prisma";
 import { addMeetingLog } from "./pipeline-logger";
@@ -68,7 +70,7 @@ async function downloadAudioBuffer(audioUrl: string, meetingId?: string): Promis
     const buffer = await downloadGoogleDriveFile(audioUrl);
     const sample = buffer.subarray(0, 64).toString("utf8").toLowerCase();
     if (sample.includes("<!doctype html") || sample.includes("<html")) {
-      throw new Error("Google Drive download returned an HTML error page. Please connect Google Drive again in Settings.");
+      throw new Error("Google Drive download returned an HTML error page.");
     }
     if (meetingId) {
       addMeetingLog(meetingId, "success", "GDRIVE", `Audio downloaded successfully (${(buffer.byteLength / (1024 * 1024)).toFixed(1)} MB).`);
@@ -171,20 +173,18 @@ async function transcribeChunk(
 ): Promise<SpeechUnit[]> {
   let failures = 0;
   let waitedMs = 0;
-  let turn = chunk.index;
   let partial: SpeechUnit[] | null = null;
 
-  const pickKey = async (): Promise<KeyPoolSelection> => {
+  const pickKey = async (): Promise<ApiKey> => {
     for (;;) {
       signal.throwIfAborted();
-      const keys = await getAllActiveKeys("GEMINI");
-      // Chunks start on different keys, so parallel requests do not all hit the same limit.
-      if (keys.length > 0) return keys[turn++ % keys.length];
+      const key = takeKey("GEMINI");
+      if (key) return key;
       if (waitedMs >= MAX_KEY_WAIT_MS) {
-        throw new Error("No Gemini API key became available. Add a key or try again in a few minutes.");
+        throw new Error("Google Gemini is too busy right now. Please try again in a few minutes.");
       }
       if (waitedMs === 0) {
-        addMeetingLog(meetingId, "info", "KEY_POOL", `${label} -> All Gemini keys are cooling down. Waiting...`);
+        addMeetingLog(meetingId, "info", "GEMINI", `${label} -> Google Gemini is busy. Waiting...`);
       }
       await sleep(5_000, signal);
       waitedMs += 5_000;
@@ -196,8 +196,7 @@ async function transcribeChunk(
     const model = SPEECH_MODELS[failures % SPEECH_MODELS.length];
 
     try {
-      const units = await requestTranscription(model, chunk, dictionary, key.key, signal);
-      await reportKeySuccess(key.id);
+      const units = await requestTranscription(model, chunk, dictionary, key.value, signal);
 
       const lastEnd = (list: SpeechUnit[]) => list[list.length - 1]?.end ?? 0;
       const endsEarly = units.length > 0 && chunk.durationSeconds - lastEnd(units) > SUSPICIOUS_GAP_SECONDS;
@@ -211,17 +210,15 @@ async function transcribeChunk(
     } catch (error: any) {
       signal.throwIfAborted();
       const status = error instanceof GeminiRequestError ? error.status : 0;
-      const isInvalidKey =
-        status === 401 || status === 402 || status === 403 || (status === 400 && /api key/i.test(error.message));
 
       if (status === 429) {
-        await reportKeyRateLimit(key.id, parseGoogleRetryDelay(error.message), error.message);
-        addMeetingLog(meetingId, "warning", "KEY_FAILOVER", `${label} -> Key hit its rate limit. Trying another key...`);
+        restKey(key, parseGoogleRetryDelay(error.message));
+        addMeetingLog(meetingId, "warning", "GEMINI", `${label} -> A Gemini key has reached its limit. Trying the next one...`);
         continue;
       }
-      if (isInvalidKey) {
-        await reportKeyExhausted(key.id, error.message);
-        addMeetingLog(meetingId, "error", "KEY_EXHAUSTED", `${label} -> Key was rejected. Trying another key...`);
+      if (isKeyProblem(status, error.message)) {
+        rejectKey(key, error.message);
+        addMeetingLog(meetingId, "warning", "GEMINI", `${label} -> A Gemini key does not work. Trying the next one...`);
         continue;
       }
 
@@ -259,17 +256,17 @@ export async function transcribeMeetingWithGemini(
     prisma.meeting.update({ where: { id: meetingId }, data: { progressMessage } }).catch(() => {});
 
   try {
+    requireApiKeys("GEMINI", "Google Gemini is not set up yet, so it cannot transcribe anything.");
     const media = await downloadAudioBuffer(audioUrl, meetingId);
     signal.throwIfAborted();
     addMeetingLog(meetingId, "audio", "SLICER", `Download finished at ${elapsed()}. Preparing speech audio...`);
     await setProgress("Preparing speech audio...");
 
     const { chunks, totalSeconds } = await splitSpeechAudio(media, CHUNK_OPTIONS, signal);
-    const keys = await getAllActiveKeys("GEMINI");
     const concurrency = Math.min(
       chunks.length,
       MAX_PARALLEL_CHUNKS,
-      Math.max(1, keys.length) * MAX_CHUNKS_PER_KEY
+      Math.max(1, countReadyKeys("GEMINI")) * MAX_CHUNKS_PER_KEY
     );
     addMeetingLog(
       meetingId,

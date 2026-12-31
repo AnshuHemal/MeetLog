@@ -13,12 +13,11 @@ import { LogoutConfirmationModal } from "@/components/shared/logout-confirmation
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { cn, getInitials } from "@/lib/utils";
-import { getWorkspaceNav, isNavItemActive, type NavItem, type ShellUser } from "./workspace-nav";
+import { getWorkspaceNav, isNavItemActive, type ShellUser } from "./workspace-nav";
 
 interface MobileMenuSheetProps {
   workspace: { name: string; slug: string };
   userWorkspaces: { id: string; name: string; slug: string }[];
-  isAppAdmin: boolean;
   user: ShellUser;
 }
 
@@ -31,7 +30,7 @@ const THEMES = [
 const ROW_CLASS = "flex min-h-12 w-full items-center gap-3 px-4 text-left text-sm font-medium text-foreground active:bg-muted";
 
 /** Everything that does not fit in the tab bar. Drag it down or tap outside to close it. */
-export function MobileMenuSheet({ workspace, userWorkspaces, isAppAdmin, user }: MobileMenuSheetProps) {
+export function MobileMenuSheet({ workspace, userWorkspaces, user }: MobileMenuSheetProps) {
   const pathname = usePathname();
   const { isOpen, setIsOpen } = useMobileMenu();
   const { canInstall, install } = usePwa();
@@ -39,10 +38,8 @@ export function MobileMenuSheet({ workspace, userWorkspaces, isAppAdmin, user }:
   const [showWorkspaces, setShowWorkspaces] = useState(false);
   const [showLogout, setShowLogout] = useState(false);
 
-  const nav = getWorkspaceNav(workspace.slug, isAppAdmin);
-  const tiles = [nav.analytics, nav.search, nav.vocabulary, nav.settings, nav.apiKeys].filter(
-    (item): item is NavItem => item !== null,
-  );
+  const nav = getWorkspaceNav(workspace.slug);
+  const tiles = [nav.analytics, nav.search, nav.vocabulary, nav.settings];
 
   function closeAnd(action: () => void) {
     setIsOpen(false);
@@ -100,8 +97,7 @@ export function MobileMenuSheet({ workspace, userWorkspaces, isAppAdmin, user }:
               initial="hidden"
               animate="visible"
               variants={{ visible: { transition: { staggerChildren: 0.035 } } }}
-              // Four tiles in rows of three would leave one alone
-              className={cn("grid gap-2", tiles.length === 4 ? "grid-cols-2" : "grid-cols-3")}
+              className="grid grid-cols-2 gap-2"
             >
               {tiles.map((item) => {
                 const isActive = isNavItemActive(pathname, item);

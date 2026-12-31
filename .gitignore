@@ -34,11 +34,11 @@ dist/
 .env.development
 .env.test
 .env.production
-sarvam_provisioner/.env
+# A removed tool. Where the folder still exists, its settings and logs contain keys.
+sarvam_provisioner/
 
-# Exceptions: Allow tracking template/example files
+# Exception: Allow tracking template/example files
 !.env.example
-!sarvam_provisioner/.env.example
 
 # ─── Logs & Diagnostics ──────────────────────────────────────────────────────
 logs/
@@ -48,7 +48,6 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
-sarvam_provisioner/logs/
 status-debug.log
 
 # ─── Testing & Browser Automation Artifacts ──────────────────────────────────

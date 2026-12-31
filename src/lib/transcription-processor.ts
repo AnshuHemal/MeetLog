@@ -7,6 +7,7 @@ import {
   parseMultiPartSarvamJob,
   SarvamTranscriptSegment,
 } from "@/lib/sarvam";
+import { countReadyKeys, NotSetUpError } from "@/lib/api-keys";
 import { loadWords } from "@/lib/dictionary/server";
 import { transcribeMeetingWithGemini } from "@/lib/gemini-transcribe";
 import { loadSpeakerNames } from "@/lib/meeting-details/server";
@@ -218,6 +219,11 @@ export async function processCompletedTranscription(meetingId: string) {
     lease.stopRenewing();
     if (!(await lease.isCurrent())) return;
 
+    if (error instanceof NotSetUpError) {
+      await markAsFailed(meetingId, error.message);
+      return;
+    }
+
     // If audio is rejected for exceeding length or format validation, fail immediately without endless retrying
     if (error.message.includes("exceeds the maximum limit") || error.message.includes("duration exceeds") || error.message.includes("limit of 7200 seconds")) {
       await markAsFailed(meetingId, "Audio duration exceeds Sarvam's maximum limit of 2 hours (7200 seconds). Please upload audio under 2 hours.");
@@ -232,8 +238,8 @@ export async function processCompletedTranscription(meetingId: string) {
 
     if (isFatalJobError && (meeting.retryCount ?? 0) < 3) {
       try {
-        log(`[AUTO-FAILOVER] Key exhausted or job failed. Auto-restarting with next active key in pool...`);
-        await updateProgressMessage(meetingId, "API key exhausted. Rotating to next key in pool and restarting transcription...");
+        log(`[AUTO-FAILOVER] The Sarvam job failed. Starting it again...`);
+        await updateProgressMessage(meetingId, "Sarvam AI had a problem. Starting the transcription again...");
 
         const newJobId = await startSarvamTranscriptionJob(
           meeting.audioUrl,
@@ -248,14 +254,14 @@ export async function processCompletedTranscription(meetingId: string) {
             retryCount: (meeting.retryCount ?? 0) + 1, // Counted, so that failing keys cannot restart it forever
             lastError: null,
             nextRetryAt: null,
-            progressMessage: "Job restarted with fresh pool key. Actively transcribing...",
+            progressMessage: "Started again. Sarvam AI is transcribing...",
           },
         });
 
         log(`[AUTO-FAILOVER] Successfully restarted meeting ${meetingId} with new job ID: ${newJobId}`);
         return;
       } catch (restartErr: any) {
-        log(`[AUTO-FAILOVER ERROR] Failed to restart job with next key: ${restartErr.message}`);
+        log(`[AUTO-FAILOVER ERROR] Could not start it again: ${restartErr.message}`);
       }
     }
 
@@ -434,7 +440,7 @@ async function writeTranscriptSegments(
 }
 
 const SUMMARY_SKIPPED_NOTE =
-  "> **Note**: AI Summary generation was skipped because all Gemini API keys in your pool were rate-limited or expired. Your audio transcription is 100% complete and saved! You can click 'Generate Summary' in the summary tab once keys reset.";
+  "> **Note**: The transcript is complete and saved, but the AI was too busy to write a summary. Please try again in a few minutes with 'Generate AI Summary'.";
 
 /**
  * Writes the summary, action items and chapters. The transcript is already saved and
@@ -448,10 +454,7 @@ async function generateAIInsights(
   addMeetingLog(meetingId, "ai", "INSIGHTS", "Writing summary, action items and chapters...");
 
   try {
-    const { getAvailableKey } = await import("./key-pool");
-    if (!(await getAvailableKey("GEMINI"))) {
-      throw new Error("All Gemini keys are cooling down.");
-    }
+    if (countReadyKeys("GEMINI") === 0) throw new Error("No Gemini API key can be used right now.");
 
     await Promise.all([
       saveSummary(meetingId, entries),

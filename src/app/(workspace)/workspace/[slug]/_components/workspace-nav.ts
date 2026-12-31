@@ -1,5 +1,5 @@
 import {
-  BarChart2, BookOpen, FileAudio, Home, KeyRound, Plus, Search, Settings, Sparkles,
+  BarChart2, BookOpen, FileAudio, Home, Plus, Search, Settings, Sparkles,
   type LucideIcon,
 } from "lucide-react";
 
@@ -22,7 +22,7 @@ export interface NavItem {
 }
 
 /** Every screen of a workspace, shared by the sidebar, the tab bar and the "More" menu. */
-export function getWorkspaceNav(slug: string, isAppAdmin: boolean) {
+export function getWorkspaceNav(slug: string) {
   const base = `/workspace/${slug}`;
   const item = (path: string, label: string, icon: LucideIcon, options: Partial<NavItem> = {}): NavItem => ({
     href: `${base}${path}`,
@@ -42,7 +42,6 @@ export function getWorkspaceNav(slug: string, isAppAdmin: boolean) {
     search: item("/search", "Search", Search),
     settings: item("/settings", "Settings", Settings, { exact: true }),
     vocabulary: item("/settings/vocabulary", "AI Calibration", BookOpen, { exact: true }),
-    apiKeys: isAppAdmin ? item("/settings/keys", "API Key Pool", KeyRound, { exact: true, shortLabel: "API Keys" }) : null,
   };
 }
 

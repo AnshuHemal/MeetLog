@@ -45,7 +45,7 @@ export function MobileTabBar({ workspaceSlug }: { workspaceSlug: string }) {
   const { isOpen, setIsOpen } = useMobileMenu();
   const isTyping = useTextFieldFocused();
 
-  const nav = getWorkspaceNav(workspaceSlug, false);
+  const nav = getWorkspaceNav(workspaceSlug);
   const isMeetingOpen = pathname.startsWith(`${nav.meetings.href}/`); // The player takes this space
   if (isMeetingOpen || isTyping) return null;
 

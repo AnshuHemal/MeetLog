@@ -59,7 +59,7 @@ async function takeNextStep(meetingId: string): Promise<number | null> {
   return 0;
 }
 
-/** Tries a failed Sarvam job again with the next key in the pool. Gives up after a few times. */
+/** Tries a failed Sarvam job again, with the next key if there is one. Gives up after a few times. */
 export async function restartOrFailSarvamJob(meetingId: string, errorMessage: string): Promise<"restarted" | "failed" | "busy"> {
   const meeting = await prisma.meeting.findUnique({ where: { id: meetingId } });
   if (!meeting?.sarvamJobId) return "busy";
@@ -77,7 +77,7 @@ export async function restartOrFailSarvamJob(meetingId: string, errorMessage: st
         retryCount: meeting.retryCount + 1,
         lastError: null,
         nextRetryAt: null,
-        progressMessage: "API key exhausted. Rotated to next key in pool and resumed transcription...",
+        progressMessage: "Sarvam AI had a problem. Transcribing again...",
       },
     });
     return "restarted";

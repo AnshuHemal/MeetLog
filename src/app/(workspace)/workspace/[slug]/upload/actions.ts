@@ -95,27 +95,7 @@ export async function createMeetingAction(payload: {
     } catch (error: any) {
       console.error(`Failed to initialize ${selectedProvider} job for meeting:`, meeting.id, error);
 
-      let friendlyError = error.message || "Failed to initialize transcription job.";
-      if (selectedProvider === "SARVAM") {
-        if (
-          friendlyError.includes("No active Sarvam API keys") ||
-          friendlyError.includes("No credits available") ||
-          friendlyError.includes("402")
-        ) {
-          friendlyError =
-            "All Sarvam API keys are currently out of credits. Please add fresh keys in Settings > API Key Pool.";
-        }
-      } else if (selectedProvider === "GEMINI") {
-        if (
-          friendlyError.includes("No active Gemini API keys") ||
-          friendlyError.includes("429") ||
-          friendlyError.includes("quota")
-        ) {
-          friendlyError =
-            "Gemini API rate limit or quota exceeded. Please check your Gemini API key in Settings > API Key Pool.";
-        }
-      }
-
+      const friendlyError = error.message || "Failed to initialize transcription job.";
       await prisma.meeting.update({
         where: { id: meeting.id },
         data: {

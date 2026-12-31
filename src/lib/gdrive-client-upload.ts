@@ -12,17 +12,6 @@ export interface DriveUploadResult {
   provider: "gdrive";
 }
 
-export class DriveAuthRequiredError extends Error {
-  requiresAuth: boolean;
-  authUrl: string;
-  constructor(message: string, authUrl: string = "/api/auth/gdrive/auth") {
-    super(message);
-    this.name = "DriveAuthRequiredError";
-    this.requiresAuth = true;
-    this.authUrl = authUrl;
-  }
-}
-
 export async function uploadAudioToGoogleDrive(
   file: File,
   onProgress?: (percent: number) => void
@@ -43,32 +32,18 @@ export async function uploadAudioToGoogleDrive(
 
     if (!sessionRes.ok) {
       const errJson = await sessionRes.json().catch(() => ({}));
-      if (errJson.requiresAuth) {
-        throw new DriveAuthRequiredError(
-          errJson.error || "Google Drive authorization is required. Click below to authorize with 1-click.",
-          errJson.authUrl || "/api/auth/gdrive/auth"
-        );
-      }
       throw new Error(errJson.error || `Session initialization failed (HTTP ${sessionRes.status}).`);
     }
 
     sessionData = await sessionRes.json();
   } catch (initErr: any) {
-    if (initErr instanceof DriveAuthRequiredError || initErr.requiresAuth) {
-      throw initErr;
-    }
     console.error("[GDRIVE SESSION INIT ERROR]", initErr);
     throw new Error(
       initErr.message || `Google Drive upload initialization failed (${fileSizeMb}MB).`
     );
   }
 
-  if (!sessionData.isDriveConfigured || !sessionData.uploadUrl) {
-    const driveError = sessionData.error || sessionData.message || "Google Drive authorization required.";
-    // Only the administrator can connect Drive; everyone else just gets the message.
-    if (sessionData.requiresAuth === false) throw new Error(driveError);
-    throw new DriveAuthRequiredError(driveError, sessionData.authUrl || "/api/auth/gdrive/auth");
-  }
+  if (!sessionData.uploadUrl) throw new Error("Recordings cannot be saved right now. Please try again later.");
 
   const uploadUrl = sessionData.uploadUrl;
   const totalSize = file.size;

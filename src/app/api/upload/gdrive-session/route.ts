@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/session";
-import { isAppAdmin } from "@/lib/access";
 import { createDriveResumableSession } from "@/lib/gdrive";
 
 export async function POST(req: Request) {
@@ -26,29 +25,12 @@ export async function POST(req: Request) {
       mimeType: mimeType || "audio/mpeg",
     });
 
-    if (!session.isDriveConfigured && !isAppAdmin(user)) {
-      console.error("[GDRIVE SESSION]", session.error);
-      return NextResponse.json({
-        isDriveConfigured: false,
-        requiresAuth: false,
-        error: "File storage is not connected right now. Please contact the MeetLog administrator.",
-      });
-    }
-
     if (!session.isDriveConfigured) {
-      return NextResponse.json({
-        isDriveConfigured: false,
-        requiresAuth: session.requiresAuth ?? true,
-        authUrl: session.authUrl || "/api/auth/gdrive/auth",
-        error: session.error || "Google Drive OAuth is not authenticated.",
-        message: session.error || "Google Drive authorization is required.",
-      });
+      console.error("[GDRIVE SESSION]", session.error); // What is missing only concerns whoever runs the app
+      return NextResponse.json({ error: "Recordings cannot be saved right now. Please try again later." }, { status: 503 });
     }
 
-    return NextResponse.json({
-      isDriveConfigured: true,
-      uploadUrl: session.uploadUrl,
-    });
+    return NextResponse.json({ uploadUrl: session.uploadUrl });
   } catch (error: any) {
     console.error("[GDRIVE API SESSION ERROR]", error);
     return NextResponse.json(

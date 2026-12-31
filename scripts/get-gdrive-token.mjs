@@ -58,7 +58,7 @@ console.log("Using Client ID:", clientId);
 console.log("\nOption A (Automatic):");
 console.log("1. Ensure this redirect URI is in Google Cloud Console -> Authorized redirect URIs:");
 console.log(`   👉  ${REDIRECT_URI}`);
-console.log("\n2. Open this link in your browser to authorize connect.hemal@gmail.com:");
+console.log("\n2. Open this link in your browser and sign in with the account that keeps the recordings:");
 console.log(`👉  ${authUrl.toString()}\n`);
 
 console.log("-----------------------------------------------------------------------");
@@ -66,9 +66,9 @@ console.log("Option B (OAuth Playground):");
 console.log("1. Open: https://developers.google.com/oauthplayground");
 console.log("2. Click ⚙️ (Settings) top-right, check 'Use your own OAuth credentials'");
 console.log(`   - Client ID: ${clientId}`);
-console.log(`   - Client secret: ${clientSecret}`);
+console.log("   - Client secret: GOOGLE_CLIENT_SECRET from your .env");
 console.log("3. In Step 1, select 'Drive API v3' -> 'https://www.googleapis.com/auth/drive'");
-console.log("4. Click 'Authorize APIs' and log in with connect.hemal@gmail.com");
+console.log("4. Click 'Authorize APIs' and sign in with the account that keeps the recordings");
 console.log("5. In Step 2, click 'Exchange authorization code for tokens'");
 console.log("6. Copy the 'Refresh token' value (starts with 1//...) and paste it below!\n");
 
@@ -93,7 +93,7 @@ try {
           <html>
             <body style="font-family: sans-serif; text-align: center; padding: 50px; background: #0f172a; color: white;">
               <h1 style="color: #10b981;">Authorization Successful!</h1>
-              <p style="color: #94a3b8;">Google Drive has been connected for connect.hemal@gmail.com. You can close this tab.</p>
+              <p style="color: #94a3b8;">Google Drive is connected. You can close this tab.</p>
             </body>
           </html>
         `);
@@ -176,7 +176,6 @@ async function exchangeCodeForTokens(code, redirectUri) {
         console.warn("Please re-authenticate and make sure you approve offline access consent.");
       } else {
         console.log("\n🎉 Successfully obtained new Permanent Refresh Token!");
-        console.log(`GOOGLE_REFRESH_TOKEN=${refresh_token}\n`);
         updateEnvFile("GOOGLE_REFRESH_TOKEN", refresh_token);
       }
 
@@ -218,7 +217,7 @@ function updateEnvFile(key, value) {
     }
 
     fs.writeFileSync(envPath, content, "utf-8");
-    console.log(`✅ Automatically updated ${key} in .env!`);
+    console.log(`✅ Automatically updated ${key} in .env! Copy the same value to your hosting settings.`);
   } catch (err) {
     console.error("Failed to update .env automatically:", err.message);
   }

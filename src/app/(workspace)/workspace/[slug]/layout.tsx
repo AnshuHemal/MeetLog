@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
-import { isAppAdmin } from "@/lib/access";
 import { getVapidKeys } from "@/lib/push/vapid";
 import { WorkspaceShell } from "./_components/workspace-shell";
 import { WorkspaceProvider } from "@/components/providers/workspace-provider";
@@ -72,7 +71,6 @@ export default async function WorkspaceLayout({
             logo: workspace.logo,
           }}
           userWorkspaces={userWorkspaces.map((m) => m.workspace)}
-          isAppAdmin={isAppAdmin(user)}
           pushPublicKey={getVapidKeys()?.publicKey ?? null}
           user={{ id: user.id, name: user.name, email: user.email, image: user.image }}
         >

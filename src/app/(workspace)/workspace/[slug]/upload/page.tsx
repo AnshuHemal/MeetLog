@@ -12,7 +12,6 @@ import {
   Sparkles,
   Globe,
   Cpu,
-  ExternalLink,
   Video,
   Film,
   Link2,
@@ -35,7 +34,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { createMeetingAction, importMeetingFromLinkAction } from "./actions";
 import { FadeIn } from "@/components/motion/fade-in";
-import { uploadAudioToGoogleDrive, DriveAuthRequiredError } from "@/lib/gdrive-client-upload";
+import { uploadAudioToGoogleDrive } from "@/lib/gdrive-client-upload";
 import { AudioStudioRecorder } from "@/components/shared/audio-studio-recorder";
 import { HeldAtField } from "@/components/meetings/held-at-field";
 import { fromLocalInput, toLocalInput } from "@/lib/meeting-details/format";
@@ -99,11 +98,6 @@ export default function UploadMeetingPage() {
   const [showTerminal, setShowTerminal] = useState(false);
   const [terminalLogs, setTerminalLogs] = useState<TerminalLogEntry[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // In-app Google Drive OAuth state
-  const [isGdriveAuthRequired, setIsGdriveAuthRequired] = useState(false);
-  const [isAuthorizingGdrive, setIsAuthorizingGdrive] = useState(false);
-  const [gdriveAuthUrl, setGdriveAuthUrl] = useState("/api/auth/gdrive/auth");
 
   const handleUrlChange = async (val: string) => {
     setMediaUrl(val);
@@ -173,18 +167,6 @@ export default function UploadMeetingPage() {
 
   useEffect(() => {
     setIsHydrated(true);
-
-    const handleMessage = (event: MessageEvent) => {
-      if (event.data?.type === "GDRIVE_AUTH_SUCCESS") {
-        setIsGdriveAuthRequired(false);
-        setIsAuthorizingGdrive(false);
-        setErrorMessage("");
-        addLog("success", "auth", "Google Drive authorized successfully! Ready to resume upload.");
-      }
-    };
-
-    window.addEventListener("message", handleMessage);
-    return () => window.removeEventListener("message", handleMessage);
   }, []);
 
   // Something shared from another app, such as a voice note or a video link
@@ -208,38 +190,6 @@ export default function UploadMeetingPage() {
     // Runs once: the shared recording is handed over a single time.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const handleOpenGdriveAuth = () => {
-    setIsAuthorizingGdrive(true);
-    addLog("info", "oauth", "Opening Google OAuth authorization window...");
-    const width = 560;
-    const height = 680;
-    const left = window.screenX + (window.outerWidth - width) / 2;
-    const top = window.screenY + (window.outerHeight - height) / 2;
-
-    const popup = window.open(
-      gdriveAuthUrl,
-      "gdrive_auth_popup",
-      `width=${width},height=${height},left=${left},top=${top},status=no,toolbar=no,menubar=no,location=no`
-    );
-
-    const timer = setInterval(() => {
-      if (!popup || popup.closed) {
-        clearInterval(timer);
-        setIsAuthorizingGdrive(false);
-        fetch("/api/auth/gdrive/status")
-          .then((r) => r.json())
-          .then((d) => {
-            if (d.isAuthorized) {
-              setIsGdriveAuthRequired(false);
-              setErrorMessage("");
-              addLog("success", "oauth", `Google Drive connected (${d.email || "Active"}).`);
-            }
-          })
-          .catch(() => {});
-      }
-    }, 1000);
-  };
 
   const isBusy =
     uploadState === "uploading" ||
@@ -452,14 +402,7 @@ export default function UploadMeetingPage() {
       console.error("Upload error:", error);
       setUploadState("error");
       addLog("error", "error", error?.message || "Something went wrong during upload pipeline.");
-
-      if (error?.requiresAuth || error instanceof DriveAuthRequiredError) {
-        setIsGdriveAuthRequired(true);
-        if (error.authUrl) setGdriveAuthUrl(error.authUrl);
-        setErrorMessage("Google Drive authorization is required. Please connect your Google account below with 1-click.");
-      } else {
-        setErrorMessage(error?.message || "Something went wrong.");
-      }
+      setErrorMessage(error?.message || "Something went wrong.");
     }
   };
 
@@ -993,19 +936,6 @@ export default function UploadMeetingPage() {
                       <AlertCircle className="size-5 shrink-0 mt-0.5" />
                       <span className="whitespace-pre-line text-xs font-medium leading-relaxed">{errorMessage}</span>
                     </div>
-
-                    {isGdriveAuthRequired && (
-                      <Button
-                        type="button"
-                        onClick={handleOpenGdriveAuth}
-                        disabled={isAuthorizingGdrive}
-                        size="sm"
-                        className="bg-primary text-primary-foreground text-xs font-bold gap-2 self-start mt-1"
-                      >
-                        {isAuthorizingGdrive ? <Loader2 className="size-3.5 animate-spin" /> : <ExternalLink className="size-3.5" />}
-                        {isAuthorizingGdrive ? "Authorizing in popup..." : "Connect Google Drive (1-Click)"}
-                      </Button>
-                    )}
                   </div>
                 )}
 

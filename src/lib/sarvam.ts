@@ -1,11 +1,30 @@
 import axios from "axios";
-import { getAvailableKey, reportKeySuccess, reportKeyRateLimit, reportKeyExhausted, getAllPoolKeys } from "@/lib/key-pool";
-import { prisma } from "@/lib/prisma";
+import { countReadyKeys, getApiKeys, isKeyProblem, rejectKey, requireApiKeys, restKey, takeKey, type ApiKey } from "@/lib/api-keys";
 import { sliceAudioBuffer, AudioSlice } from "@/lib/audio-slicer";
 
 const BASE_URL = "https://api.sarvam.ai/speech-to-text/job/v1";
 
-export const jobKeyCache = new Map<string, string>();
+const RATE_LIMIT_REST_SECONDS = 60;
+
+/** The key that started a job, as far as this server knows. */
+const jobKeys = new Map<string, ApiKey>();
+
+/**
+ * The keys to ask about a job, the most likely one first. Only the key that started a job may
+ * read it, and another server may have done that.
+ */
+function getKeysForJob(jobId: string): ApiKey[] {
+  const starter = jobKeys.get(jobId);
+  const keys = getApiKeys("SARVAM");
+  return starter ? [starter, ...keys.filter(({ value }) => value !== starter.value)] : keys;
+}
+
+/** No key could start a job. The message is made for the person who uploads; the reason is in the log. */
+export class SarvamUnavailableError extends Error {
+  constructor() {
+    super("Sarvam AI cannot take recordings right now. Please try again later, or upload the recording with Google Gemini.");
+  }
+}
 
 export interface SarvamJobDetails {
   job_id: string;
@@ -72,26 +91,21 @@ async function uploadAndStartSingleSlice(
   slice: AudioSlice,
   languageCode: string = "en-IN",
   numSpeakers?: number,
-  excludedKeyIds: string[] = []
-): Promise<{ jobId: string; keyId: string; apiKey: string }> {
+  failedKeys: ApiKey[] = []
+): Promise<string> {
   const maxAttempts = 8;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const keySelection = await getAvailableKey("SARVAM", excludedKeyIds);
-    if (!keySelection) {
-      throw new Error("No active Sarvam API keys available in the database pool.");
-    }
+    const key = takeKey("SARVAM", failedKeys);
+    if (!key) break;
 
-    const { id: keyId, key: apiKey } = keySelection;
     const headers = {
-      "api-subscription-key": apiKey,
+      "api-subscription-key": key.value,
       "Content-Type": "application/json",
     };
 
     try {
-      console.log(
-        `[SARVAM] Starting Part ${slice.partIndex}/${slice.totalParts} with key ${keyId.slice(0, 8)}...`
-      );
+      console.log(`[SARVAM] Starting Part ${slice.partIndex}/${slice.totalParts} with ${key.name}...`);
 
       const initPayload: any = {
         job_parameters: {
@@ -132,32 +146,20 @@ async function uploadAndStartSingleSlice(
       await axios.post(`${BASE_URL}/${jobId}/start`, {}, { headers });
       console.log(`[SARVAM] Part ${slice.partIndex}/${slice.totalParts} job ${jobId} successfully started!`);
 
-      jobKeyCache.set(jobId, apiKey);
-      await reportKeySuccess(keyId);
-
-      return { jobId, keyId, apiKey };
+      jobKeys.set(jobId, key);
+      return jobId;
     } catch (error: any) {
-      const status = error.response?.status;
-      const errorMsg = error.response?.data?.error?.message || error.response?.data?.message || error.message;
-      console.error(`[SARVAM KEY ERROR] Part ${slice.partIndex} with key ${keyId.slice(0, 8)} failed (${status}):`, errorMsg);
+      failedKeys.push(key);
+      const status = error.response?.status ?? 0;
+      const errorMsg = String(error.response?.data?.error?.message || error.response?.data?.message || error.message);
 
-      if (status === 429) {
-        await reportKeyRateLimit(keyId, 60, errorMsg);
-        excludedKeyIds.push(keyId);
-        continue;
-      }
-
-      if (status === 402 || status === 403 || status === 401) {
-        await reportKeyExhausted(keyId, errorMsg);
-        excludedKeyIds.push(keyId);
-        continue;
-      }
-
-      excludedKeyIds.push(keyId);
+      if (status === 429) restKey(key, RATE_LIMIT_REST_SECONDS);
+      else if (isKeyProblem(status, errorMsg)) rejectKey(key, errorMsg);
+      else console.error(`[SARVAM] Part ${slice.partIndex} could not be started with ${key.name} (${status}): ${errorMsg}`);
     }
   }
 
-  throw new Error(`Failed to start Sarvam job for Part ${slice.partIndex} across available pool keys.`);
+  throw new SarvamUnavailableError();
 }
 
 export async function startSarvamTranscriptionJob(
@@ -165,6 +167,9 @@ export async function startSarvamTranscriptionJob(
   languageCode: string = "en-IN",
   numSpeakers?: number
 ): Promise<string> {
+  requireApiKeys("SARVAM", "Sarvam AI is not set up yet. Please upload the recording with Google Gemini.");
+  if (countReadyKeys("SARVAM") === 0) throw new SarvamUnavailableError();
+
   // Step 1: Download the full audio buffer
   console.log(`[SARVAM TRANSCRIPTION] Downloading audio from ${audioUrl.slice(0, 40)}...`);
   let audioBuffer: Buffer;
@@ -189,8 +194,7 @@ export async function startSarvamTranscriptionJob(
 
   // Single Part (<2 hours)
   if (slices.length === 1) {
-    const result = await uploadAndStartSingleSlice(slices[0], languageCode, numSpeakers);
-    return result.jobId;
+    return uploadAndStartSingleSlice(slices[0], languageCode, numSpeakers);
   }
 
   // Multi-Part (>2 hours)
@@ -198,13 +202,13 @@ export async function startSarvamTranscriptionJob(
     `[SARVAM TRANSCRIPTION] Dispatching ${slices.length} parallel chunk jobs for long meeting...`
   );
 
-  const excludedKeyIds: string[] = [];
+  const failedKeys: ApiKey[] = [];
   const partResults: MultiPartJobSliceInfo[] = [];
 
   for (const slice of slices) {
-    const result = await uploadAndStartSingleSlice(slice, languageCode, numSpeakers, excludedKeyIds);
+    const jobId = await uploadAndStartSingleSlice(slice, languageCode, numSpeakers, failedKeys);
     partResults.push({
-      jobId: result.jobId,
+      jobId,
       startOffsetSeconds: slice.startOffsetSeconds,
       durationSeconds: slice.durationSeconds,
       partIndex: slice.partIndex,
@@ -220,10 +224,7 @@ export async function startSarvamTranscriptionJob(
   return JSON.stringify(multiPartPayload);
 }
 
-export async function getSarvamJobStatus(
-  jobId: string,
-  preferredApiKey?: string
-): Promise<SarvamJobDetails> {
+export async function getSarvamJobStatus(jobId: string): Promise<SarvamJobDetails> {
   // Handle Multi-Part (>2 Hours) JSON Jobs
   if (isMultiPartSarvamJob(jobId)) {
     const multiPart = parseMultiPartSarvamJob(jobId);
@@ -270,121 +271,41 @@ export async function getSarvamJobStatus(
     }
   }
 
-  const cachedKey = preferredApiKey || jobKeyCache.get(jobId);
-  const excludedKeyIds: string[] = [];
-
-  if (cachedKey) {
+  for (const key of getKeysForJob(jobId)) {
     try {
       const response = await axios.get(`${BASE_URL}/${jobId}/status`, {
-        headers: { "api-subscription-key": cachedKey },
+        headers: { "api-subscription-key": key.value },
         timeout: 10000,
       });
-      return response.data;
-    } catch (err: any) {
-      console.warn(`[SARVAM STATUS] Cached key failed for job ${jobId} (${err.response?.status || err.message}). Rotating pool keys...`);
-    }
-  }
-
-  const allKeys = await prisma.apiKeyPool.findMany({
-    where: { provider: "SARVAM", status: "ACTIVE" },
-    orderBy: { lastUsedAt: "desc" },
-  });
-
-  const keyList: Array<{ id?: string; key: string }> = allKeys.map(k => ({ id: k.id, key: k.key }));
-  if (process.env.SARVAM_API_KEY) {
-    keyList.push({ id: "env-SARVAM", key: process.env.SARVAM_API_KEY });
-  }
-
-  for (const item of keyList) {
-    if (excludedKeyIds.includes(item.key)) continue;
-
-    try {
-      const response = await axios.get(`${BASE_URL}/${jobId}/status`, {
-        headers: { "api-subscription-key": item.key },
-        timeout: 10000,
-      });
-
-      jobKeyCache.set(jobId, item.key);
-      if (item.id && !item.id.startsWith("env-")) {
-        await reportKeySuccess(item.id);
-      }
+      jobKeys.set(jobId, key);
       return response.data;
     } catch (error: any) {
-      const status = error.response?.status;
-      excludedKeyIds.push(item.key);
-
-      // Only mark rate limit if 429. Do NOT mark 401/403 as EXHAUSTED here because 
-      // Sarvam returns 403/404 if a key doesn't own this specific foreign jobId.
-      if (item.id && status === 429) {
-        await reportKeyRateLimit(item.id, 60);
-      }
+      // Not a problem of the key itself: Sarvam also answers 403 when another key started the job.
+      console.warn(`[SARVAM] ${key.name} could not read the status of job ${jobId} (${error.response?.status || error.message}).`);
     }
   }
 
-  throw new Error(`Failed to retrieve Sarvam job status for ${jobId} after rotating all keys.`);
+  throw new Error(`The status of Sarvam job ${jobId} could not be read with any key.`);
 }
 
-export async function downloadSarvamJobTranscript(
-  jobId: string,
-  outputFileName: string,
-  preferredApiKey?: string
-): Promise<SarvamTranscriptResult> {
-  const cachedKey = preferredApiKey || jobKeyCache.get(jobId);
-  const excludedKeys: string[] = [];
-
-  const allKeys = await prisma.apiKeyPool.findMany({
-    where: { provider: "SARVAM", status: "ACTIVE" },
-    orderBy: { lastUsedAt: "desc" },
-  });
-
-  const candidates: string[] = [];
-  if (cachedKey) candidates.push(cachedKey);
-  for (const k of allKeys) {
-    if (!candidates.includes(k.key)) candidates.push(k.key);
-  }
-  if (process.env.SARVAM_API_KEY && !candidates.includes(process.env.SARVAM_API_KEY)) {
-    candidates.push(process.env.SARVAM_API_KEY);
-  }
-
-  for (const apiKey of candidates) {
-    if (excludedKeys.includes(apiKey)) continue;
-
-    const headers = {
-      "api-subscription-key": apiKey,
-      "Content-Type": "application/json",
-    };
-
-    let fileNameToTry = outputFileName;
-
-    const downloadPayload = {
-      job_id: jobId,
-      files: [fileNameToTry],
-    };
-
+export async function downloadSarvamJobTranscript(jobId: string, outputFileName: string): Promise<SarvamTranscriptResult> {
+  for (const key of getKeysForJob(jobId)) {
     try {
-      console.log(`[SARVAM DOWNLOAD] Attempting download for job ${jobId} with key ${apiKey.slice(0, 8)}...`);
-      const response = await axios.post(`${BASE_URL}/download-files`, downloadPayload, { headers, timeout: 15000 });
-      const presignedUrlsMap = response.data.download_urls;
-      const downloadUrl = presignedUrlsMap?.[fileNameToTry]?.file_url;
+      const response = await axios.post(
+        `${BASE_URL}/download-files`,
+        { job_id: jobId, files: [outputFileName] },
+        { headers: { "api-subscription-key": key.value, "Content-Type": "application/json" }, timeout: 15000 }
+      );
+      const downloadUrl = response.data.download_urls?.[outputFileName]?.file_url;
+      if (!downloadUrl) throw new Error(`No download address for ${outputFileName}`);
 
-      if (!downloadUrl) {
-        console.warn(`[SARVAM DOWNLOAD] No presigned URL in map for ${fileNameToTry}`);
-        continue;
-      }
-
-      const transcriptContentResponse = await axios.get(downloadUrl, { timeout: 30000 });
-      jobKeyCache.set(jobId, apiKey);
-      console.log(`[SARVAM DOWNLOAD] Successfully downloaded transcript for job ${jobId}!`);
-      return transcriptContentResponse.data;
-    } catch (err: any) {
-      const status = err.response?.status;
-      const errMsg = err.response?.data?.message || err.response?.data?.error?.message || err.message;
-      console.warn(`[SARVAM DOWNLOAD] Key ${apiKey.slice(0, 8)} failed with status ${status}: ${errMsg}`);
-
-      excludedKeys.push(apiKey);
-      continue;
+      const transcript = await axios.get(downloadUrl, { timeout: 30000 });
+      jobKeys.set(jobId, key);
+      return transcript.data;
+    } catch (error: any) {
+      console.warn(`[SARVAM] ${key.name} could not download job ${jobId} (${error.response?.status || error.message}).`);
     }
   }
 
-  throw new Error(`Failed to download transcript for job ${jobId} across all available API keys in pool.`);
+  throw new Error(`The transcript of Sarvam job ${jobId} could not be downloaded with any key.`);
 }

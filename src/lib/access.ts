@@ -71,18 +71,3 @@ export function authorizeWorkspaceById(workspaceId: string, minRole: WorkspaceRo
 export function authorizeMeeting(meetingId: string, minRole: WorkspaceRole) {
   return authorize({ meetings: { some: { id: String(meetingId) } } }, minRole, "Meeting not found.");
 }
-
-/**
- * App administrators run the installation: the Google Drive account and the API key pool are
- * shared by every workspace. A workspace role is not enough for these, because anyone can
- * sign up and own a workspace. Set APP_ADMIN_EMAILS to a comma-separated list; when it is
- * empty, nobody is an administrator.
- */
-export function isAppAdmin(user: Pick<User, "email" | "emailVerified"> | null): boolean {
-  if (!user?.emailVerified) return false;
-  return (process.env.APP_ADMIN_EMAILS ?? "")
-    .split(",")
-    .map((email) => email.trim().toLowerCase())
-    .filter(Boolean)
-    .includes(user.email.toLowerCase());
-}

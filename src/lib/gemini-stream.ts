@@ -1,17 +1,11 @@
 import { TEXT_MODELS } from "@/lib/gemini";
-import {
-  getAvailableKey,
-  parseGoogleRetryDelay,
-  reportKeyExhausted,
-  reportKeyRateLimit,
-  reportKeySuccess,
-  waitForAvailableKey,
-} from "@/lib/key-pool";
+import { countReadyKeys, isKeyProblem, parseGoogleRetryDelay, rejectKey, restKey, waitForKey, type ApiKey } from "@/lib/api-keys";
 
 /** Longest wait for the first words, whatever the model is allowed elsewhere. Someone is watching. */
 const FIRST_WORDS_TIMEOUT_MS = 40_000;
 const SILENCE_TIMEOUT_MS = 20_000;
 const MAX_KEY_WAIT_MS = 30_000;
+/** A key at its limit does not count while there are others to try. */
 const MAX_ATTEMPTS = 4;
 const OVERLOAD_PAUSE_MS = 1000;
 
@@ -49,31 +43,23 @@ class GeminiHttpError extends Error {
  * after some text was already sent, it yields `restart` first, because the new answer differs.
  */
 export async function* streamGeminiText(request: StreamRequest): AsyncGenerator<{ text: string } | { restart: true }> {
-  const triedKeys: string[] = [];
-  let retryInSeconds = 0;
-  const onWait = (seconds: number) => request.onDelay(`The AI is busy. Trying again in ${Math.ceil(seconds)} seconds`);
+  const triedKeys: ApiKey[] = [];
+  const onWait = (seconds: number) => request.onDelay(`The AI is busy. Trying again in ${seconds} seconds`);
 
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    const key = await waitForAvailableKey("GEMINI", triedKeys, MAX_KEY_WAIT_MS, onWait);
+  for (let attempts = 0; attempts < MAX_ATTEMPTS; ) {
+    const key = await waitForKey("GEMINI", triedKeys, MAX_KEY_WAIT_MS, onWait);
     if (!key) break;
 
-    // Keys from the environment come straight back, without the pause the key pool gives the others.
-    if (key.isFallbackEnv && triedKeys.includes(key.id)) {
-      const seconds = Math.min(Math.max(retryInSeconds, 2), MAX_KEY_WAIT_MS / 1000);
-      onWait(seconds);
-      await sleep(seconds * 1000);
-    }
-
+    let isRejected = false;
     let limit: GeminiHttpError | null = null;
     for (const [index, model] of MODELS_TO_TRY.entries()) {
       let hasText = false;
       try {
-        for await (const text of readAnswer(model, key.key, request)) {
+        for await (const text of readAnswer(model, key.value, request)) {
           hasText = true;
           yield { text };
         }
         if (!hasText) throw new Error("Gemini sent an empty answer.");
-        await reportKeySuccess(key.id);
         return;
       } catch (error) {
         console.warn(`[GEMINI] ${model.name} failed: ${error instanceof Error ? error.message : error}`);
@@ -82,23 +68,22 @@ export async function* streamGeminiText(request: StreamRequest): AsyncGenerator<
         if (!(error instanceof GeminiHttpError)) continue;
         if (error.status >= 500 && index === 0) await sleep(OVERLOAD_PAUSE_MS);
 
-        if (error.status === 402 || error.status === 403) {
-          await reportKeyExhausted(key.id, error.body);
+        if (isKeyProblem(error.status, error.body)) {
+          isRejected = true;
+          rejectKey(key, error.body);
           break;
         }
         if (error.status === 429) {
           limit = error;
           // Limits are per model: with no other key left, the next model may still have room.
-          if (await getAvailableKey("GEMINI", [...triedKeys, key.id])) break;
+          if (countReadyKeys("GEMINI", [...triedKeys, key]) > 0) break;
         }
       }
     }
 
-    if (limit) {
-      retryInSeconds = parseGoogleRetryDelay(limit.body);
-      await reportKeyRateLimit(key.id, retryInSeconds, limit.body);
-    }
-    triedKeys.push(key.id);
+    if (limit) restKey(key, parseGoogleRetryDelay(limit.body));
+    triedKeys.push(key);
+    if (!(limit || isRejected) || countReadyKeys("GEMINI", triedKeys) === 0) attempts++;
   }
 
   throw new AiUnavailableError();

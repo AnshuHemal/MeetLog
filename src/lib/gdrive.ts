@@ -1,6 +1,4 @@
 import axios from "axios";
-import fs from "fs";
-import path from "path";
 import crypto from "crypto";
 
 function cleanEnv(val?: string): string {
@@ -19,48 +17,17 @@ export interface ResumableSessionResult {
   uploadUrl: string;
   fileId?: string;
   isDriveConfigured: boolean;
-  requiresAuth?: boolean;
-  authUrl?: string;
   error?: string;
 }
 
 export interface DriveTokenResult {
   accessToken: string | null;
-  requiresAuth?: boolean;
-  authUrl?: string;
-  email?: string;
   error?: string;
 }
-
-/** Holds the one-time value that ties a Drive connection to the browser that started it. */
-export const DRIVE_STATE_COOKIE = "gdrive_oauth_state";
 
 // In-memory token cache to prevent spamming Google OAuth endpoint
 let cachedAccessToken: string | null = null;
 let tokenExpiresAt: number = 0;
-
-/**
- * Updates a key-value pair in .env file automatically
- */
-export function updateEnvFile(key: string, value: string) {
-  try {
-    const envPath = path.resolve(process.cwd(), ".env");
-    if (!fs.existsSync(envPath)) return;
-    let content = fs.readFileSync(envPath, "utf-8");
-
-    if (content.match(new RegExp(`^${key}=.*$`, "m"))) {
-      content = content.replace(new RegExp(`^${key}=.*$`, "m"), `${key}=${value}`);
-    } else {
-      content += `\n${key}=${value}\n`;
-    }
-
-    fs.writeFileSync(envPath, content, "utf-8");
-    process.env[key] = value;
-    console.log(`[GDRIVE] Automatically synchronized ${key} in .env`);
-  } catch (err: any) {
-    console.error("[GDRIVE] Failed to write to .env file:", err.message);
-  }
-}
 
 /**
  * Generates an access token using a Google Cloud Service Account (Zero OAuth, Zero Expiry)
@@ -132,99 +99,6 @@ async function getServiceAccountAccessToken(): Promise<string | null> {
 }
 
 /**
- * Generates the standard Google OAuth URL for Drive permissions
- */
-export function getGoogleDriveAuthUrl(redirectUri?: string, state?: string): string {
-  const clientId = cleanEnv(process.env.GOOGLE_CLIENT_ID);
-  if (!clientId) {
-    throw new Error("GOOGLE_CLIENT_ID is not configured in .env");
-  }
-
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.BETTER_AUTH_URL || "http://localhost:3000";
-  const targetRedirectUri = redirectUri || `${baseUrl}/api/auth/gdrive/callback`;
-
-  const SCOPES = [
-    "https://www.googleapis.com/auth/drive.file",
-    "https://www.googleapis.com/auth/drive",
-    "https://www.googleapis.com/auth/userinfo.email",
-  ].join(" ");
-
-  const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
-  authUrl.searchParams.set("client_id", clientId);
-  authUrl.searchParams.set("redirect_uri", targetRedirectUri);
-  authUrl.searchParams.set("response_type", "code");
-  authUrl.searchParams.set("scope", SCOPES);
-  authUrl.searchParams.set("access_type", "offline");
-  authUrl.searchParams.set("prompt", "consent");
-  if (state) {
-    authUrl.searchParams.set("state", state);
-  }
-
-  return authUrl.toString();
-}
-
-/**
- * Exchanges authorization code from OAuth callback for tokens, saves refresh token
- */
-export async function exchangeGoogleDriveAuthCode(
-  code: string,
-  redirectUri?: string
-): Promise<{ success: boolean; email?: string; error?: string }> {
-  const clientId = cleanEnv(process.env.GOOGLE_CLIENT_ID);
-  const clientSecret = cleanEnv(process.env.GOOGLE_CLIENT_SECRET);
-
-  if (!clientId || !clientSecret) {
-    return { success: false, error: "GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET is missing in .env" };
-  }
-
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.BETTER_AUTH_URL || "http://localhost:3000";
-  const targetRedirectUri = redirectUri || `${baseUrl}/api/auth/gdrive/callback`;
-
-  try {
-    const response = await axios.post(
-      "https://oauth2.googleapis.com/token",
-      new URLSearchParams({
-        code,
-        client_id: clientId,
-        client_secret: clientSecret,
-        redirect_uri: targetRedirectUri,
-        grant_type: "authorization_code",
-      }),
-      {
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      }
-    );
-
-    const { refresh_token, access_token, expires_in } = response.data;
-
-    if (access_token) {
-      cachedAccessToken = access_token;
-      tokenExpiresAt = Date.now() + ((expires_in || 3600) * 1000);
-    }
-
-    if (refresh_token) {
-      updateEnvFile("GOOGLE_REFRESH_TOKEN", refresh_token);
-    }
-
-    let userEmail = "Google Drive User";
-    try {
-      const driveTest = await axios.get("https://www.googleapis.com/drive/v3/about?fields=user", {
-        headers: { Authorization: `Bearer ${access_token}` },
-      });
-      userEmail = driveTest.data.user?.emailAddress || userEmail;
-    } catch {}
-
-    return { success: true, email: userEmail };
-  } catch (err: any) {
-    console.error("[GDRIVE] Failed OAuth token exchange:", err.response?.data || err.message);
-    return {
-      success: false,
-      error: err.response?.data?.error_description || err.response?.data?.error || err.message,
-    };
-  }
-}
-
-/**
  * Automatically resolves and fetches a valid Google Drive Access Token
  * Checks cache -> Service Account -> OAuth Refresh Token
  */
@@ -247,18 +121,14 @@ export async function getGoogleDriveAccessTokenDetails(): Promise<DriveTokenResu
   if (!clientId || !clientSecret) {
     return {
       accessToken: null,
-      requiresAuth: true,
-      authUrl: "/api/auth/gdrive/auth",
-      error: "Google OAuth Client ID or Client Secret not configured in .env",
+      error: "GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET is not set in the environment.",
     };
   }
 
   if (!refreshToken) {
     return {
       accessToken: null,
-      requiresAuth: true,
-      authUrl: "/api/auth/gdrive/auth",
-      error: "Google Drive authorization is required. Please set up your permanent refresh token.",
+      error: "GOOGLE_REFRESH_TOKEN is not set in the environment. Create it with: npm run gdrive:token",
     };
   }
 
@@ -280,23 +150,16 @@ export async function getGoogleDriveAccessTokenDetails(): Promise<DriveTokenResu
 
     const newAccessToken = response.data?.access_token || null;
     const expiresIn = response.data?.expires_in || 3600;
-    const newRefreshToken = response.data?.refresh_token;
 
     if (newAccessToken) {
       cachedAccessToken = newAccessToken;
       tokenExpiresAt = Date.now() + (expiresIn * 1000);
-
-      if (newRefreshToken && newRefreshToken !== refreshToken) {
-        updateEnvFile("GOOGLE_REFRESH_TOKEN", newRefreshToken);
-      }
 
       return { accessToken: newAccessToken };
     }
 
     return {
       accessToken: null,
-      requiresAuth: true,
-      authUrl: "/api/auth/gdrive/auth",
       error: "Failed to obtain access token from Google.",
     };
   } catch (error: any) {
@@ -309,10 +172,8 @@ export async function getGoogleDriveAccessTokenDetails(): Promise<DriveTokenResu
 
     return {
       accessToken: null,
-      requiresAuth: isInvalidGrant,
-      authUrl: "/api/auth/gdrive/auth",
       error: isInvalidGrant
-        ? "Google Drive authorization has expired. Your Google Cloud OAuth Consent Screen is currently in 'Testing' mode (which expires after 7 days). Set it to 'Production' in Google Cloud Console and re-authorize once to make it permanent forever."
+        ? "GOOGLE_REFRESH_TOKEN has expired. Set the OAuth consent screen in Google Cloud to 'In production' (while it is in testing, it expires after 7 days), then create a new one with: npm run gdrive:token"
         : `Google Drive OAuth error: ${errCode}${errDesc}`,
     };
   }
@@ -334,8 +195,6 @@ export async function createDriveResumableSession(options: {
     return {
       uploadUrl: "",
       isDriveConfigured: false,
-      requiresAuth: tokenResult.requiresAuth,
-      authUrl: tokenResult.authUrl || "/api/auth/gdrive/auth",
       error: tokenResult.error || "Could not authenticate with Google Drive storage.",
     };
   }
@@ -416,7 +275,7 @@ export async function downloadGoogleDriveFile(urlOrId: string): Promise<Buffer> 
   const fileId = getGoogleDriveFileId(urlOrId);
   const accessToken = await getGoogleDriveAccessToken();
   if (!accessToken) {
-    throw new Error("Google Drive access token could not be generated. Please re-authorize Google Drive.");
+    throw new Error("Google Drive access token could not be generated.");
   }
 
   console.log(`[GDRIVE] Downloading file ${fileId} from Google Drive Alt Media endpoint...`);
@@ -466,7 +325,7 @@ export async function uploadBufferToGoogleDrive(
 ): Promise<{ audioUrl: string; fileId: string }> {
   const accessToken = await getGoogleDriveAccessToken();
   if (!accessToken) {
-    throw new Error("Google Drive access token could not be generated. Please re-authorize Google Drive.");
+    throw new Error("Google Drive access token could not be generated.");
   }
 
   const folderId = extractFolderId(process.env.GOOGLE_DRIVE_FOLDER_ID);

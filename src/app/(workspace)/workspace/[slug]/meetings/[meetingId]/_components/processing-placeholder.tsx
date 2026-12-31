@@ -96,7 +96,7 @@ export function ProcessingPlaceholder({
       timestamp: formatTerminalTimestamp(),
       level: "ai",
       category: "ai engine",
-      message: "Allocating AI speech intelligence workers & verifying active API key pool...",
+      message: "Allocating AI speech intelligence workers...",
     },
   ]);
 

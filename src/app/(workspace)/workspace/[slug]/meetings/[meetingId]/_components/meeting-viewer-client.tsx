@@ -328,7 +328,7 @@ export function MeetingViewerClient({
       if (response.success && response.emailDraft) {
         setEmailDraft(response.emailDraft);
       } else {
-        setEmailDraft("Failed to generate email draft. Please verify your API keys.");
+        setEmailDraft("The email could not be written right now. Please try again in a few minutes.");
       }
     } catch (e) {
       console.error(e);
@@ -458,7 +458,7 @@ export function MeetingViewerClient({
       if (res.success) {
         window.location.reload();
       } else {
-        alert(res.error || "Failed to generate summary. Please verify active Gemini API keys.");
+        alert(res.error || "The summary could not be written right now. Please try again in a few minutes.");
         setIsGeneratingSummary(false);
       }
     } catch (e: any) {

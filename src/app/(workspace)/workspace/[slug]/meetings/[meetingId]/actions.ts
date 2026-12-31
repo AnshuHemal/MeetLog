@@ -205,6 +205,18 @@ async function followTranscription(meetingId: string, userId: string) {
   continueInBackground(meetingId);
 }
 
+/** Starts a transcription with the service that was used for the meeting before. Returns the ID of the job. */
+async function startSameTranscription(
+  meeting: { id: string; sarvamJobId: string | null; languageCode: string; numSpeakers: number | null },
+  audioUrl: string,
+): Promise<string> {
+  const usedSarvam = meeting.sarvamJobId !== null && !meeting.sarvamJobId.startsWith("gemini_");
+  if (!usedSarvam) return `gemini_${meeting.id}_${Date.now()}`; // Gemini starts in the background
+
+  const { startSarvamTranscriptionJob } = await import("@/lib/sarvam");
+  return startSarvamTranscriptionJob(audioUrl, meeting.languageCode, meeting.numSpeakers ?? undefined);
+}
+
 export async function retryMeetingAction(meetingId: string, workspaceSlug: string) {
   const access = await authorizeMeeting(meetingId, "MEMBER");
   if (!access.success) return access;
@@ -217,14 +229,8 @@ export async function retryMeetingAction(meetingId: string, workspaceSlug: strin
     return { success: false, error: "Only failed meetings can be retried." };
   }
 
-  const { startSarvamTranscriptionJob } = await import("@/lib/sarvam");
-
   try {
-    const jobId = await startSarvamTranscriptionJob(
-      meeting.audioUrl,
-      meeting.languageCode,
-      meeting.numSpeakers ?? undefined,
-    );
+    const jobId = await startSameTranscription(meeting, meeting.audioUrl);
 
     await prisma.meeting.update({
       where: { id: meetingId },
@@ -234,6 +240,7 @@ export async function retryMeetingAction(meetingId: string, workspaceSlug: strin
         retryCount: 0,
         lastError: null,
         nextRetryAt: null,
+        progressMessage: null,
       },
     });
 
@@ -427,14 +434,8 @@ export async function replaceMeetingAudioAction(
     return { success: false, error: "Meeting not found." };
   }
 
-  const { startSarvamTranscriptionJob } = await import("@/lib/sarvam");
-
   try {
-    const jobId = await startSarvamTranscriptionJob(
-      audioUrl,
-      meeting.languageCode,
-      meeting.numSpeakers ?? undefined,
-    );
+    const jobId = await startSameTranscription(meeting, audioUrl);
 
     await prisma.transcriptSegment.deleteMany({ where: { meetingId } });
     await prisma.speakerLabel.deleteMany({ where: { meetingId } });
@@ -452,6 +453,7 @@ export async function replaceMeetingAudioAction(
         retryCount: 0,
         lastError: null,
         nextRetryAt: null,
+        progressMessage: null,
         summaryMarkdown: null,
         chaptersJson: null,
       },

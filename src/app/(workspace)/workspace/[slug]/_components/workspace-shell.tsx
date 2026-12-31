@@ -16,14 +16,13 @@ const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
 interface WorkspaceShellProps {
   workspace: { id: string; name: string; slug: string; logo: string | null };
   userWorkspaces: { id: string; name: string; slug: string }[];
-  isAppAdmin: boolean;
   user: ShellUser;
   pushPublicKey: string | null;
   children: React.ReactNode;
 }
 
 /** Sidebar on desktops, tab bar on phones and tablets, with the page in between. */
-export function WorkspaceShell({ workspace, userWorkspaces, isAppAdmin, user, pushPublicKey, children }: WorkspaceShellProps) {
+export function WorkspaceShell({ workspace, userWorkspaces, user, pushPublicKey, children }: WorkspaceShellProps) {
   useRefreshOnResume();
 
   // The home screen icon opens the workspace that was used last.
@@ -36,14 +35,14 @@ export function WorkspaceShell({ workspace, userWorkspaces, isAppAdmin, user, pu
     <NotificationsProvider publicKey={pushPublicKey} userId={user.id}>
       <MobileMenuProvider>
         <div className="flex h-dvh overflow-hidden">
-          <WorkspaceSidebar workspace={workspace} userWorkspaces={userWorkspaces} isAppAdmin={isAppAdmin} user={user} />
+          <WorkspaceSidebar workspace={workspace} userWorkspaces={userWorkspaces} user={user} />
           <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
             <div className="flex min-h-0 flex-1 flex-col px-safe">{children}</div>
             <GlobalTranscriptionDock workspaceSlug={workspace.slug} />
             <MobileTabBar workspaceSlug={workspace.slug} />
           </div>
         </div>
-        <MobileMenuSheet workspace={workspace} userWorkspaces={userWorkspaces} isAppAdmin={isAppAdmin} user={user} />
+        <MobileMenuSheet workspace={workspace} userWorkspaces={userWorkspaces} user={user} />
       </MobileMenuProvider>
     </NotificationsProvider>
   );
