@@ -1,38 +1,35 @@
 "use client";
 
 import { memo } from "react";
-import Link from "next/link";
 import ReactMarkdown, { type Components } from "react-markdown";
-import { CITATION_MARKER, type Citation } from "@/lib/workspace-chat/types";
-import { getSourceHref } from "./chat-sources";
+import { CITATION_MARKER, type Citation } from "@/lib/chat/types";
+import { SourceLink } from "./source-navigation";
 
 const SOURCE_LINK = "#source-";
 
 interface ChatAnswerProps {
   text: string;
   citations: Citation[];
-  workspaceSlug: string;
 }
 
 /** The text of an answer, with small numbers that lead to the place in the meeting. */
-export const ChatAnswer = memo(function ChatAnswer({ text, citations, workspaceSlug }: ChatAnswerProps) {
+export const ChatAnswer = memo(function ChatAnswer({ text, citations }: ChatAnswerProps) {
   const components: Components = {
     a: ({ href, children }) => {
       if (!href?.startsWith(SOURCE_LINK)) return <>{children}</>; // Links said or typed by others are not made clickable
       const number = Number(href.slice(SOURCE_LINK.length));
       const citation = citations[number - 1];
-      const sourceHref = citation && getSourceHref(workspaceSlug, citation);
-      if (!sourceHref) return null;
+      if (!citation?.meetingId) return null;
 
       return (
-        <Link
-          href={sourceHref}
+        <SourceLink
+          citation={citation}
           aria-label={`Source ${number}: ${[citation.meetingTitle, citation.timestampFormatted].filter(Boolean).join(", ")}`}
           title={[citation.meetingTitle, citation.timestampFormatted].filter(Boolean).join(" · ")}
           className="mx-0.5 inline-flex h-4.5 min-w-4.5 -translate-y-px items-center justify-center rounded-full bg-primary/10 px-1 align-middle text-[10px] font-bold tabular-nums text-primary no-underline transition-colors hover:bg-primary hover:text-primary-foreground"
         >
           {number}
-        </Link>
+        </SourceLink>
       );
     },
   };

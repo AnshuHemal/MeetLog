@@ -87,7 +87,7 @@ export function DeleteMeetingDialog({
           <AlertDialogMedia className="bg-destructive/10 text-destructive">
             <AlertTriangle className="size-7" />
           </AlertDialogMedia>
-          <AlertDialogTitle>Delete meeting recording?</AlertDialogTitle>
+          <AlertDialogTitle className="sm:col-start-2">Delete meeting recording?</AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="space-y-2 text-left">
               <p>

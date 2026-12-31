@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
-import { loadConversation } from "@/lib/workspace-chat/conversation";
+import { loadConversation } from "@/lib/chat/conversation";
 import { WorkspaceTopbar } from "../_components/workspace-topbar";
 import { AIChatClient } from "./_components/ai-chat-client";
 
@@ -25,7 +25,7 @@ export default async function AIChatPage({ params }: AIChatPageProps) {
   const { workspace } = membership;
   const finishedMeetings = { workspaceId: workspace.id, status: "COMPLETED" } as const;
   const [messages, meetingCount, latestMeeting] = await Promise.all([
-    loadConversation({ workspaceId: workspace.id, userId: user.id }),
+    loadConversation({ workspaceId: workspace.id, userId: user.id, meetingId: null }),
     prisma.meeting.count({ where: finishedMeetings }),
     prisma.meeting.findFirst({ where: finishedMeetings, orderBy: { createdAt: "desc" }, select: { title: true } }),
   ]);

@@ -7,7 +7,7 @@ import {
   toBlocks,
   type ChatMeeting,
   type TranscriptLine,
-} from "@/lib/workspace-chat/meetings";
+} from "@/lib/chat/meetings";
 
 /**
  * How much transcript one question may read, in tokens. More would use up a free Gemini key

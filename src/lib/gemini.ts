@@ -414,34 +414,6 @@ Return ONLY the body content of the email draft with clean formatting (Greeting,
   }
 }
 
-export async function answerTranscriptQuestion(
-  transcriptText: string,
-  userQuery: string
-): Promise<string> {
-  const prompt = `You are a helpful, expert AI assistant inside MeetLog.
-Analyze the provided meeting transcript and answer the user's question accurately, thoroughly, and professionally.
-
-FORMATTING REQUIREMENTS:
-- Format your response in clean, beautiful Markdown.
-- Organize your answer with clear section headings (e.g., "### 1. Section Title" or "### Summary").
-- Use bullet points (- or *) for distinct items, lists, or takeaways. Always place each bullet point on its own line with a blank line between sections.
-- Bold key terms, speaker names, important metrics, and action items.
-- When referencing specific moments, quotes, or discussions, include clickable timestamp citations in brackets like [MM:SS] (e.g., [02:45] or [14:10]) based on the transcript timestamps.
-- If the requested information was not mentioned in the transcript, state that clearly and politely.
-
-Transcript:
-${transcriptText}
-
-User Question: "${userQuery}"
-`;
-
-  try {
-    return await callGeminiWithPool(prompt, false, 0.2);
-  } catch (error: any) {
-    return "I am currently unable to process your query against the meeting transcript. Please try again.";
-  }
-}
-
 export async function analyzeSentimentBatch(
   segments: Array<{ id: string; text: string; speakerId: string }>
 ): Promise<SegmentSentimentResult[]> {

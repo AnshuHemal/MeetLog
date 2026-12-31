@@ -1,6 +1,21 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+
+/*
+ * Styles that are left out. With them, the browser restyles the whole page whenever any button or
+ * icon appears, which takes 0.3 seconds next to a long transcript. All of them have the form
+ * "group:has(x) *" and come from ready-made components that are not used (field, item, combobox,
+ * sidebar, avatar groups and button groups). Avoid "group-has-*" for the same reason.
+ */
+@source not inline("group-has-[[data-orientation=horizontal]]/field:text-balance");
+@source not inline("group-has-[[data-slot=item-description]]/item:{translate-y-0.5,self-start}");
+@source not inline("group-has-data-[slot=combobox-clear]/input-group:hidden");
+@source not inline("group-has-data-[sidebar=menu-action]/menu-item:pr-8");
+@source not inline("group-has-data-[size=sm]/avatar-group:{size-6,[&>svg]:size-3}");
+@source not inline("group-has-data-[size=lg]/avatar-group:{size-10,[&>svg]:size-5}");
+@source not inline("has-[select[aria-hidden=true]:last-child]:[&>[data-slot=select-trigger]:last-of-type]:rounded-r-md");
+
 @custom-variant dark (&:is(.dark *));
 @theme inline {
   --color-background: var(--background);

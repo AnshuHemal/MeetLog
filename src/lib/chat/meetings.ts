@@ -40,11 +40,11 @@ export const estimateTokens = (text: string) => Math.ceil(text.length / LETTERS_
 
 export const includesWord = (text: string, word: string) => text.toLowerCase().includes(word.toLowerCase());
 
-/** All finished meetings of a workspace, newest first, without their transcripts. */
-export async function loadMeetings(workspaceId: string): Promise<ChatMeeting[]> {
+/** The finished meetings of a workspace, newest first, without their transcripts. Or only one of them. */
+export async function loadMeetings(workspaceId: string, meetingId: string | null): Promise<ChatMeeting[]> {
   const [meetings, sizes] = await Promise.all([
     prisma.meeting.findMany({
-      where: { workspaceId, status: "COMPLETED" },
+      where: { workspaceId, status: "COMPLETED", ...(meetingId && { id: meetingId }) },
       orderBy: { createdAt: "desc" },
       take: MAX_MEETINGS,
       select: {
@@ -61,6 +61,7 @@ export async function loadMeetings(workspaceId: string): Promise<ChatMeeting[]> 
       SELECT s."meetingId" AS id, COUNT(*)::int AS lines, SUM(LENGTH(s.text))::int AS letters
       FROM transcript_segments s JOIN meetings m ON m.id = s."meetingId"
       WHERE m."workspaceId" = ${workspaceId} AND m.status = 'COMPLETED'
+        AND (${meetingId}::text IS NULL OR m.id = ${meetingId})
       GROUP BY s."meetingId"`,
   ]);
 

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useMemo } from "react";
-import { Play, Pause, ChevronLeft, Volume2, Volume1, VolumeX, Search, Edit2, Check, User, ListTodo, FileText, Loader2, RotateCcw, RotateCw, Compass, Mail, Copy, Share, Globe, Lock, Send, Bot, Highlighter, MessageSquare, Trash2, Sparkles, Scissors, Download, Video } from "lucide-react";
+import { Play, Pause, ChevronLeft, Volume2, Volume1, VolumeX, Search, Edit2, Check, ListTodo, FileText, Loader2, RotateCcw, RotateCw, Compass, Mail, Copy, Share, Globe, Lock, Bot, Highlighter, MessageSquare, Trash2, Sparkles, Scissors, Download, Video } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -9,8 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { renameSpeakerAction, editSegmentAction, toggleActionItemAction, draftMeetingEmailAction, toggleMeetingPublicAction, askMeetingAIAction, clearMeetingChatAction, updateSegmentAnnotationAction, pingUserPresenceAction, syncMeetingDurationAction, retranscribeMeetingAction, generateSummaryAction, regenerateMeetingChaptersAction } from "../actions";
+import { renameSpeakerAction, editSegmentAction, toggleActionItemAction, draftMeetingEmailAction, toggleMeetingPublicAction, updateSegmentAnnotationAction, pingUserPresenceAction, syncMeetingDurationAction, retranscribeMeetingAction, generateSummaryAction, regenerateMeetingChaptersAction } from "../actions";
 import { AudioSnippetClipperModal } from "@/components/meetings/audio-snippet-clipper";
+import { MeetingChat } from "@/components/chat/meeting-chat";
 import { MeetingExportModal } from "@/components/meetings/meeting-export-modal";
 import { ModernWaveformVisualizer } from "@/components/meetings/modern-waveform-visualizer";
 import { VolumeControl, VolumeControlHandle } from "@/components/meetings/volume-control";
@@ -111,40 +112,12 @@ function highlightMatchedText(text: string, query: string) {
   );
 }
 
-function normalizeMarkdownText(rawText: string): string {
-  if (!rawText) return "";
-  let formatted = rawText;
-
-  formatted = formatted.replace(/([^\n])\n(#{1,6}\s)/g, "$1\n\n$2");
-
-  formatted = formatted.replace(/([^\n*-\d])\n([*\-+]\s|\d+\.\s)/g, "$1\n\n$2");
-
-  formatted = formatted.replace(/\[(\d{1,2}:\d{2}(?::\d{2})?)\]/g, (match, timeStr) => {
-    const parts = timeStr.split(":").map(Number);
-    let seconds = 0;
-    if (parts.length === 3) {
-      seconds = parts[0] * 3600 + parts[1] * 60 + parts[2];
-    } else if (parts.length === 2) {
-      seconds = parts[0] * 60 + parts[1];
-    }
-    return `[${timeStr}](#seek-${seconds})`;
-  });
-
-  return formatted;
-}
 
 interface ActionItem {
   id: string;
   taskDescription: string;
   assigneeName: string | null;
   status: "PENDING" | "IN_PROGRESS" | "COMPLETED";
-}
-
-export interface ChatMessageItem {
-  id?: string;
-  sender: "user" | "ai";
-  text: string;
-  createdAt?: Date | string;
 }
 
 interface MeetingViewerClientProps {
@@ -166,7 +139,6 @@ interface MeetingViewerClientProps {
   actionItems: ActionItem[];
   workspaceSlug: string;
   isReadOnly?: boolean;
-  initialChatMessages?: ChatMessageItem[];
   /** True while the server is still writing the summary, action items and chapters. */
   insightsPending?: boolean;
 }
@@ -178,7 +150,6 @@ export function MeetingViewerClient({
   actionItems: initialActionItems,
   workspaceSlug,
   isReadOnly = false,
-  initialChatMessages = [],
   insightsPending = false,
 }: MeetingViewerClientProps) {
   const router = useRouter();
@@ -302,67 +273,6 @@ export function MeetingViewerClient({
   const [showShareMenu, setShowShareMenu] = useState(false);
   const [copiedShareLink, setCopiedShareLink] = useState(false);
 
-  const welcomeMessage: ChatMessageItem = {
-    sender: "ai",
-    text: "Hello! I am MeetLog AI. Ask me any question about this meeting, and I will search the transcript for answers.",
-  };
-
-  const [chatMessages, setChatMessages] = useState<ChatMessageItem[]>(
-    initialChatMessages && initialChatMessages.length > 0
-      ? initialChatMessages
-      : [welcomeMessage]
-  );
-  const [chatInput, setChatInput] = useState("");
-  const [chatLoading, setChatLoading] = useState(false);
-  const [isClearingChat, setIsClearingChat] = useState(false);
-  const [copiedMsgIndex, setCopiedMsgIndex] = useState<number | null>(null);
-  const chatEndRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [chatMessages, chatLoading]);
-
-  const handleClearChat = async () => {
-    if (isClearingChat || isReadOnly) return;
-    if (!window.confirm("Are you sure you want to clear the AI chat history for this meeting?")) return;
-    setIsClearingChat(true);
-    const previous = chatMessages;
-    setChatMessages([welcomeMessage]);
-    await saveOrUndo(
-      () => clearMeetingChatAction(meeting.id, workspaceSlug),
-      () => setChatMessages(previous)
-    );
-    setIsClearingChat(false);
-  };
-
-  const handleSendChatMessage = async (e?: React.FormEvent, overrideText?: string) => {
-    if (e) e.preventDefault();
-    const userText = (overrideText || chatInput).trim();
-    if (!userText || chatLoading) return;
-
-    setChatMessages((prev) => [...prev, { sender: "user", text: userText }]);
-    setChatInput("");
-    setChatLoading(true);
-
-    try {
-      const response = await askMeetingAIAction(
-        meeting.id,
-        userText,
-        workspaceSlug
-      );
-      if (response.success && response.answer) {
-        setChatMessages((prev) => [...prev, { sender: "ai", text: response.answer }]);
-      } else {
-        setChatMessages((prev) => [...prev, { sender: "ai", text: "I'm sorry, I encountered an issue retrieving the answer. Please try again." }]);
-      }
-    } catch (err) {
-      console.error(err);
-      setChatMessages((prev) => [...prev, { sender: "ai", text: "An error occurred while communicating with Gemini." }]);
-    } finally {
-      setChatLoading(false);
-    }
-  };
-
   const handleToggleShare = async () => {
     const nextPublic = !isPublic;
     setIsPublic(nextPublic);
@@ -385,6 +295,8 @@ export function MeetingViewerClient({
 
   const [activeUsers, setActiveUsers] = useState<Array<{ id: string; name: string; image: string | null; email: string }>>([]);
   const [mobileInsightsOpen, setMobileInsightsOpen] = useState(false);
+  // Kept here, so that a phone comes back to the same tab after closing the panel.
+  const [mobileInsightsTab, setMobileInsightsTab] = useState("summary");
   // Touch screens have no hover, so a tap shows the tools of one sentence.
   const [tappedSegmentId, setTappedSegmentId] = useState<string | null>(null);
 
@@ -976,9 +888,9 @@ export function MeetingViewerClient({
     return formatSecondsToTime(secs, isLong);
   };
 
-  const renderInsightsDashboard = () => {
+  const renderInsightsDashboard = (openTab: Pick<React.ComponentProps<typeof Tabs>, "defaultValue" | "value" | "onValueChange">) => {
     return (
-      <Tabs defaultValue="summary" className="flex-1 flex flex-col overflow-hidden">
+      <Tabs {...openTab} className="flex-1 flex flex-col overflow-hidden">
         <div className="px-2.5 py-2 border-b border-border bg-muted/30 shrink-0">
           <TabsList
             ref={tabsListRef}
@@ -1132,243 +1044,8 @@ export function MeetingViewerClient({
 
         {}
         {/* ASK AI TAB */}
-        <TabsContent value="ask-ai" className="flex-1 flex flex-col overflow-hidden m-0 focus-visible:ring-0">
-          {/* Chat Header Bar */}
-          <div className="px-3.5 py-2 border-b border-border/60 bg-card/50 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2">
-              <div className="relative flex size-2 items-center justify-center">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400/70 opacity-75" />
-                <span className="relative inline-flex size-1.5 rounded-full bg-emerald-500" />
-              </div>
-              <span className="text-xs font-semibold text-foreground tracking-tight">AI Meeting Copilot</span>
-              <span className="inline-flex items-center rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-[10px] font-medium text-muted-foreground leading-none tracking-wide select-none">
-                Gemini
-              </span>
-            </div>
-            {chatMessages.length > 1 && !isReadOnly && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleClearChat}
-                disabled={isClearingChat || chatLoading}
-                className="h-6 px-2 text-[11px] font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/10 cursor-pointer transition-colors gap-1"
-                title="Clear conversation history"
-              >
-                {isClearingChat ? <Loader2 className="size-3 animate-spin" /> : <Trash2 className="size-3" />}
-                Clear History
-              </Button>
-            )}
-          </div>
-
-          {/* Chat Messages */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-muted/5 scrollbar-thin">
-            {chatMessages.map((msg, index) => {
-              const isUser = msg.sender === "user";
-              return (
-                <div
-                  key={index}
-                  className={`flex items-start gap-2.5 max-w-[90%] ${
-                    isUser ? "ml-auto flex-row-reverse" : "mr-auto"
-                  }`}
-                >
-                  {/* Avatar */}
-                  <div
-                    className={`size-7 rounded-lg flex items-center justify-center shrink-0 border text-xs font-semibold ${
-                      isUser
-                        ? "bg-muted text-muted-foreground border-border/80"
-                        : "bg-primary/10 text-primary border-primary/20"
-                    }`}
-                  >
-                    {isUser ? <User className="size-3.5" /> : <Bot className="size-3.5" />}
-                  </div>
-
-                  {/* Message Bubble */}
-                  {isUser ? (
-                    <div className="rounded-2xl rounded-tr-none px-3.5 py-2.5 bg-primary text-primary-foreground border border-primary/20 text-[13.5px] leading-relaxed shadow-xs select-text">
-                      {msg.text}
-                    </div>
-                  ) : (
-                    <div className="rounded-2xl rounded-tl-none p-3.5 border bg-card text-foreground border-border shadow-xs select-text space-y-2 max-w-full">
-                      <div className="text-[13.5px] leading-relaxed">
-                        <ReactMarkdown
-                          components={{
-                            h1: ({ node, ...props }) => (
-                              <h1 className="text-base font-bold text-foreground mt-3 mb-1.5 pb-1 border-b border-border/50" {...props} />
-                            ),
-                            h2: ({ node, ...props }) => (
-                              <h2 className="text-sm font-bold text-foreground mt-3 mb-1 pb-0.5 border-b border-border/30" {...props} />
-                            ),
-                            h3: ({ node, ...props }) => (
-                              <h3 className="text-sm font-semibold text-primary mt-2.5 mb-1" {...props} />
-                            ),
-                            h4: ({ node, ...props }) => (
-                              <h4 className="text-xs font-semibold text-foreground uppercase tracking-wider mt-2 mb-0.5" {...props} />
-                            ),
-                            p: ({ node, ...props }) => (
-                              <p className="mb-2 last:mb-0 text-foreground/90 leading-relaxed text-[13.5px]" {...props} />
-                            ),
-                            ul: ({ node, ...props }) => (
-                              <ul className="list-disc pl-5 my-2 space-y-1.5 text-[13.5px] text-foreground/90" {...props} />
-                            ),
-                            ol: ({ node, ...props }) => (
-                              <ol className="list-decimal pl-5 my-2 space-y-1.5 text-[13.5px] text-foreground/90" {...props} />
-                            ),
-                            li: ({ node, ...props }) => (
-                              <li className="leading-relaxed pl-0.5" {...props} />
-                            ),
-                            strong: ({ node, ...props }) => (
-                              <strong className="font-semibold text-foreground" {...props} />
-                            ),
-                            em: ({ node, ...props }) => (
-                              <em className="italic text-foreground/85" {...props} />
-                            ),
-                            code: ({ node, className, children, ...props }) => (
-                              <code className="bg-muted px-1.5 py-0.5 rounded text-xs font-mono border border-border/60 text-primary" {...props}>
-                                {children}
-                              </code>
-                            ),
-                            pre: ({ node, children, ...props }) => (
-                              <pre className="bg-muted/70 p-3 rounded-lg border border-border/60 overflow-x-auto text-xs font-mono my-2 text-foreground/90" {...props}>
-                                {children}
-                              </pre>
-                            ),
-                            blockquote: ({ node, ...props }) => (
-                              <blockquote className="border-l-2 border-primary/60 pl-3 italic my-2 text-muted-foreground text-xs" {...props} />
-                            ),
-                            hr: () => <hr className="my-2.5 border-border/50" />,
-                            a: ({ href, children, ...props }) => {
-                              if (href?.startsWith("#seek-")) {
-                                const seconds = Number(href.replace("#seek-", ""));
-                                return (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.preventDefault();
-                                      seekToAndPlay(seconds);
-                                    }}
-                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 mx-0.5 rounded-md bg-primary/10 hover:bg-primary text-primary hover:text-primary-foreground font-mono text-xs font-semibold border border-primary/20 transition-all cursor-pointer select-none"
-                                    title={`Jump audio to ${children}`}
-                                  >
-                                    <Play className="size-2.5 fill-current" />
-                                    <span>{children}</span>
-                                  </button>
-                                );
-                              }
-                              return (
-                                <a
-                                  href={href}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="text-primary underline underline-offset-2 hover:text-primary/80"
-                                  {...props}
-                                >
-                                  {children}
-                                </a>
-                              );
-                            },
-                          }}
-                        >
-                          {normalizeMarkdownText(msg.text)}
-                        </ReactMarkdown>
-                      </div>
-
-                      {/* Copy button on AI responses */}
-                      {index > 0 && (
-                        <div className="flex items-center justify-end pt-1 mt-1 border-t border-border/30">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard.writeText(msg.text);
-                              setCopiedMsgIndex(index);
-                              setTimeout(() => setCopiedMsgIndex(null), 2000);
-                            }}
-                            className="text-[11px] font-medium text-muted-foreground hover:text-foreground flex items-center gap-1 px-1.5 py-0.5 rounded hover:bg-muted/60 transition-colors cursor-pointer"
-                            title="Copy response"
-                          >
-                            {copiedMsgIndex === index ? (
-                              <>
-                                <Check className="size-3 text-emerald-500" />
-                                <span className="text-emerald-500">Copied</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="size-3" />
-                                <span>Copy</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-
-            {/* Suggested Prompts on First Load */}
-            {chatMessages.length <= 1 && (
-              <div className="pt-2 px-1 space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                  <Sparkles className="size-3 text-primary" /> Suggested Questions
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {[
-                    "Provide a summary of this meeting",
-                    "What are the key action items and owners?",
-                    "What decisions were made in this call?",
-                    "Were any risks or blockers discussed?",
-                  ].map((prompt, pIdx) => (
-                    <button
-                      key={pIdx}
-                      type="button"
-                      onClick={() => handleSendChatMessage(undefined, prompt)}
-                      disabled={chatLoading}
-                      className="text-xs px-2.5 py-1.5 rounded-lg border border-border/80 bg-background hover:bg-muted/60 hover:border-primary/40 text-foreground/80 hover:text-foreground transition-all text-left cursor-pointer flex items-center gap-1.5 shadow-2xs disabled:opacity-50"
-                    >
-                      <span>{prompt}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Typing Loader */}
-            {chatLoading && (
-              <div className="flex items-start gap-2.5 max-w-[90%] mr-auto">
-                <div className="size-7 rounded-lg flex items-center justify-center shrink-0 border bg-primary/10 text-primary border-primary/20">
-                  <Bot className="size-3.5 animate-bounce" />
-                </div>
-                <div className="bg-card text-foreground border border-border rounded-xl rounded-tl-none p-3 shadow-2xs flex items-center gap-1">
-                  <span className="size-1.5 rounded-full bg-foreground/30 animate-bounce" />
-                  <span className="size-1.5 rounded-full bg-foreground/30 animate-bounce [animation-delay:0.2s]" />
-                  <span className="size-1.5 rounded-full bg-foreground/30 animate-bounce [animation-delay:0.4s]" />
-                </div>
-              </div>
-            )}
-            <div ref={chatEndRef} />
-          </div>
-
-          {/* Chat Input */}
-          <form
-            onSubmit={handleSendChatMessage}
-            className="px-4 py-3 border-t border-border bg-card flex items-center gap-2 shrink-0"
-          >
-            <Input
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              placeholder="Ask about this meeting..."
-              className="h-9 text-sm bg-muted/30 focus-visible:ring-primary focus-visible:ring-1"
-              disabled={chatLoading}
-            />
-            <Button
-              type="submit"
-              size="icon"
-              className="size-8 rounded-lg cursor-pointer shrink-0"
-              disabled={!chatInput.trim() || chatLoading}
-            >
-              <Send className="size-3.5" />
-            </Button>
-          </form>
+        <TabsContent value="ask-ai" className="m-0 flex flex-1 flex-col overflow-hidden focus-visible:ring-0">
+          <MeetingChat onPlay={seekToAndPlay} />
         </TabsContent>
 
         {/* SUMMARY TAB */}
@@ -2292,7 +1969,7 @@ export function MeetingViewerClient({
 
         {}
         <div className="hidden w-[380px] flex-col border-l border-border bg-muted/10 overflow-hidden lg:flex xl:w-[480px]">
-          {renderInsightsDashboard()}
+          {renderInsightsDashboard({ defaultValue: "summary" })}
         </div>
 
       </div>
@@ -2302,7 +1979,9 @@ export function MeetingViewerClient({
         <DrawerContent className="h-[82dvh] max-h-[82dvh]! rounded-t-3xl! border-border bg-card lg:hidden">
           <DrawerTitle className="px-5 pb-2 pt-3 text-base font-bold">Insights</DrawerTitle>
           <DrawerDescription className="sr-only">Summary, chapters and action items of this meeting</DrawerDescription>
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden pb-safe">{renderInsightsDashboard()}</div>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden pb-safe">
+            {renderInsightsDashboard({ value: mobileInsightsTab, onValueChange: setMobileInsightsTab })}
+          </div>
         </DrawerContent>
       </Drawer>
 

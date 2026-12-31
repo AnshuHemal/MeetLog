@@ -16,7 +16,8 @@ const WAVE = [28, 52, 80, 52, 28, 44, 68, 44, 28, 52, 80, 52, 28];
 
 export default function OfflinePage() {
   return (
-    <div data-offline-page className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden px-6 py-12 pt-safe pb-safe">
+    // Above the "You're offline" banner (z-60)
+    <div className="relative z-70 flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background px-6 py-12 pt-safe pb-safe">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] bg-size-[4rem_4rem] opacity-40"

@@ -1,15 +1,17 @@
 import { prisma } from "@/lib/prisma";
 import type { GeminiTurn } from "@/lib/gemini-stream";
-import { CITATION_MARKER, type ChatMessage, type Citation } from "@/lib/workspace-chat/types";
+import { CITATION_MARKER, type ChatMessage, type Citation } from "@/lib/chat/types";
 
 /**
- * The conversation one person has with the AI about a workspace. It is private to that person:
- * mixing several people would confuse both them and the AI. Questions asked inside a single
- * meeting are kept apart by their meetingId.
+ * The conversation one person has with the AI, about all meetings of a workspace or about a
+ * single one. It is private to that person: mixing several people would confuse both them and
+ * the AI.
  */
 export interface ConversationOwner {
   workspaceId: string;
   userId: string;
+  /** Null for the chat about the whole workspace. */
+  meetingId: string | null;
 }
 
 const MAX_SHOWN = 100;
@@ -19,7 +21,6 @@ const MAX_QUESTIONS_PER_MINUTE = 10;
 
 type Row = { id: string; sender: string; text: string; citations: string | null; createdAt: Date };
 
-const ofConversation = ({ workspaceId, userId }: ConversationOwner) => ({ workspaceId, userId, meetingId: null });
 
 function toMessage({ id, sender, text, citations, createdAt }: Row): ChatMessage {
   let parsed: Citation[] = [];
@@ -32,12 +33,18 @@ function toMessage({ id, sender, text, citations, createdAt }: Row): ChatMessage
 }
 
 export async function loadConversation(owner: ConversationOwner): Promise<ChatMessage[]> {
+  const { workspaceId, userId, meetingId } = owner;
   const rows = await prisma.aIChatMessage.findMany({
-    where: ofConversation(owner),
+    // Older answers inside a meeting were saved without the person they were for.
+    where: { workspaceId, meetingId, OR: [{ userId }, { userId: null, sender: "ai" }] },
     orderBy: { createdAt: "desc" },
     take: MAX_SHOWN,
   });
-  const messages = rows.reverse().map(toMessage);
+  const messages = rows
+    .reverse()
+    .map(toMessage)
+    // An answer belongs to the question before it. Without one, it was for somebody else.
+    .filter(({ sender }, index, all) => sender === "user" || all[index - 1]?.sender === "user");
 
   // What was said in a deleted meeting must not live on in the sources of an answer.
   const meetingIds = [...new Set(messages.flatMap(({ citations }) => citations.map(({ meetingId }) => meetingId)))];
@@ -55,12 +62,14 @@ export async function loadConversation(owner: ConversationOwner): Promise<ChatMe
 }
 
 export async function clearConversation(owner: ConversationOwner): Promise<void> {
-  await prisma.aIChatMessage.deleteMany({ where: ofConversation(owner) });
+  const shown = await loadConversation(owner);
+  await prisma.aIChatMessage.deleteMany({ where: { OR: [owner, { id: { in: shown.map(({ id }) => id) } }] } });
 }
 
-export async function isAskingTooFast(owner: ConversationOwner): Promise<boolean> {
+/** Counts the questions in all chats of the workspace together, because they share its AI keys. */
+export async function isAskingTooFast({ workspaceId, userId }: ConversationOwner): Promise<boolean> {
   const questions = await prisma.aIChatMessage.count({
-    where: { ...ofConversation(owner), sender: "user", createdAt: { gt: new Date(Date.now() - 60_000) } },
+    where: { workspaceId, userId, sender: "user", createdAt: { gt: new Date(Date.now() - 60_000) } },
   });
   return questions >= MAX_QUESTIONS_PER_MINUTE;
 }
@@ -91,7 +100,7 @@ function withReadableSources(text: string, citations: Citation[]): string {
 
 export async function saveQuestion(owner: ConversationOwner, text: string): Promise<ChatMessage> {
   // A question that never got an answer, because the server was stopped halfway, is asked again.
-  const last = await prisma.aIChatMessage.findFirst({ where: ofConversation(owner), orderBy: { createdAt: "desc" } });
+  const last = await prisma.aIChatMessage.findFirst({ where: { ...owner }, orderBy: { createdAt: "desc" } });
   if (last?.sender === "user" && last.text === text) await deleteQuestion(last.id);
 
   return toMessage(await prisma.aIChatMessage.create({ data: { ...owner, sender: "user", text } }));

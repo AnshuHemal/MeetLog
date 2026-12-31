@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
+import { loadConversation } from "@/lib/chat/conversation";
+import { MeetingChatProvider } from "@/components/chat/meeting-chat";
 import { WorkspaceTopbar } from "../../_components/workspace-topbar";
 import { MeetingViewerClient } from "./_components/meeting-viewer-client";
 import { ProcessingPlaceholder } from "./_components/processing-placeholder";
@@ -56,13 +58,7 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
         },
       },
     }),
-    prisma.aIChatMessage.findMany({
-      where: { meetingId, workspaceId: membership.workspaceId },
-      orderBy: { createdAt: "asc" },
-    }).catch((err) => {
-      console.warn("[PAGE] Chat messages load non-fatal warning:", err?.message);
-      return [];
-    }),
+    loadConversation({ workspaceId: membership.workspaceId, userId: user.id, meetingId }),
   ]);
 
   if (!meeting) notFound();
@@ -148,56 +144,52 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
         pageTitle={meeting.title}
         className="hidden lg:block"
       />
-      <MeetingViewerClient
-        meeting={{
-          id: meeting.id,
-          title: meeting.title,
-          description: meeting.description,
-          audioUrl: meeting.audioUrl,
-          durationSeconds: effectiveDuration,
-          status: meeting.status,
-          summaryMarkdown: meeting.summaryMarkdown,
-          chaptersJson: meeting.chaptersJson,
-          isPublic: meeting.isPublic,
-          shareToken: meeting.shareToken,
-        }}
-        segments={(() => {
-          const uniqueMap = new Map<string, (typeof meeting.segments)[0]>();
-          meeting.segments.forEach((seg) => {
-            const key = `${seg.speakerId}_${Math.floor(seg.startTime)}_${seg.text.trim().toLowerCase()}`;
-            if (!uniqueMap.has(key)) {
-              uniqueMap.set(key, seg);
-            }
-          });
-          return Array.from(uniqueMap.values()).map((seg) => ({
-            id: seg.id,
-            speakerId: seg.speakerId,
-            startTime: seg.startTime,
-            endTime: seg.endTime,
-            text: seg.text,
-            index: seg.index,
-            highlightColor: seg.highlightColor,
-            noteText: seg.noteText,
-            sentiment: seg.sentiment,
-            isEdited: seg.isEdited,
-          }));
-        })()}
-        speakerMap={speakerMap}
-        actionItems={meeting.actionItems.map((item) => ({
-          id: item.id,
-          taskDescription: item.taskDescription,
-          assigneeName: item.assigneeName,
-          status: item.status,
-        }))}
-        initialChatMessages={(chatMessages || []).map((msg) => ({
-          id: msg.id,
-          sender: msg.sender as "user" | "ai",
-          text: msg.text,
-          createdAt: msg.createdAt,
-        }))}
-        workspaceSlug={slug}
-        insightsPending={areInsightsPending(meeting)}
-      />
+      <MeetingChatProvider workspaceSlug={slug} meetingId={meeting.id} initialMessages={chatMessages}>
+        <MeetingViewerClient
+          meeting={{
+            id: meeting.id,
+            title: meeting.title,
+            description: meeting.description,
+            audioUrl: meeting.audioUrl,
+            durationSeconds: effectiveDuration,
+            status: meeting.status,
+            summaryMarkdown: meeting.summaryMarkdown,
+            chaptersJson: meeting.chaptersJson,
+            isPublic: meeting.isPublic,
+            shareToken: meeting.shareToken,
+          }}
+          segments={(() => {
+            const uniqueMap = new Map<string, (typeof meeting.segments)[0]>();
+            meeting.segments.forEach((seg) => {
+              const key = `${seg.speakerId}_${Math.floor(seg.startTime)}_${seg.text.trim().toLowerCase()}`;
+              if (!uniqueMap.has(key)) {
+                uniqueMap.set(key, seg);
+              }
+            });
+            return Array.from(uniqueMap.values()).map((seg) => ({
+              id: seg.id,
+              speakerId: seg.speakerId,
+              startTime: seg.startTime,
+              endTime: seg.endTime,
+              text: seg.text,
+              index: seg.index,
+              highlightColor: seg.highlightColor,
+              noteText: seg.noteText,
+              sentiment: seg.sentiment,
+              isEdited: seg.isEdited,
+            }));
+          })()}
+          speakerMap={speakerMap}
+          actionItems={meeting.actionItems.map((item) => ({
+            id: item.id,
+            taskDescription: item.taskDescription,
+            assigneeName: item.assigneeName,
+            status: item.status,
+          }))}
+          workspaceSlug={slug}
+          insightsPending={areInsightsPending(meeting)}
+        />
+      </MeetingChatProvider>
     </div>
   );
 }

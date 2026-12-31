@@ -1,8 +1,9 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { authorizeWorkspace } from "@/lib/access";
-import { answerQuestion } from "@/lib/workspace-chat/answer-question";
-import { isAskingTooFast } from "@/lib/workspace-chat/conversation";
-import { MAX_QUESTION_LENGTH, type ChatEvent } from "@/lib/workspace-chat/types";
+import { prisma } from "@/lib/prisma";
+import { answerQuestion } from "@/lib/chat/answer-question";
+import { isAskingTooFast } from "@/lib/chat/conversation";
+import { MAX_QUESTION_LENGTH, type ChatEvent } from "@/lib/chat/types";
 
 export const maxDuration = 180;
 
@@ -10,7 +11,10 @@ interface RouteParams {
   params: Promise<{ slug: string }>;
 }
 
-/** Answers a question about the workspace's meetings. Sends one ChatEvent per line. */
+/**
+ * Answers a question about the workspace's meetings, or about a single one when the body has a
+ * `meetingId`. Sends one ChatEvent per line.
+ */
 export async function POST(request: NextRequest, { params }: RouteParams) {
   const { slug } = await params;
   const access = await authorizeWorkspace(slug, "VIEWER");
@@ -22,7 +26,13 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: `Write a question of up to ${MAX_QUESTION_LENGTH} characters.` }, { status: 400 });
   }
 
-  const owner = { workspaceId: access.workspaceId, userId: access.user.id };
+  const meetingId = body.meetingId ? String(body.meetingId) : null;
+  if (meetingId) {
+    const meeting = await prisma.meeting.findFirst({ where: { id: meetingId, workspaceId: access.workspaceId }, select: { id: true } });
+    if (!meeting) return NextResponse.json({ error: "This meeting was not found." }, { status: 404 });
+  }
+
+  const owner = { workspaceId: access.workspaceId, userId: access.user.id, meetingId };
   if (await isAskingTooFast(owner)) {
     return NextResponse.json({ error: "That was a lot of questions. Please wait a minute." }, { status: 429 });
   }

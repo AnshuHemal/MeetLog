@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { generateGeminiJson } from "@/lib/gemini";
 import type { GeminiTurn } from "@/lib/gemini-stream";
-import { getSpeakerName, type ChatMeeting } from "@/lib/workspace-chat/meetings";
+import { getSpeakerName, type ChatMeeting } from "@/lib/chat/meetings";
 
 const MAX_CHOSEN = 8;
 const MAX_WORDS = 8;

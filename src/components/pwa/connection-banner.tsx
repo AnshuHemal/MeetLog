@@ -29,11 +29,11 @@ export function ConnectionBanner() {
   const isVisible = !isOnline || showBackOnline;
 
   return (
-    // Not needed on the offline page, which can appear at any address
+    // The offline page covers it with a higher z-index: it says the same, and can appear at any address
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-0 top-0 z-60 flex justify-center px-4 pt-safe in-[body:has([data-offline-page])]:hidden"
+      className="pointer-events-none fixed inset-x-0 top-0 z-60 flex justify-center px-4 pt-safe"
     >
       <AnimatePresence>
         {isVisible && (

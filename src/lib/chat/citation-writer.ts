@@ -1,7 +1,7 @@
 import { formatSecondsToTime } from "@/lib/time-utils";
-import { findQuote } from "@/lib/workspace-chat/find-quote";
-import { getSpeakerName, type ChatMeeting, type TranscriptLine } from "@/lib/workspace-chat/meetings";
-import type { Citation } from "@/lib/workspace-chat/types";
+import { findQuote } from "@/lib/chat/find-quote";
+import { getSpeakerName, type ChatMeeting, type TranscriptLine } from "@/lib/chat/meetings";
+import type { Citation } from "@/lib/chat/types";
 
 const SNIPPET_LENGTH = 160;
 
@@ -26,7 +26,12 @@ export class CitationWriter {
   private unread = "";
   private readonly meetings: Map<number, ChatMeeting>;
 
-  constructor(meetings: ChatMeeting[], private readonly transcripts: Map<string, TranscriptLine[]>) {
+  constructor(
+    meetings: ChatMeeting[],
+    private readonly transcripts: Map<string, TranscriptLine[]>,
+    /** Leaves out sources without a moment. They say nothing to someone who has the meeting open. */
+    private readonly onlyMoments: boolean,
+  ) {
     this.meetings = new Map(meetings.map((meeting) => [meeting.number, meeting]));
   }
 
@@ -59,7 +64,7 @@ export class CitationWriter {
 
     const lines = this.transcripts.get(meeting.id) ?? [];
     const index = quote ? findQuote(lines, quote, seconds) : null;
-    if (index === null) return describe(meeting);
+    if (index === null) return this.onlyMoments ? null : describe(meeting);
 
     const { speakerId } = lines[index];
     let snippet = "";

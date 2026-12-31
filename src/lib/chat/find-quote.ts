@@ -1,4 +1,4 @@
-import type { TranscriptLine } from "@/lib/workspace-chat/meetings";
+import type { TranscriptLine } from "@/lib/chat/meetings";
 
 /** Shorter quotes, such as "yes" or "next week", could have been said anywhere. */
 const MIN_WORDS = 3;

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { ChatEvent, ChatMessage, Citation } from "@/lib/workspace-chat/types";
-import { clearChatAction, loadChatAction } from "../actions";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { clearChatAction, loadChatAction } from "@/lib/chat/actions";
+import type { ChatEvent, ChatMessage, Citation } from "@/lib/chat/types";
 
 /** The server stops working on an answer after about this long. */
 const ANSWER_TIMEOUT_MS = 180_000;
@@ -17,6 +17,21 @@ export interface PendingAnswer {
 export interface FailedQuestion {
   question: string;
   error: string;
+}
+
+export interface ChatTarget {
+  workspaceSlug: string;
+  /** Null to ask about all meetings of the workspace. */
+  meetingId: string | null;
+}
+
+export interface Chat {
+  messages: ChatMessage[];
+  pending: PendingAnswer | null;
+  failed: FailedQuestion | null;
+  ask: (question: string) => Promise<void>;
+  /** Returns an error message, or null when everything is gone. */
+  clear: () => Promise<string | null>;
 }
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -40,7 +55,7 @@ function splitUnanswered(messages: ChatMessage[]): [ChatMessage[], ChatMessage |
   return last?.sender === "user" ? [messages.slice(0, -1), last] : [messages, null];
 }
 
-export function useChat(workspaceSlug: string, initialMessages: ChatMessage[]) {
+export function useChat({ workspaceSlug, meetingId }: ChatTarget, initialMessages: ChatMessage[]): Chat {
   const [[initialAnswered, unanswered]] = useState(() => splitUnanswered(initialMessages));
   const [messages, setMessages] = useState(initialAnswered);
   const [pending, setPending] = useState<PendingAnswer | null>(
@@ -58,7 +73,7 @@ export function useChat(workspaceSlug: string, initialMessages: ChatMessage[]) {
   const recover = useCallback(
     async (question: string, askedAt: number) => {
       for (;;) {
-        const result = await loadChatAction(workspaceSlug).catch(() => null);
+        const result = await loadChatAction(workspaceSlug, meetingId).catch(() => null);
         if (!isMounted.current) return;
         if (result && !result.success) return fail(question, result.error);
         if (result) {
@@ -75,7 +90,7 @@ export function useChat(workspaceSlug: string, initialMessages: ChatMessage[]) {
       }
       fail(question, navigator.onLine ? "This took too long. Please try again." : "You are offline.");
     },
-    [workspaceSlug, fail],
+    [workspaceSlug, meetingId, fail],
   );
 
   useEffect(() => {
@@ -87,7 +102,7 @@ export function useChat(workspaceSlug: string, initialMessages: ChatMessage[]) {
     };
   }, [unanswered, recover]);
 
-  async function ask(question: string) {
+  const ask = useCallback(async (question: string) => {
     const askedAt = Date.now();
     setFailed(null);
     setPending({ question, status: "Looking through your meetings", text: "", citations: [] });
@@ -96,7 +111,7 @@ export function useChat(workspaceSlug: string, initialMessages: ChatMessage[]) {
       const response = await fetch(`/api/workspaces/${encodeURIComponent(workspaceSlug)}/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+        body: JSON.stringify({ question, meetingId, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
       });
       if (!response.ok || !response.body) {
         const { error } = await response.json().catch(() => ({ error: null }));
@@ -117,18 +132,17 @@ export function useChat(workspaceSlug: string, initialMessages: ChatMessage[]) {
     if (!isMounted.current) return;
     setPending({ question, status: "Reconnecting", text: "", citations: [] });
     await recover(question, askedAt);
-  }
+  }, [workspaceSlug, meetingId, fail, recover]);
 
-  /** Returns an error message, or null when everything is gone. */
-  async function clear(): Promise<string | null> {
-    const result = await clearChatAction(workspaceSlug).catch(() => null);
+  const clear = useCallback(async () => {
+    const result = await clearChatAction(workspaceSlug, meetingId).catch(() => null);
     if (!result?.success) return result?.error ?? "The chat could not be cleared. Please try again.";
     setMessages([]);
     setFailed(null);
     return null;
-  }
+  }, [workspaceSlug, meetingId]);
 
-  return { messages, pending, failed, ask, clear };
+  return useMemo(() => ({ messages, pending, failed, ask, clear }), [messages, pending, failed, ask, clear]);
 }
 
 function applyEvent(current: PendingAnswer, event: Exclude<ChatEvent, { type: "done" | "error" }>): PendingAnswer {

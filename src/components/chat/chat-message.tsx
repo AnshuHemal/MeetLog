@@ -6,7 +6,7 @@ import { Check, Copy, RotateCcw, Sparkles, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useTypewriter } from "@/hooks/use-typewriter";
-import { CITATION_MARKER, type ChatMessage } from "@/lib/workspace-chat/types";
+import { CITATION_MARKER, type ChatMessage } from "@/lib/chat/types";
 import { ChatAnswer } from "./chat-answer";
 import { ChatSources } from "./chat-sources";
 import type { FailedQuestion, PendingAnswer } from "./use-chat";
@@ -24,7 +24,7 @@ export function Question({ text }: { text: string }) {
 function AnswerRow({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex gap-3">
-      <span aria-hidden className="mt-0.5 hidden size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary sm:flex">
+      <span aria-hidden className="mt-0.5 hidden size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary @xl/chat:flex">
         <Sparkles className="size-4" />
       </span>
       <div className="min-w-0 flex-1 space-y-3">{children}</div>
@@ -32,11 +32,11 @@ function AnswerRow({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function Answer({ message, workspaceSlug }: { message: ChatMessage; workspaceSlug: string }) {
+export function Answer({ message }: { message: ChatMessage }) {
   return (
     <AnswerRow>
-      <ChatAnswer text={message.text} citations={message.citations} workspaceSlug={workspaceSlug} />
-      <ChatSources citations={message.citations} workspaceSlug={workspaceSlug} />
+      <ChatAnswer text={message.text} citations={message.citations} />
+      <ChatSources citations={message.citations} />
       <CopyButton message={message} />
     </AnswerRow>
   );
@@ -68,13 +68,13 @@ function CopyButton({ message: { text, citations } }: { message: ChatMessage }) 
 }
 
 /** The answer while it is written, or what the AI is doing until the first words arrive. */
-export function AnswerInProgress({ pending, workspaceSlug }: { pending: PendingAnswer; workspaceSlug: string }) {
+export function AnswerInProgress({ pending }: { pending: PendingAnswer }) {
   const text = useTypewriter(pending.text);
 
   return (
     <AnswerRow>
       {pending.text ? (
-        <ChatAnswer text={withoutHalfMarker(text)} citations={pending.citations} workspaceSlug={workspaceSlug} />
+        <ChatAnswer text={withoutHalfMarker(text)} citations={pending.citations} />
       ) : (
         <div role="status" className="flex h-7 items-center gap-2.5 text-sm text-muted-foreground">
           <span aria-hidden className="flex gap-1">
