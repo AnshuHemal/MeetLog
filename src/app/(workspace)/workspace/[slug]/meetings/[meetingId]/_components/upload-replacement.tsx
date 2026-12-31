@@ -13,7 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { motion, AnimatePresence } from "motion/react";
-import { uploadAudioToGoogleDrive } from "@/lib/gdrive-client-upload";
+import { uploadRecording } from "@/lib/recording-upload";
 import { replaceMeetingAudioAction } from "../actions";
 
 interface UploadReplacementProps {
@@ -86,10 +86,7 @@ export function UploadReplacement({
     setProgress(0);
 
     try {
-      const { audioUrl, duration } = await uploadAudioToGoogleDrive(
-        file,
-        (pct) => setProgress(pct),
-      );
+      const { audioUrl, duration } = await uploadRecording(file, { workspaceSlug, onProgress: setProgress });
 
       setPhase("processing");
 
@@ -253,7 +250,7 @@ export function UploadReplacement({
                         <Loader2 className="size-5 text-primary animate-spin" />
                         <div>
                           <p className="text-sm font-medium text-foreground">
-                            Uploading to Google Drive...
+                            Uploading...
                           </p>
                           <p className="text-xs text-muted-foreground">
                             {file?.name}

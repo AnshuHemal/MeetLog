@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { startSarvamTranscriptionJob } from "@/lib/sarvam";
 import { authorizeWorkspace } from "@/lib/access";
-import { checkNewRecording } from "@/lib/recording-access";
+import { checkDriveLink, checkNewRecording } from "@/lib/recording-access";
 import { HELD_AT_ERROR, readHeldAt } from "@/lib/meeting-details/server";
 import { parsePublicUrl } from "@/lib/public-url";
 import { watchTranscript } from "@/lib/push/transcript-alerts";
@@ -38,7 +38,7 @@ export async function createMeetingAction(payload: {
       };
     }
 
-    const refused = await checkNewRecording(audioUrl, access.workspaceId);
+    const refused = checkNewRecording(audioUrl, access.workspaceId);
     if (refused) return refused;
 
     const heldAt = readHeldAt(payload.heldAt);
@@ -137,12 +137,12 @@ export async function importMeetingFromLinkAction(payload: {
       return { success: false, error: "Please enter a valid public media or YouTube URL." };
     }
     if (mediaUrl.hostname === "drive.google.com") {
-      const refused = await checkNewRecording(mediaUrl.href, access.workspaceId);
+      const refused = await checkDriveLink(mediaUrl.href, access.workspaceId);
       if (refused) return refused;
     }
 
     const { ingestMediaLink } = await import("@/lib/link-fetcher");
-    const ingested = await ingestMediaLink(mediaUrl.href, payload.title);
+    const ingested = await ingestMediaLink(mediaUrl.href, access.workspaceId, payload.title);
 
     // Route ingested audio stream directly through speech transcription & multi-speaker diarization
     return createMeetingAction({

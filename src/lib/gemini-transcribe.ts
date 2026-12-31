@@ -12,6 +12,7 @@ import {
 } from "./api-keys";
 import { splitSpeechAudio, type SpeechChunk } from "./audio-slicer";
 import { prisma } from "./prisma";
+import { downloadRecording } from "./recording-files";
 import { addMeetingLog } from "./pipeline-logger";
 import {
   registerMeetingAbortController,
@@ -56,42 +57,11 @@ const MIN_SPEECH_SECONDS = 0.2;
 /** A transcript ending this long before its chunk does is requested once more. */
 const SUSPICIOUS_GAP_SECONDS = 90;
 
-/**
- * Downloads audio file into a Buffer from Google Drive or direct URL
- */
-async function downloadAudioBuffer(audioUrl: string, meetingId?: string): Promise<Buffer> {
-  if (meetingId) {
-    addMeetingLog(meetingId, "storage", "GDRIVE", `Downloading audio stream from ${audioUrl.slice(0, 50)}...`);
-  }
-  console.log(`[GEMINI TRANSCRIPTION] Downloading audio from ${audioUrl.slice(0, 45)}...`);
-
-  if (audioUrl.includes("drive.google.com")) {
-    const { downloadGoogleDriveFile } = await import("./gdrive");
-    const buffer = await downloadGoogleDriveFile(audioUrl);
-    const sample = buffer.subarray(0, 64).toString("utf8").toLowerCase();
-    if (sample.includes("<!doctype html") || sample.includes("<html")) {
-      throw new Error("Google Drive download returned an HTML error page.");
-    }
-    if (meetingId) {
-      addMeetingLog(meetingId, "success", "GDRIVE", `Audio downloaded successfully (${(buffer.byteLength / (1024 * 1024)).toFixed(1)} MB).`);
-    }
-    return buffer;
-  }
-
-  const res = await axios.get(audioUrl, {
-    responseType: "arraybuffer",
-    timeout: 600000, // 10 minutes timeout for large audio downloads
-  });
-
-  const buffer = Buffer.from(res.data);
-  const sample = buffer.subarray(0, 64).toString("utf8").toLowerCase();
-  if (sample.includes("<!doctype html") || sample.includes("<html")) {
-    throw new Error("Audio download returned an HTML error page instead of media content.");
-  }
-  if (meetingId) {
-    addMeetingLog(meetingId, "success", "STORAGE", `Audio downloaded successfully (${(buffer.byteLength / (1024 * 1024)).toFixed(1)} MB).`);
-  }
-  return buffer;
+async function loadRecording(audioUrl: string, meetingId: string): Promise<Buffer> {
+  addMeetingLog(meetingId, "storage", "STORAGE", "Loading the recording...");
+  const recording = await downloadRecording(audioUrl);
+  addMeetingLog(meetingId, "success", "STORAGE", `Recording loaded (${(recording.byteLength / (1024 * 1024)).toFixed(1)} MB).`);
+  return recording;
 }
 
 class GeminiRequestError extends Error {
@@ -257,7 +227,7 @@ export async function transcribeMeetingWithGemini(
 
   try {
     requireApiKeys("GEMINI", "Google Gemini is not set up yet, so it cannot transcribe anything.");
-    const media = await downloadAudioBuffer(audioUrl, meetingId);
+    const media = await loadRecording(audioUrl, meetingId);
     signal.throwIfAborted();
     addMeetingLog(meetingId, "audio", "SLICER", `Download finished at ${elapsed()}. Preparing speech audio...`);
     await setProgress("Preparing speech audio...");

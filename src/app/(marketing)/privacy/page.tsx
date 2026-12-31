@@ -15,7 +15,8 @@ const UPDATED_ON = "December 31, 2026";
 const SERVICES = [
   { name: "Google Gemini", purpose: "Writes transcripts, summaries, minutes, chapters and tasks, and answers your questions", data: "Recordings, transcripts, questions, the words in your dictionary" },
   { name: "Sarvam AI", purpose: "Writes the transcript when it is chosen for a recording", data: "Recordings" },
-  { name: "Google Drive", purpose: "Stores recordings", data: "Recordings" },
+  { name: "Backblaze B2", purpose: "Stores recordings", data: "Recordings" },
+  { name: "Google Drive", purpose: "Stores older recordings", data: "Recordings" },
   { name: "Neon", purpose: "Database", data: "Account details, transcripts, summaries, tasks" },
   { name: "Vercel", purpose: "Runs the website and counts page visits", data: "Everything passes through it; visit statistics" },
   { name: "Brevo", purpose: "Sends our emails", data: "Your email address and the message" },

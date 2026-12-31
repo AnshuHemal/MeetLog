@@ -104,7 +104,7 @@ The service worker only runs in production builds. To try it locally, use `npm r
 graph TD
     A[Client Browser] -->|Next.js App Router| B(MeetLog Web App)
     B -->|Prisma ORM| C[(Neon PostgreSQL)]
-    B -->|Recordings| D[(Google Drive)]
+    B -->|Recordings| D[(Backblaze B2)]
     B -->|Next free key| E{API Keys from the Environment}
     E -->|Transcripts, Summaries, Minutes & Chat| F[Google Gemini]
     E -->|Transcripts, when chosen| G[Sarvam AI]
@@ -125,7 +125,7 @@ graph TD
 ### **Database & Infrastructure**
 - **Database**: Serverless PostgreSQL via **Neon Cloud**
 - **ORM**: Prisma ORM with type-safe schema synchronization
-- **Audio & Storage**: Google Drive API Resumable Chunked Storage
+- **Recordings**: Private bucket at Backblaze B2. Browsers upload and play directly, with signed links that expire
 
 ---
 
@@ -170,9 +170,11 @@ GITHUB_CLIENT_SECRET="your-github-client-secret"
 GEMINI_API_KEY="your-gemini-api-key"
 SARVAM_API_KEY=""
 
-# Google Drive, which keeps the recordings (create with: npm run gdrive:token)
-GOOGLE_REFRESH_TOKEN=""
-GOOGLE_DRIVE_FOLDER_ID=""
+# Backblaze B2, which keeps the recordings (the last two come from: npm run storage:setup)
+B2_KEY_ID=""
+B2_APPLICATION_KEY=""
+B2_BUCKET=""
+B2_ENDPOINT=""
 ```
 
 ### 3. Run Database Migrations

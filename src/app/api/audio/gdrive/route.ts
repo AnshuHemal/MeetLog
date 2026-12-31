@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { canPlayRecording } from "@/lib/recording-access";
+import { canPlayDriveFile } from "@/lib/recording-access";
 import { getGoogleDriveAccessToken } from "@/lib/gdrive";
 
 export const maxDuration = 300;
@@ -13,7 +13,7 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "fileId parameter is required" }, { status: 400 });
     }
 
-    if (!(await canPlayRecording(fileId, searchParams.get("shareToken")))) {
+    if (!(await canPlayDriveFile(fileId, searchParams.get("shareToken")))) {
       return NextResponse.json({ error: "Recording not found." }, { status: 404 });
     }
 

@@ -34,7 +34,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { createMeetingAction, importMeetingFromLinkAction } from "./actions";
 import { FadeIn } from "@/components/motion/fade-in";
-import { uploadAudioToGoogleDrive } from "@/lib/gdrive-client-upload";
+import { uploadRecording } from "@/lib/recording-upload";
 import { AudioStudioRecorder } from "@/components/shared/audio-studio-recorder";
 import { HeldAtField } from "@/components/meetings/held-at-field";
 import { fromLocalInput, toLocalInput } from "@/lib/meeting-details/format";
@@ -343,29 +343,28 @@ export default function UploadMeetingPage() {
         addLog(
           "storage",
           "video",
-          `Initializing 2MB resumable upload for ${(file.size / (1024 * 1024)).toFixed(1)}MB video file (${file.name.split(".").pop()?.toUpperCase()})...`
+          `Uploading ${(file.size / (1024 * 1024)).toFixed(1)}MB video file (${file.name.split(".").pop()?.toUpperCase()})...`
         );
         addLog("info", "pipeline", "Speech audio will be automatically extracted on the server via FFmpeg.");
       } else {
         addLog(
           "storage",
           "upload",
-          `Initializing 2MB resumable upload for ${(file.size / (1024 * 1024)).toFixed(1)}MB audio file...`
+          `Uploading ${(file.size / (1024 * 1024)).toFixed(1)}MB audio file...`
         );
       }
 
       let lastReportedPercent = -1;
-      const { audioUrl, duration } = await uploadAudioToGoogleDrive(file, (percent) => {
-        setProgress(percent);
-        if (percent !== lastReportedPercent && (percent % 20 === 0 || percent === 100)) {
-          lastReportedPercent = percent;
-          addLog("storage", "chunk", `Cloud transfer progress: ${percent}% completed`);
-        }
+      const { audioUrl, duration } = await uploadRecording(file, {
+        workspaceSlug: slug,
+        onProgress: (percent) => {
+          setProgress(percent);
+          if (percent !== lastReportedPercent && (percent % 20 === 0 || percent === 100)) {
+            lastReportedPercent = percent;
+            addLog("storage", "upload", `Cloud transfer progress: ${percent}% completed`);
+          }
+        },
       });
-
-      if (!audioUrl) {
-        throw new Error("Upload failed: no audio URL was returned.");
-      }
 
       addLog("success", "storage", "Audio file successfully stored in cloud storage!");
       addLog("ai", "transcribe", `Submitting meeting to ${provider === "GEMINI" ? "Google Gemini 3.5 Transcribe" : "Sarvam AI"} cluster...`);

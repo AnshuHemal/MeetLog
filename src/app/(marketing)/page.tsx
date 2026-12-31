@@ -117,7 +117,7 @@ export default function HomePage() {
                         <span className="text-xs font-bold text-foreground">John Doe (Speaker 2)</span>
                         <span className="text-[10px] text-primary bg-primary/10 px-1 rounded">00:15</span>
                       </div>
-                      <p className="text-xs text-muted-foreground mt-1">I have implemented the Google Drive chunked resumable upload endpoints. It is performing multi-part uploads cleanly.</p>
+                      <p className="text-xs text-muted-foreground mt-1">I have implemented the upload in parts, directly to our storage. A bad connection only repeats a small piece.</p>
                     </div>
                   </div>
                 </div>
@@ -204,7 +204,7 @@ export default function HomePage() {
               <div className="flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground font-bold text-sm mb-4">1</div>
               <h3 className="font-semibold text-base text-foreground">Direct Resumable Upload</h3>
               <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
-                Upload raw meeting recordings directly to Google Drive. Bypasses backend delays and file size timeouts.
+                Recordings go straight to private storage, in small parts. A bad connection only repeats the last piece.
               </p>
             </div>
 

@@ -8,6 +8,7 @@ import { loadSpeakerNames } from "@/lib/meeting-details/server";
 import { resetMinutes } from "@/lib/minutes/server";
 import { replaceTasksOfSummary } from "@/lib/tasks/server";
 import { checkNewRecording } from "@/lib/recording-access";
+import { deleteRecording } from "@/lib/recording-files";
 import { watchTranscript } from "@/lib/push/transcript-alerts";
 import { continueInBackground } from "@/lib/transcription-runner";
 import crypto from "crypto";
@@ -426,7 +427,7 @@ export async function replaceMeetingAudioAction(
   const access = await authorizeMeeting(meetingId, "MEMBER");
   if (!access.success) return access;
 
-  const refused = await checkNewRecording(audioUrl, access.workspaceId);
+  const refused = checkNewRecording(audioUrl, access.workspaceId);
   if (refused) return refused;
 
   const meeting = await prisma.meeting.findUnique({ where: { id: meetingId } });
@@ -458,6 +459,9 @@ export async function replaceMeetingAudioAction(
         chaptersJson: null,
       },
     });
+    // Nothing leads to the old recording any more, unless another meeting uses it too
+    const isOldOneUsed = await prisma.meeting.count({ where: { audioUrl: meeting.audioUrl } });
+    if (!isOldOneUsed) await deleteRecording(meeting.audioUrl);
 
     await followTranscription(meetingId, access.user.id);
     revalidatePath(`/workspace/${workspaceSlug}/meetings/${meetingId}`);

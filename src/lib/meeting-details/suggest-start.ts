@@ -1,4 +1,4 @@
-import { getAudioDurationFromFile } from "@/lib/gdrive-client-upload";
+import { readAudioDuration } from "@/lib/recording-upload";
 import { toLocalInput } from "./format";
 
 const JUST_SAVED_MS = 10 * 60_000;
@@ -10,6 +10,6 @@ const JUST_SAVED_MS = 10 * 60_000;
  */
 export async function suggestStart(file: File): Promise<string | null> {
   if (Date.now() - file.lastModified < JUST_SAVED_MS) return null;
-  const durationSeconds = await getAudioDurationFromFile(file);
+  const durationSeconds = await readAudioDuration(file);
   return toLocalInput(new Date(file.lastModified - durationSeconds * 1000));
 }

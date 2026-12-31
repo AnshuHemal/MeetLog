@@ -7,7 +7,8 @@ import { randomUUID } from "crypto";
 import { writeFile, readFile, unlink, mkdir } from "fs/promises";
 import { createWriteStream, existsSync, mkdirSync } from "fs";
 import { getFfmpegBinary, extractAudioFromVideo, isMediaVideo } from "./media-extractor";
-import { uploadBufferToGoogleDrive, downloadGoogleDriveFile, getGoogleDriveFileId } from "./gdrive";
+import { downloadGoogleDriveFile } from "./gdrive";
+import { saveRecording } from "./recording-files";
 
 const execFileAsync = promisify(execFile);
 
@@ -84,17 +85,17 @@ export async function ensureYtDlpBinary(): Promise<string> {
 
 export interface IngestedLinkResult {
   audioUrl: string;
-  fileId: string;
   title: string;
   durationSeconds: number;
 }
 
 /**
  * Downloads media from any URL (YouTube, Google Drive, or direct link),
- * extracts a pristine 16kHz speech MP3, and uploads it to workspace Google Drive.
+ * extracts a pristine 16kHz speech MP3, and saves it in our storage.
  */
 export async function ingestMediaLink(
   rawUrl: string,
+  workspaceId: string,
   preferredTitle?: string,
   onLog?: (category: string, message: string) => void
 ): Promise<IngestedLinkResult> {
@@ -314,23 +315,14 @@ export async function ingestMediaLink(
       }
     }
 
-    // ─── 4. Upload Extracted Speech MP3 to Google Drive Storage ───────────────
+    // ─── 4. Save the Extracted Speech MP3 ────────────────────────────────────
     log("storage", `Saving ${(audioBuffer.length / (1024 * 1024)).toFixed(1)}MB speech audio into workspace cloud storage...`);
-    const cleanFileName = `MeetLog-${(detectedTitle || "Recording").replace(/[^a-zA-Z0-9]/g, "_")}-${Date.now()}.mp3`;
-    const driveUpload = await uploadBufferToGoogleDrive(
-      audioBuffer,
-      cleanFileName,
-      "audio/mpeg",
-      (percent) => {
-        log("storage", `Cloud storage upload progress: ${percent}%`);
-      }
-    );
+    const audioUrl = await saveRecording(workspaceId, audioBuffer);
 
     log("success", "Speech audio stored in cloud storage! Meeting ready for transcription.");
 
     return {
-      audioUrl: driveUpload.audioUrl,
-      fileId: driveUpload.fileId,
+      audioUrl,
       title: detectedTitle || "Media Recording",
       durationSeconds,
     };

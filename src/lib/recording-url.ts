@@ -1,7 +1,20 @@
+/**
+ * Where the recording of a meeting is, as saved in the database:
+ * "recording:<workspace ID>/<file>" for a file in our storage. Older ones are in Google Drive.
+ */
+const STORAGE_PREFIX = "recording:";
 const DRIVE_HOST = "drive.google.com";
 
-/** The address a player can use. Recordings in Google Drive go through our server, which checks who is asking. */
+export const toRecordingAddress = (key: string) => `${STORAGE_PREFIX}${key}`;
+
+/** The name of the file in our storage. Null when it is somewhere else. */
+export const getStorageKey = (audioUrl: string) => (audioUrl.startsWith(STORAGE_PREFIX) ? audioUrl.slice(STORAGE_PREFIX.length) : null);
+
+/** The address a player can use. It goes through our server, which checks who is asking. */
 export function getRecordingUrl(audioUrl: string, shareToken?: string | null): string {
+  const key = getStorageKey(audioUrl);
+  if (key) return `/api/recordings/${key}${shareToken ? `?shareToken=${shareToken}` : ""}`;
+
   if (!audioUrl.includes(DRIVE_HOST)) return audioUrl;
   const fileId = getDriveFileId(audioUrl);
   if (!fileId) return audioUrl;

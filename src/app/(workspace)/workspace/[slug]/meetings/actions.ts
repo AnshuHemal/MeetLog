@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { authorizeMeeting, type AccessDenied } from "@/lib/access";
-import { deleteGoogleDriveFile } from "@/lib/gdrive";
+import { deleteRecording } from "@/lib/recording-files";
 import { cleanMeetingTitle } from "@/lib/meeting-title";
 import type { WorkspaceRole } from "@/generated/prisma/enums";
 
@@ -65,16 +65,7 @@ export async function deleteMeetingAction(
       return { success: false, error: "Meeting not found." };
     }
 
-    try {
-      if (meeting.audioUrl) {
-        await deleteGoogleDriveFile(meeting.audioUrl);
-      }
-    } catch (storageError) {
-      console.warn(
-        `[deleteMeeting] Google Drive delete warning for meeting ${meetingId}:`,
-        storageError,
-      );
-    }
+    await deleteRecording(meeting.audioUrl); // The meeting goes even if the storage cannot be reached; that is in the log
 
     await prisma.meeting.delete({ where: { id: meeting.id } });
 

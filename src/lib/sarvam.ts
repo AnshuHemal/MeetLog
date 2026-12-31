@@ -1,6 +1,7 @@
 import axios from "axios";
 import { countReadyKeys, getApiKeys, isKeyProblem, rejectKey, requireApiKeys, restKey, takeKey, type ApiKey } from "@/lib/api-keys";
 import { sliceAudioBuffer, AudioSlice } from "@/lib/audio-slicer";
+import { downloadRecording } from "@/lib/recording-files";
 
 const BASE_URL = "https://api.sarvam.ai/speech-to-text/job/v1";
 
@@ -171,15 +172,7 @@ export async function startSarvamTranscriptionJob(
   if (countReadyKeys("SARVAM") === 0) throw new SarvamUnavailableError();
 
   // Step 1: Download the full audio buffer
-  console.log(`[SARVAM TRANSCRIPTION] Downloading audio from ${audioUrl.slice(0, 40)}...`);
-  let audioBuffer: Buffer;
-  if (audioUrl.includes("drive.google.com")) {
-    const { downloadGoogleDriveFile } = await import("./gdrive");
-    audioBuffer = await downloadGoogleDriveFile(audioUrl);
-  } else {
-    const audioRes = await axios.get(audioUrl, { responseType: "arraybuffer" });
-    audioBuffer = Buffer.from(audioRes.data);
-  }
+  let audioBuffer = await downloadRecording(audioUrl);
 
   // If video container, extract pristine speech audio first
   const { isMediaVideo, extractAudioFromVideo } = await import("./media-extractor");
