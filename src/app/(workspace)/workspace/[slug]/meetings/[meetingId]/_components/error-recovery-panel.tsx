@@ -14,6 +14,7 @@ import {
   Info,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { siteConfig } from "@/config/site";
 import { motion, AnimatePresence } from "motion/react";
 import { retryMeetingAction } from "../actions";
 
@@ -202,7 +203,7 @@ export function ErrorRecoveryPanel({
               Retry will re-submit your audio to Sarvam AI. If the issue
               persists, try uploading a different audio file or contact{" "}
               <a
-                href="mailto:support@meetlog.app"
+                href={`mailto:${siteConfig.contactEmail}`}
                 className="underline hover:text-foreground transition-colors"
               >
                 support

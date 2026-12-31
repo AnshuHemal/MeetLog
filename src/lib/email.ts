@@ -23,22 +23,9 @@ export async function sendEmail({
   subject: string;
   html: string;
 }): Promise<void> {
-  const fs = require("fs");
-  const path = require("path");
-  const logPath = path.join(process.cwd(), "email-debug.log");
-  const timestamp = new Date().toISOString();
-  
-  const logMessage = (msg: string) => {
-    fs.appendFileSync(logPath, `[${timestamp}] ${msg}\n`, "utf8");
-  };
-
-  logMessage(`Attempting to send email to: ${to} | Subject: ${subject}`);
-
   try {
-    const info = await transporter.sendMail({ from: FROM, to, subject, html });
-    logMessage(`SUCCESS: Email sent successfully! MessageId: ${info.messageId}`);
-  } catch (error: any) {
-    logMessage(`ERROR: Failed to send email via SMTP: ${error.message || error}`);
+    await transporter.sendMail({ from: FROM, to, subject, html });
+  } catch (error) {
     console.error("[SMTP Error]", error);
     throw error;
   }
@@ -51,16 +38,6 @@ interface SendOTPEmailOptions {
 }
 
 export async function sendOTPEmail({ to, otp, type }: SendOTPEmailOptions) {
-  const fs = require("fs");
-  const path = require("path");
-  const logPath = path.join(process.cwd(), "email-debug.log");
-  const timestamp = new Date().toISOString();
-  fs.appendFileSync(
-    logPath,
-    `[${timestamp}] [OTP GENERATED] Email: ${to} | Code: ${otp} | Type: ${type}\n`,
-    "utf8"
-  );
-
   await sendEmail({
     to,
     subject: getSubject(type),

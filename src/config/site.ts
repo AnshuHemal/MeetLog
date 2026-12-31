@@ -29,6 +29,9 @@ export const siteConfig = {
     "meetlog",
   ],
 
+  /** Shown to the public on the help, privacy and terms pages, and when a transcription fails. */
+  contactEmail: "contact@meetlog.com",
+
   author: {
     name: "MeetLog",
     url: "https://meetlog--web.vercel.app",

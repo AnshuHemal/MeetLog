@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
+import { decryptCredential } from "@/lib/integration-credentials";
 import axios from "axios";
 
 async function getMeetingWithIntegration(
@@ -25,7 +26,12 @@ async function getMeetingWithIntegration(
 
   if (!meeting) throw new Error("Meeting not found");
 
-  const integration = membership.workspace.integrations[0];
+  const saved = membership.workspace.integrations[0];
+  const integration = saved && {
+    ...saved,
+    webhookUrl: decryptCredential(saved.webhookUrl, saved),
+    apiKey: decryptCredential(saved.apiKey, saved),
+  };
   return { meeting, integration, workspaceId: membership.workspaceId };
 }
 

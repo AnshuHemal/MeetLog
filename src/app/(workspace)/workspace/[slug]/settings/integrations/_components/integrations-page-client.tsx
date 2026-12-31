@@ -23,13 +23,11 @@ import { saveIntegrationAction, deleteIntegrationAction } from "../actions";
 type IntegrationType = "SLACK" | "JIRA" | "LINEAR" | "NOTION";
 
 interface Integration {
-  id: string;
   type: IntegrationType;
-  webhookUrl: string | null;
-  apiKey: string | null;
+  /** The webhook URL or API key is saved and works. It is never sent to the browser. */
+  hasCredential: boolean;
   projectKey: string | null;
   teamId: string | null;
-  isActive: boolean;
 }
 
 interface IntegrationCardProps {
@@ -45,7 +43,8 @@ interface IntegrationCardProps {
     key: "webhookUrl" | "apiKey" | "projectKey" | "teamId";
     label: string;
     placeholder: string;
-    type?: string;
+    /** Encrypted, and not shown again once it is saved. */
+    isSecret?: boolean;
   }[];
 }
 
@@ -60,12 +59,13 @@ function IntegrationCard({
   const [formData, setFormData] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {};
     fields.forEach((f) => {
-      init[f.key] = (existing?.[f.key] as string) ?? "";
+      const saved = f.key === "projectKey" || f.key === "teamId" ? existing?.[f.key] : null;
+      init[f.key] = saved ?? "";
     });
     return init;
   });
 
-  const isConnected = !!existing;
+  const isConnected = Boolean(existing?.hasCredential);
 
   function showToast(type: "success" | "error", message: string) {
     setToast({ type, message });
@@ -80,6 +80,7 @@ function IntegrationCard({
         const res = await saveIntegrationAction(workspaceSlug, type, data);
         if (!res.success) return showToast("error", res.error);
         showToast("success", `${label} connected successfully!`);
+        setFormData((saved) => ({ ...saved, webhookUrl: "", apiKey: "" }));
         setIsOpen(false);
       } catch {
         showToast("error", "Failed to save. Please check your credentials.");
@@ -182,10 +183,12 @@ function IntegrationCard({
             <div className="px-4 pb-4 pt-0 border-t border-border/50 space-y-3 mt-0 pt-4">
               {fields.map((field) => (
                 <div key={field.key} className="space-y-1.5">
-                  <Label className="text-xs font-semibold text-foreground">{field.label}</Label>
+                  <Label htmlFor={`${type}-${field.key}`} className="text-xs font-semibold text-foreground">{field.label}</Label>
                   <Input
-                    type={field.type ?? "text"}
-                    placeholder={field.placeholder}
+                    id={`${type}-${field.key}`}
+                    type={field.isSecret ? "password" : "text"}
+                    autoComplete={field.isSecret ? "new-password" : "off"}
+                    placeholder={field.isSecret && isConnected ? "Saved. Leave empty to keep it." : field.placeholder}
                     value={formData[field.key] ?? ""}
                     onChange={(e) => setFormData((d) => ({ ...d, [field.key]: e.target.value }))}
                     className="h-8 text-xs font-mono"
@@ -359,6 +362,7 @@ const INTEGRATION_CONFIGS = [
         key: "webhookUrl" as const,
         label: "Incoming Webhook URL",
         placeholder: "https://hooks.slack.com/services/T.../B.../...",
+        isSecret: true,
       },
     ],
   },
@@ -378,7 +382,7 @@ const INTEGRATION_CONFIGS = [
         key: "apiKey" as const,
         label: "API Token",
         placeholder: "ATATT3xFfGF0...",
-        type: "password",
+        isSecret: true,
       },
       {
         key: "projectKey" as const,
@@ -398,7 +402,7 @@ const INTEGRATION_CONFIGS = [
         key: "apiKey" as const,
         label: "API Key",
         placeholder: "lin_api_...",
-        type: "password",
+        isSecret: true,
       },
       {
         key: "teamId" as const,
@@ -418,7 +422,7 @@ const INTEGRATION_CONFIGS = [
         key: "apiKey" as const,
         label: "Integration Token",
         placeholder: "secret_...",
-        type: "password",
+        isSecret: true,
       },
     ],
   },
@@ -463,7 +467,7 @@ export function IntegrationsPageClient({ workspaceSlug, canManage, integrations 
         </div>
 
         <p className="text-xs text-muted-foreground text-center pb-4">
-          All credentials are stored encrypted and are only accessible within your workspace.
+          API keys and webhook URLs are stored encrypted and are never shown again after you save them.
         </p>
       </div>
     </div>

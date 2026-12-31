@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
+import { decryptCredential } from "@/lib/integration-credentials";
 import { WorkspaceTopbar } from "../../_components/workspace-topbar";
 import { IntegrationsPageClient } from "./_components/integrations-page-client";
 import type { Metadata } from "next";
@@ -43,14 +44,11 @@ export default async function IntegrationsPage({ params }: PageProps) {
       workspaceSlug={slug}
       canManage={canManage}
       integrations={membership.workspace.integrations.map((i) => ({
-        id: i.id,
         type: i.type,
-        // Credentials only reach the browser of people who may change them.
-        webhookUrl: canManage ? i.webhookUrl : null,
-        apiKey: canManage ? i.apiKey : null,
+        // The credential itself never goes back to the browser, only whether there is one.
+        hasCredential: decryptCredential(i.webhookUrl ?? i.apiKey, i) !== null,
         projectKey: i.projectKey,
         teamId: i.teamId,
-        isActive: i.isActive,
       }))}
       />
     </div>

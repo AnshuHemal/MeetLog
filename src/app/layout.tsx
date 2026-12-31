@@ -8,6 +8,7 @@ import { getUserTheme } from "@/lib/theme-actions";
 import { NavigationProgress } from "@/components/shared/navigation-progress";
 import { InstallEventCapture } from "@/components/pwa/install-event-capture";
 import { PwaProvider } from "@/components/pwa/pwa-provider";
+import { Toaster } from "@/components/ui/sonner";
 import { PWA_COLORS, appleSplashScreens } from "@/config/pwa";
 import { siteConfig } from "@/config/site";
 import "./globals.css";
@@ -23,6 +24,9 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   display: "swap",
 });
+
+/** Clear of the notch and the status bar in the installed app. */
+const TOAST_OFFSET = { top: "calc(env(safe-area-inset-top) + 16px)" };
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
@@ -189,6 +193,8 @@ export default async function RootLayout({
           </Suspense>
 
           <PwaProvider>{children}</PwaProvider>
+          {/* At the top: the tab bar and the running transcriptions sit at the bottom. */}
+          <Toaster position="top-center" offset={TOAST_OFFSET} mobileOffset={TOAST_OFFSET} />
         </ThemeProvider>
 
         {}

@@ -1,3 +1,4 @@
+import { randomInt } from "crypto";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { emailOTP } from "better-auth/plugins";
@@ -9,10 +10,9 @@ const OTP_LENGTH = 6;
 const OTP_EXPIRES_IN = 600;
 const OTP_CHARSET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
+/** randomInt cannot be predicted from earlier codes, which Math.random can. */
 function generateOTP(): string {
-  return Array.from({ length: OTP_LENGTH }, () =>
-    OTP_CHARSET[Math.floor(Math.random() * OTP_CHARSET.length)],
-  ).join("");
+  return Array.from({ length: OTP_LENGTH }, () => OTP_CHARSET[randomInt(OTP_CHARSET.length)]).join("");
 }
 
 export const auth = betterAuth({
@@ -37,6 +37,10 @@ export const auth = betterAuth({
 
     requireEmailVerification: true,
     minPasswordLength: 8,
+  },
+
+  emailVerification: {
+    autoSignInAfterVerification: true,
   },
 
   socialProviders: {

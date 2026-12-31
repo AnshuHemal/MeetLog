@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "motion/react";
-import { Check, ChevronsUpDown, Download, LogOut, Plus } from "lucide-react";
+import { Check, ChevronsUpDown, CircleHelp, Download, LogOut, Plus } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -118,6 +118,13 @@ export function WorkspaceSidebar({
             <Download className="size-4 shrink-0" />Install app
           </button>
         )}
+
+        <Link
+          href="/help"
+          className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-sidebar-foreground/70 transition-colors hover:bg-accent hover:text-accent-foreground"
+        >
+          <CircleHelp className="size-4 shrink-0" />Help
+        </Link>
 
         <div className="mt-1 flex items-center gap-2 rounded-md px-2.5 py-1.5">
           <Avatar className="size-7 shrink-0">

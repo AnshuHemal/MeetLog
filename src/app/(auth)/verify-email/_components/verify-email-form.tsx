@@ -6,7 +6,7 @@ import Link from "next/link";
 import { motion, AnimatePresence } from "motion/react";
 import { Mail, RotateCcw, ShieldCheck, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { emailOtp, signIn } from "@/lib/auth-client";
+import { emailOtp } from "@/lib/auth-client";
 import { FadeIn } from "@/components/motion/fade-in";
 import { cn } from "@/lib/utils";
 
@@ -15,8 +15,7 @@ const RESEND_COOLDOWN = 60;
 
 export function VerifyEmailForm() {
   const searchParams = useSearchParams();
-  const email    = searchParams.get("email")    ?? "";
-  const password = searchParams.get("password") ?? "";
+  const email = searchParams.get("email") ?? "";
 
   const [otp, setOtp]               = useState<string[]>(Array(OTP_LENGTH).fill(""));
   const [status, setStatus]         = useState<"idle" | "loading" | "success" | "error">("idle");
@@ -107,24 +106,10 @@ export function VerifyEmailForm() {
       return;
     }
 
-    if (password) {
-      const { error: signInError } = await signIn.email({
-        email,
-        password,
-        callbackURL: "/dashboard",
-      });
-
-      if (!signInError) {
-        setStatus("success");
-        setTimeout(() => { window.location.href = "/dashboard"; }, 1000);
-        return;
-      }
-
-    }
-
+    // The right code also signs the person in (autoSignInAfterVerification in lib/auth.ts).
     setStatus("success");
-    setTimeout(() => { window.location.href = "/login"; }, 1000);
-  }, [email, password, status]);
+    setTimeout(() => { window.location.href = "/dashboard"; }, 1000);
+  }, [email, status]);
 
   async function handleResend() {
     if (resendCooldown > 0 || isResending) return;

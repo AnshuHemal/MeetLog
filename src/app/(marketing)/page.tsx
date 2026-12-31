@@ -150,7 +150,7 @@ export default function HomePage() {
       </section>
 
       {/* Feature Grid */}
-      <section className="px-6 py-20 bg-muted/20 w-full flex flex-col items-center">
+      <section id="features" className="px-6 py-20 bg-muted/20 w-full flex flex-col items-center">
         <div className="max-w-5xl w-full">
           <div className="text-center mb-16">
             <h2 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">Fully Automated Meeting Analysis</h2>

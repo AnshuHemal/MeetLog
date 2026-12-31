@@ -36,11 +36,7 @@ export function SignupForm() {
       return;
     }
 
-    const params = new URLSearchParams({
-      email,
-      password,
-    });
-    window.location.href = `/verify-email?${params.toString()}`;
+    window.location.href = `/verify-email?${new URLSearchParams({ email })}`;
   }
 
   return (
