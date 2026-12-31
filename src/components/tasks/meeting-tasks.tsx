@@ -18,13 +18,14 @@ interface MeetingTasksProps {
   meetingId: string;
   tasks: Task[];
   onChange: (update: (tasks: Task[]) => Task[]) => void;
-  speakerNames: string[];
+  /** Who was there, to choose from. */
+  attendeeNames: string[];
   isReadOnly: boolean;
   emptyMessage: string;
 }
 
 /** The "Actions" tab of a meeting. */
-export function MeetingTasks({ meetingId, tasks, onChange, speakerNames, isReadOnly, emptyMessage }: MeetingTasksProps) {
+export function MeetingTasks({ meetingId, tasks, onChange, attendeeNames, isReadOnly, emptyMessage }: MeetingTasksProps) {
   const canEdit = useCanEdit() && !isReadOnly;
   const members = useWorkspaceSafe()?.members ?? [];
   // Stays set while the window closes, so that its text does not change in front of the reader
@@ -32,7 +33,7 @@ export function MeetingTasks({ meetingId, tasks, onChange, speakerNames, isReadO
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
   const assignees = tasks.flatMap(({ assigneeName }) => assigneeName ?? []);
-  const people = [...new Set([...speakerNames, ...assignees, ...members.map(({ name }) => name)])];
+  const people = [...new Set([...attendeeNames, ...assignees, ...members.map(({ name }) => name)])];
   const doneCount = tasks.filter(({ status }) => status === "COMPLETED").length;
 
   function show(task?: Task) {

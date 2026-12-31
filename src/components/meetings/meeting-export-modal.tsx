@@ -22,11 +22,13 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { MeetingDetails } from "@/lib/meeting-details/types";
+import { buildFactsHtml, buildFactsMarkdown } from "@/lib/meeting-export/facts";
 import { escapeHtml } from "@/lib/meeting-export/html";
 import { createPdf } from "@/lib/meeting-export/pdf";
 import { buildTasksHtml, buildTasksMarkdown } from "@/lib/meeting-export/tasks";
 import type { Task } from "@/lib/tasks/types";
-import { formatSecondsToTime, formatDurationHuman } from "@/lib/time-utils";
+import { formatSecondsToTime } from "@/lib/time-utils";
 
 interface Segment {
   id: string;
@@ -50,13 +52,13 @@ interface MeetingExportModalProps {
     id: string;
     title: string;
     description: string | null;
-    createdAt?: Date | string;
     durationSeconds: number;
     summaryMarkdown: string | null;
   };
   segments: Segment[];
   actionItems: Task[];
   speakerMap: Record<string, string>;
+  details: MeetingDetails;
   chapters?: Chapter[];
   workspaceName?: string;
 }
@@ -153,6 +155,7 @@ export function MeetingExportModal({
   segments,
   actionItems,
   speakerMap,
+  details,
   chapters = [],
   workspaceName = "Workspace",
 }: MeetingExportModalProps) {
@@ -175,14 +178,6 @@ export function MeetingExportModal({
     new Set(segments.map((s) => speakerMap[s.speakerId] || s.speakerId))
   );
 
-  const formattedDate = new Date(meeting.createdAt || new Date()).toLocaleDateString("en-US", {
-    weekday: "long",
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  });
-
-  const durationStr = formatDurationHuman(meeting.durationSeconds);
   const isLong = meeting.durationSeconds >= 3600;
 
   // Build Word Document HTML
@@ -263,12 +258,7 @@ export function MeetingExportModal({
           <p style="margin: 0 0 10px 0; color: #64748b; font-size: 10pt; font-family: 'Poppins', sans-serif;">
             Official Meeting Transcript & Summary
           </p>
-          <table style="width: 100%; border-collapse: collapse; font-size: 9.5pt; color: #334155; font-family: 'Poppins', sans-serif;">
-            <tr>
-              <td style="padding: 3px 0; width: 50%;"><strong>Date:</strong> ${formattedDate}</td>
-              <td style="padding: 3px 0; width: 50%;"><strong>Duration:</strong> ${durationStr}</td>
-            </tr>
-          </table>
+          ${buildFactsHtml(details, meeting.durationSeconds)}
         </div>
 
         <!-- SECTION 1: FULL SPOKEN TRANSCRIPT WITH TIMESTAMPS -->
@@ -310,8 +300,7 @@ export function MeetingExportModal({
   const buildMarkdown = (): string => {
     let md = `# ${meeting.title}\n\n`;
     md += `_Official Meeting Transcript & Summary_\n\n`;
-    md += `> **Date:** ${formattedDate}  \n`;
-    md += `> **Duration:** ${durationStr}  \n\n`;
+    md += `${buildFactsMarkdown(details, meeting.durationSeconds)}\n`;
 
     md += `---\n\n`;
     md += `## 1. Complete Spoken Transcript\n\n`;
@@ -364,12 +353,7 @@ export function MeetingExportModal({
           <p style="margin: 0 0 10px 0; color: #64748b; font-size: 10pt; font-family: 'Poppins', sans-serif; font-weight: 400;">
             Official Meeting Transcript & Summary
           </p>
-          <table style="width: 100%; border-collapse: collapse; font-size: 9.5pt; color: #334155; font-family: 'Poppins', sans-serif;">
-            <tr>
-              <td style="padding: 2px 0; width: 50%;"><strong>Date:</strong> ${formattedDate}</td>
-              <td style="padding: 2px 0; width: 50%;"><strong>Duration:</strong> ${durationStr}</td>
-            </tr>
-          </table>
+          ${buildFactsHtml(details, meeting.durationSeconds)}
         </div>
 
         <!-- SECTION 1: FULL SPOKEN TRANSCRIPT -->

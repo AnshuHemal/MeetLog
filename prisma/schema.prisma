@@ -140,6 +140,8 @@ model Meeting {
   lastError      String?       @db.Text
   progressMessage String?      @db.Text
   nextRetryAt    DateTime?
+  /// When the meeting began. Null while nobody has said so: createdAt is only the moment of the upload.
+  heldAt         DateTime?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
@@ -150,6 +152,7 @@ model Meeting {
   presences UserPresence[]
   aiChatMessages AIChatMessage[]
   transcriptAlerts TranscriptAlert[]
+  otherAttendees MeetingAttendee[]
 
   @@index([status, nextRetryAt])
   @@map("meetings")
@@ -186,11 +189,26 @@ model SpeakerLabel {
   meetingId   String
   speakerId   String   // E.g., SPEAKER_00
   displayName String   // Custom editable name, defaults to Speaker 1, Speaker 2, etc.
+  company     String?
 
   meeting     Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
 
   @@unique([meetingId, speakerId])
   @@map("speaker_labels")
+}
+
+/// Somebody who was there without speaking. Everybody who spoke has a SpeakerLabel.
+model MeetingAttendee {
+  id        String   @id @default(cuid())
+  meetingId String
+  name      String
+  company   String?
+  position  Int      // The order in which they were entered
+
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([meetingId])
+  @@map("meeting_attendees")
 }
 
 model ActionItem {

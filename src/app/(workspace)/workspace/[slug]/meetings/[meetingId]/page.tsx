@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
+import { detailsInclude, toMeetingDetails } from "@/lib/meeting-details/server";
 import { toTask } from "@/lib/tasks/server";
 import { loadConversation } from "@/lib/chat/conversation";
 import { MeetingChatProvider } from "@/components/chat/meeting-chat";
@@ -54,7 +55,7 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
         segments: {
           orderBy: { index: "asc" },
         },
-        speakerLabels: true,
+        ...detailsInclude,
         actionItems: {
           orderBy: { createdAt: "asc" },
         },
@@ -133,11 +134,6 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
     );
   }
 
-  const speakerMap: Record<string, string> = {};
-  meeting.speakerLabels.forEach((label) => {
-    speakerMap[label.speakerId] = label.displayName;
-  });
-
   const effectiveDuration = meeting.durationSeconds && meeting.durationSeconds > 0
     ? meeting.durationSeconds
     : (meeting.segments.reduce((max, s) => Math.max(max, s.endTime || 0), 0) || 0);
@@ -187,7 +183,7 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
               isEdited: seg.isEdited,
             }));
           })()}
-          speakerMap={speakerMap}
+          details={toMeetingDetails(meeting)}
           actionItems={meeting.actionItems.map(toTask)}
           workspaceSlug={slug}
           insightsPending={areInsightsPending(meeting)}

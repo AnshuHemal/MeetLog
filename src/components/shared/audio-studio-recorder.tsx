@@ -8,7 +8,7 @@ import { useLeaveWarning } from "@/hooks/use-leave-warning";
 import { useWakeLock } from "@/hooks/use-wake-lock";
 
 interface AudioStudioRecorderProps {
-  onRecordingComplete: (recordedFile: File, durationSeconds: number) => void;
+  onRecordingComplete: (recordedFile: File, startedAt: Date) => void;
   disabled?: boolean;
   /** Tells the page when leaving would lose a recording. */
   onCapturingChange?: (isCapturing: boolean) => void;
@@ -171,6 +171,7 @@ export function AudioStudioRecorder({
         }
       };
 
+      const startedAt = new Date();
       mediaRecorder.onstop = () => {
         stopCanvasAnimation();
         cleanupAudioNodes();
@@ -181,7 +182,7 @@ export function AudioStudioRecorder({
         const file = new File([audioBlob], `Studio_Recording_${nowStr}.${extension}`, { type });
 
         setRecordingState("stopped");
-        onRecordingComplete(file, timerSeconds);
+        onRecordingComplete(file, startedAt);
       };
 
       mediaRecorder.start(250);

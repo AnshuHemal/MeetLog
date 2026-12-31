@@ -4,41 +4,12 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { authorizeMeeting } from "@/lib/access";
+import { loadSpeakerNames } from "@/lib/meeting-details/server";
 import { replaceAiTasks } from "@/lib/tasks/server";
 import { checkNewRecording } from "@/lib/recording-access";
 import { watchTranscript } from "@/lib/push/transcript-alerts";
 import { continueInBackground } from "@/lib/transcription-runner";
 import crypto from "crypto";
-
-export async function renameSpeakerAction(
-  meetingId: string,
-  speakerId: string,
-  displayName: string,
-  workspaceSlug: string
-) {
-  const access = await authorizeMeeting(meetingId, "MEMBER");
-  if (!access.success) return access;
-
-  await prisma.speakerLabel.upsert({
-    where: {
-      meetingId_speakerId: {
-        meetingId,
-        speakerId,
-      },
-    },
-    create: {
-      meetingId,
-      speakerId,
-      displayName,
-    },
-    update: {
-      displayName,
-    },
-  });
-
-  revalidatePath(`/workspace/${workspaceSlug}/meetings/${meetingId}`);
-  return { success: true };
-}
 
 export async function editSegmentAction(
   segmentId: string,
@@ -338,8 +309,9 @@ export async function generateSummaryAction(meetingId: string, workspaceSlug: st
     return { success: false, error: "No transcript segments found to summarize." };
   }
 
+  const getName = await loadSpeakerNames(meetingId);
   const fullTranscript = meeting.segments
-    .map((s) => `[${s.speakerId}] ${s.text}`)
+    .map((s) => `[${getName(s.speakerId)}] ${s.text}`)
     .join("\n");
 
   try {
@@ -364,7 +336,7 @@ export async function generateSummaryAction(meetingId: string, workspaceSlug: st
     const timestampedSegments = meeting.segments.map((s) => ({
       startTime: s.startTime,
       endTime: s.endTime,
-      speakerId: s.speakerId,
+      speakerId: getName(s.speakerId),
       text: s.text,
     }));
 
@@ -411,10 +383,11 @@ export async function regenerateMeetingChaptersAction(
       meeting.durationSeconds ||
       meeting.segments.reduce((max, s) => Math.max(max, s.endTime || 0), 0);
 
+    const getName = await loadSpeakerNames(meetingId);
     const timestampedSegments = meeting.segments.map((s) => ({
       startTime: s.startTime,
       endTime: s.endTime,
-      speakerId: s.speakerId,
+      speakerId: getName(s.speakerId),
       text: s.text,
     }));
 

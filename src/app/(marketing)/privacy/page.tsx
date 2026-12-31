@@ -29,7 +29,7 @@ const SECTIONS: LegalSection[] = [
     content: (
       <ul>
         <li><strong>Your account:</strong> name, email address and, if you sign in with Google or GitHub, your profile picture. A password is only stored in scrambled form.</li>
-        <li><strong>Your meetings:</strong> the recordings you upload, record or import, and everything made from them: transcripts, speaker names, summaries, chapters, tasks, notes, and your questions to the AI with its answers.</li>
+        <li><strong>Your meetings:</strong> the recordings you upload, record or import, and everything made from them: transcripts, when a meeting was and who was there, summaries, chapters, tasks, notes, and your questions to the AI with its answers.</li>
         <li><strong>Technical details:</strong> the IP address and browser of each sign-in, which pages are visited and how fast they load.</li>
         <li><strong>Notifications:</strong> if you turn them on, an address that lets us reach that device.</li>
       </ul>

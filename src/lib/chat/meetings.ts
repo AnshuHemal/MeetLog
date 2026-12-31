@@ -23,6 +23,8 @@ export interface ChatMeeting {
   summary: string;
   tasks: ChatTask[];
   speakers: Map<string, string>;
+  /** People who were there without speaking. */
+  listeners: string[];
   /** Estimated size of the whole transcript. */
   tokens: number;
 }
@@ -53,6 +55,8 @@ export async function loadMeetings(workspaceId: string, meetingId: string | null
         id: true,
         title: true,
         createdAt: true,
+        heldAt: true,
+        otherAttendees: { select: { name: true }, orderBy: { position: "asc" } },
         durationSeconds: true,
         summaryMarkdown: true,
         speakerLabels: { select: { speakerId: true, displayName: true } },
@@ -72,11 +76,13 @@ export async function loadMeetings(workspaceId: string, meetingId: string | null
     sizes.map(({ id, lines, letters }) => [id, Math.ceil(letters / LETTERS_PER_TOKEN) + lines * 4]),
   );
 
-  return meetings.map((meeting, index) => ({
+  // By the day of the meeting. An old recording can be uploaded today.
+  const dated = meetings.map((meeting) => ({ ...meeting, date: meeting.heldAt ?? meeting.createdAt })).sort((a, b) => b.date.getTime() - a.date.getTime());
+  return dated.map((meeting, index) => ({
     id: meeting.id,
     number: index + 1,
     title: meeting.title,
-    date: meeting.createdAt,
+    date: meeting.date,
     durationSeconds: meeting.durationSeconds,
     summary: meeting.summaryMarkdown ?? "",
     tasks: meeting.actionItems.map(({ taskDescription, assigneeName, dueDate, status }) => ({
@@ -86,6 +92,7 @@ export async function loadMeetings(workspaceId: string, meetingId: string | null
       isDone: status === "COMPLETED",
     })),
     speakers: new Map(meeting.speakerLabels.map(({ speakerId, displayName }) => [speakerId, displayName])),
+    listeners: meeting.otherAttendees.map(({ name }) => name),
     tokens: tokensById.get(meeting.id) ?? 0,
   }));
 }

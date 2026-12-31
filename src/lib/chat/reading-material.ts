@@ -78,7 +78,7 @@ export async function gatherMaterial({ meetings, toRead, words, formatDate }: Ma
     const transcript = sections.get(meeting.id);
 
     return [
-      `=== M${meeting.number}: "${meeting.title}" | ${formatDate(meeting.date)} | ${formatDurationHuman(meeting.durationSeconds)}${speakers ? ` | ${speakers}` : ""}`,
+      `=== M${meeting.number}: "${meeting.title}" | ${formatDate(meeting.date)} | ${formatDurationHuman(meeting.durationSeconds)}${speakers ? ` | ${speakers}` : ""}${meeting.listeners.length > 0 ? ` | also there, without speaking: ${meeting.listeners.join(", ")}` : ""}`,
       !fullyRead.includes(meeting) && meeting.summary ? `SUMMARY\n${meeting.summary.slice(0, summaryLength)}` : "",
       tasks.length > 0 ? `TASKS\n${tasks.join("\n")}` : "",
       transcript ?? "TRANSCRIPT NOT READ",

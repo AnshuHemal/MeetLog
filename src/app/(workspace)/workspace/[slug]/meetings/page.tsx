@@ -33,10 +33,10 @@ export default async function MeetingsPage({ params }: MeetingsPageProps) {
 
   const { workspace } = membership;
 
-  const meetings = await prisma.meeting.findMany({
-    where: { workspaceId: workspace.id },
-    orderBy: { createdAt: "desc" },
-  });
+  const rows = await prisma.meeting.findMany({ where: { workspaceId: workspace.id } });
+  const meetings = rows
+    .map((meeting) => ({ ...meeting, date: meeting.heldAt ?? meeting.createdAt }))
+    .sort((a, b) => b.date.getTime() - a.date.getTime());
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto bg-background">

@@ -9,11 +9,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { renameSpeakerAction, editSegmentAction, draftMeetingEmailAction, toggleMeetingPublicAction, updateSegmentAnnotationAction, pingUserPresenceAction, syncMeetingDurationAction, retranscribeMeetingAction, generateSummaryAction, regenerateMeetingChaptersAction } from "../actions";
+import { editSegmentAction, draftMeetingEmailAction, toggleMeetingPublicAction, updateSegmentAnnotationAction, pingUserPresenceAction, syncMeetingDurationAction, retranscribeMeetingAction, generateSummaryAction, regenerateMeetingChaptersAction } from "../actions";
 import { AudioSnippetClipperModal } from "@/components/meetings/audio-snippet-clipper";
 import { MeetingChat } from "@/components/chat/meeting-chat";
 import { MeetingTasks } from "@/components/tasks/meeting-tasks";
-import { isDefaultSpeakerName } from "@/lib/speaker-id";
+import { MeetingDetailsCard } from "@/components/meetings/meeting-details-card";
+import { MeetingDetailsDialog, type VoiceSample } from "@/components/meetings/meeting-details-dialog";
+import { useCanEdit } from "@/hooks/use-can-edit";
+import { renameSpeakerAction } from "@/lib/meeting-details/actions";
+import { getAttendees, type MeetingDetails } from "@/lib/meeting-details/types";
 import type { Task } from "@/lib/tasks/types";
 import { RenameMeetingButton } from "@/components/meetings/rename-meeting-dialog";
 import { MeetingExportModal } from "@/components/meetings/meeting-export-modal";
@@ -129,10 +133,9 @@ interface MeetingViewerClientProps {
     chaptersJson?: string | null;
     isPublic?: boolean;
     shareToken?: string | null;
-    createdAt?: Date | string;
   };
   segments: Segment[];
-  speakerMap: Record<string, string>;
+  details: MeetingDetails;
   actionItems: Task[];
   workspaceSlug: string;
   isReadOnly?: boolean;
@@ -143,7 +146,7 @@ interface MeetingViewerClientProps {
 export function MeetingViewerClient({
   meeting,
   segments: initialSegments,
-  speakerMap: initialSpeakerMap,
+  details: initialDetails,
   actionItems: initialActionItems,
   workspaceSlug,
   isReadOnly = false,
@@ -151,7 +154,10 @@ export function MeetingViewerClient({
 }: MeetingViewerClientProps) {
   const router = useRouter();
   const [segments, setSegments] = useState<Segment[]>(initialSegments);
-  const [speakerMap, setSpeakerMap] = useState<Record<string, string>>(initialSpeakerMap);
+  const [details, setDetails] = useState(initialDetails);
+  const [isEditingDetails, setIsEditingDetails] = useState(false);
+  const canEdit = useCanEdit() && !isReadOnly;
+  const speakerMap = useMemo(() => Object.fromEntries(details.speakers.map(({ speakerId, name }) => [speakerId, name])), [details]);
   const [actionItems, setActionItems] = useState<Task[]>(initialActionItems);
 
   // Action items are edited locally, so only take the server's list when it was just written.
@@ -822,16 +828,39 @@ export function MeetingViewerClient({
     }
   }, [activeSegmentIndex, autoScroll, segments]);
 
+  /** The longest thing each speaker says, by which a voice is easiest to recognize. */
+  const voiceSamples = useMemo(() => {
+    const samples: Record<string, VoiceSample> = {};
+    for (const { speakerId, startTime, text } of segments) {
+      if (text.length > (samples[speakerId]?.text.length ?? 0)) samples[speakerId] = { seconds: startTime, text };
+    }
+    return samples;
+  }, [segments]);
+
   const handleRenameSpeaker = async (speakerId: string) => {
-    if (!editingSpeakerName.trim()) return;
-    
-    setSpeakerMap((prev) => ({ ...prev, [speakerId]: editingSpeakerName.trim() }));
+    const name = editingSpeakerName.trim();
+    if (!name) return;
+
+    setDetails((current) => ({
+      ...current,
+      speakers: current.speakers.map((speaker) => (speaker.speakerId === speakerId ? { ...speaker, name } : speaker)),
+    }));
     setEditingSpeakerId(null);
 
     await saveOrUndo(
-      () => renameSpeakerAction(meeting.id, speakerId, editingSpeakerName.trim(), workspaceSlug),
-      () => setSpeakerMap(speakerMap)
+      async () => {
+        const result = await renameSpeakerAction(meeting.id, speakerId, name);
+        if (result.success) showSavedDetails(result.details, result.tasks);
+        return result;
+      },
+      () => setDetails(details)
     );
+  };
+
+  /** A new name is also in the tasks. */
+  const showSavedDetails = (savedDetails: MeetingDetails, tasks: Task[]) => {
+    setDetails(savedDetails);
+    setActionItems(tasks);
   };
 
   const handleEditSegment = async (segmentId: string) => {
@@ -1023,6 +1052,11 @@ export function MeetingViewerClient({
 
         {/* SUMMARY TAB */}
         <TabsContent value="summary" className="flex-1 overflow-y-auto p-5 focus-visible:ring-0 m-0 space-y-4">
+          <MeetingDetailsCard
+            details={details}
+            durationSeconds={meeting.durationSeconds}
+            onEdit={canEdit ? () => setIsEditingDetails(true) : undefined}
+          />
           {!isReadOnly && (
             <div className="flex items-center gap-2">
               {meeting.summaryMarkdown && !meeting.summaryMarkdown.includes("Note") && (
@@ -1099,7 +1133,7 @@ export function MeetingViewerClient({
             meetingId={meeting.id}
             tasks={actionItems}
             onChange={setActionItems}
-            speakerNames={Object.values(speakerMap).filter((name) => !isDefaultSpeakerName(name))}
+            attendeeNames={getAttendees(details).map(({ name }) => name)}
             isReadOnly={isReadOnly}
             emptyMessage={insightsPending ? "Looking for tasks..." : "No tasks in this meeting."}
           />
@@ -2086,9 +2120,22 @@ export function MeetingViewerClient({
         segments={segments}
         actionItems={actionItems}
         speakerMap={speakerMap}
+        details={details}
         chapters={chapters}
         workspaceName="Workspace"
       />
+      {canEdit && (
+        <MeetingDetailsDialog
+          isOpen={isEditingDetails}
+          onOpenChange={setIsEditingDetails}
+          meetingId={meeting.id}
+          durationSeconds={meeting.durationSeconds}
+          details={details}
+          samples={voiceSamples}
+          onPlay={seekToAndPlay}
+          onSaved={showSavedDetails}
+        />
+      )}
 
     </div>
   );

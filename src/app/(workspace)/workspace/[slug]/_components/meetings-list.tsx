@@ -16,7 +16,8 @@ interface Meeting {
   durationSeconds: number;
   status: string;
   numSpeakers: number | null;
-  createdAt: Date | string;
+  /** The day of the meeting, or of the upload while nobody has entered it. */
+  date: Date | string;
 }
 
 interface MeetingsListProps {
@@ -30,8 +31,8 @@ function formatDuration(seconds: number): string {
   return formatDurationHuman(seconds);
 }
 
-function formatUploadedDateTime(createdAt: Date | string): string {
-  const d = new Date(createdAt);
+function formatDateTime(date: Date | string): string {
+  const d = new Date(date);
   if (isNaN(d.getTime())) return "";
   return d.toLocaleString("en-US", {
     month: "short",
@@ -165,7 +166,7 @@ export function MeetingsList({ initialMeetings, workspaceSlug }: MeetingsListPro
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-muted-foreground">
                     <span>Duration: {formatDuration(meeting.durationSeconds)}</span>
                     <span>•</span>
-                    <LocalTime>{formatUploadedDateTime(meeting.createdAt)}</LocalTime>
+                    <LocalTime>{formatDateTime(meeting.date)}</LocalTime>
                     {meeting.numSpeakers && (
                       <>
                         <span>•</span>
@@ -302,7 +303,7 @@ export function MeetingsList({ initialMeetings, workspaceSlug }: MeetingsListPro
                       </span>
                     )}
                     <p className="text-xs text-muted-foreground mt-2 font-medium">
-                      <LocalTime>{formatUploadedDateTime(meeting.createdAt)}</LocalTime>
+                      <LocalTime>{formatDateTime(meeting.date)}</LocalTime>
                     </p>
                   </div>
                 </div>

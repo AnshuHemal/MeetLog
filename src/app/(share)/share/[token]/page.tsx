@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
+import { detailsInclude, toMeetingDetails } from "@/lib/meeting-details/server";
+import type { MeetingDetails } from "@/lib/meeting-details/types";
 import { toTask } from "@/lib/tasks/server";
 import { MeetingViewerClient } from "@/app/(workspace)/workspace/[slug]/meetings/[meetingId]/_components/meeting-viewer-client";
 import { Logo } from "@/components/shared/logo";
@@ -24,6 +26,11 @@ export async function generateMetadata({ params }: SharePageProps): Promise<Meta
   return { title: `${meeting.title} — Shared Transcript` };
 }
 
+/** Anyone with the link can see this. Who listened, and for whom people work, stays in the workspace. */
+function getPublicDetails(details: MeetingDetails): MeetingDetails {
+  return { ...details, speakers: details.speakers.map((speaker) => ({ ...speaker, company: null })), others: [] };
+}
+
 export default async function SharePage({ params }: SharePageProps) {
   const { token } = await params;
 
@@ -33,7 +40,7 @@ export default async function SharePage({ params }: SharePageProps) {
       segments: {
         orderBy: { index: "asc" },
       },
-      speakerLabels: true,
+      ...detailsInclude,
       actionItems: {
         orderBy: { createdAt: "asc" },
       },
@@ -43,11 +50,6 @@ export default async function SharePage({ params }: SharePageProps) {
   if (!meeting) {
     notFound();
   }
-
-  const speakerMap: Record<string, string> = {};
-  meeting.speakerLabels.forEach((label) => {
-    speakerMap[label.speakerId] = label.displayName;
-  });
 
   const maxSegmentEnd = meeting.segments.reduce((max, s) => Math.max(max, s.endTime || 0), 0);
   const effectiveDuration = maxSegmentEnd > 0 ? Math.round(maxSegmentEnd) : (meeting.durationSeconds || 0);
@@ -92,7 +94,7 @@ export default async function SharePage({ params }: SharePageProps) {
           sentiment: seg.sentiment,
           isEdited: seg.isEdited,
         }))}
-        speakerMap={speakerMap}
+        details={getPublicDetails(toMeetingDetails(meeting))}
         actionItems={meeting.actionItems.map(toTask)}
         workspaceSlug="shared"
         isReadOnly={true}

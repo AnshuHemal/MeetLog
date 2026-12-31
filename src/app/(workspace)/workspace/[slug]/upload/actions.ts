@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { startSarvamTranscriptionJob } from "@/lib/sarvam";
 import { authorizeWorkspace } from "@/lib/access";
 import { checkNewRecording } from "@/lib/recording-access";
+import { HELD_AT_ERROR, readHeldAt } from "@/lib/meeting-details/server";
 import { parsePublicUrl } from "@/lib/public-url";
 import { watchTranscript } from "@/lib/push/transcript-alerts";
 import { continueInBackground } from "@/lib/transcription-runner";
@@ -17,6 +18,8 @@ export async function createMeetingAction(payload: {
   workspaceSlug: string;
   title: string;
   description?: string;
+  /** When the meeting began, as an ISO date. */
+  heldAt?: string | null;
   audioUrl: string;
   durationSeconds: number;
   languageCode: string;
@@ -38,6 +41,9 @@ export async function createMeetingAction(payload: {
     const refused = await checkNewRecording(audioUrl, access.workspaceId);
     if (refused) return refused;
 
+    const heldAt = readHeldAt(payload.heldAt);
+    if (heldAt === undefined) return { success: false, error: HELD_AT_ERROR };
+
     const selectedProvider = payload.provider || "GEMINI";
 
     const meeting = await prisma.meeting.create({
@@ -45,6 +51,7 @@ export async function createMeetingAction(payload: {
         workspaceId: access.workspaceId,
         title: payload.title,
         description: payload.description,
+        heldAt,
         audioUrl,
         durationSeconds: payload.durationSeconds,
         status: "UPLOADED",
@@ -132,6 +139,7 @@ export async function createMeetingAction(payload: {
 export async function importMeetingFromLinkAction(payload: {
   workspaceSlug: string;
   url: string;
+  heldAt?: string | null;
   title: string;
   description?: string;
   numSpeakers?: number;
@@ -140,6 +148,9 @@ export async function importMeetingFromLinkAction(payload: {
   try {
     const access = await authorizeWorkspace(payload.workspaceSlug, "MEMBER");
     if (!access.success) return access;
+
+    // Before the recording is fetched, which takes a while
+    if (readHeldAt(payload.heldAt) === undefined) return { success: false, error: HELD_AT_ERROR };
 
     const mediaUrl = parsePublicUrl(payload.url ?? "");
     if (!mediaUrl) {
@@ -158,6 +169,7 @@ export async function importMeetingFromLinkAction(payload: {
       workspaceSlug: payload.workspaceSlug,
       title: payload.title || ingested.title,
       description: payload.description,
+      heldAt: payload.heldAt,
       audioUrl: ingested.audioUrl,
       durationSeconds: ingested.durationSeconds,
       languageCode: "unknown",

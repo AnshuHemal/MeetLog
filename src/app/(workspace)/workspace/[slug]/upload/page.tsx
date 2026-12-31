@@ -37,6 +37,9 @@ import { createMeetingAction, importMeetingFromLinkAction } from "./actions";
 import { FadeIn } from "@/components/motion/fade-in";
 import { uploadAudioToGoogleDrive, DriveAuthRequiredError } from "@/lib/gdrive-client-upload";
 import { AudioStudioRecorder } from "@/components/shared/audio-studio-recorder";
+import { HeldAtField } from "@/components/meetings/held-at-field";
+import { fromLocalInput, toLocalInput } from "@/lib/meeting-details/format";
+import { suggestStart } from "@/lib/meeting-details/suggest-start";
 import { useLeaveWarning } from "@/hooks/use-leave-warning";
 import { useWakeLock } from "@/hooks/use-wake-lock";
 import { takeSharedRecording } from "@/lib/pwa/shared-recording";
@@ -76,6 +79,9 @@ export default function UploadMeetingPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [numSpeakers, setNumSpeakers] = useState("");
+  const [heldAt, setHeldAt] = useState("");
+  const [suggestedStart, setSuggestedStart] = useState<string | null>(null);
+  const recordedStart = useRef<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [mediaUrl, setMediaUrl] = useState("");
   const [previewData, setPreviewData] = useState<{
@@ -250,14 +256,17 @@ export default function UploadMeetingPage() {
     title.trim().length > 0 &&
     !isBusy;
 
+  const chooseFile = (selected: File) => {
+    setFile(selected);
+    setTitle((current) => current || selected.name.replace(/\.[^/.]+$/, ""));
+    setHeldAt((current) => (current === recordedStart.current ? "" : current)); // That was another recording
+    setSuggestedStart(null);
+    void suggestStart(selected).then(setSuggestedStart);
+  };
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      const selected = e.target.files[0];
-      setFile(selected);
-      if (!title) {
-        setTitle(selected.name.replace(/\.[^/.]+$/, ""));
-      }
-    }
+    const selected = e.target.files?.[0];
+    if (selected) chooseFile(selected);
   };
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -266,17 +275,14 @@ export default function UploadMeetingPage() {
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
-    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      const selected = e.dataTransfer.files[0];
-      setFile(selected);
-      if (!title) {
-        setTitle(selected.name.replace(/\.[^/.]+$/, ""));
-      }
-    }
+    const dropped = e.dataTransfer.files?.[0];
+    if (dropped) chooseFile(dropped);
   };
 
-  const handleStudioRecordingComplete = (recordedFile: File) => {
+  const handleStudioRecordingComplete = (recordedFile: File, startedAt: Date) => {
     setFile(recordedFile);
+    recordedStart.current = toLocalInput(startedAt);
+    setHeldAt(recordedStart.current);
     if (!title) {
       setTitle(recordedFile.name.replace(/\.[^/.]+$/, "").replace(/_/g, " "));
     }
@@ -330,6 +336,7 @@ export default function UploadMeetingPage() {
           workspaceSlug: slug,
           url: mediaUrl.trim(),
           title,
+          heldAt: fromLocalInput(heldAt),
           description: description || undefined,
           numSpeakers: numSpeakers ? parseInt(numSpeakers, 10) : undefined,
           provider,
@@ -417,6 +424,7 @@ export default function UploadMeetingPage() {
       const result = await createMeetingAction({
         workspaceSlug: slug,
         title,
+        heldAt: fromLocalInput(heldAt),
         description: description || undefined,
         audioUrl,
         durationSeconds: duration || 0,
@@ -802,6 +810,16 @@ export default function UploadMeetingPage() {
                     className="bg-card text-sm"
                   />
                 </div>
+
+                <HeldAtField
+                  id="held-at"
+                  label="Start of the Meeting (Optional)"
+                  value={heldAt}
+                  onChange={setHeldAt}
+                  suggestion={activeTab === "upload" && file ? suggestedStart : null}
+                  hint={activeTab === "studio" ? "Filled in when you stop recording." : "The real date and time, not that of the upload."}
+                  disabled={isBusy}
+                />
 
                 <div className="space-y-2">
                   <Label htmlFor="description" className="text-sm font-semibold">Description (Optional)</Label>

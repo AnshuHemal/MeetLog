@@ -165,6 +165,8 @@ Return your output STRICTLY as a JSON object matching this schema:
   ]
 }
 
+Each line of the transcript begins with the speaker in brackets. Use these names exactly as they are written there, such as "Asha" or "Speaker 1", and never invent a name. The assignee is whoever has to do the task, which can also be somebody who is only mentioned. If nobody was named, use null.
+
 Transcript:
 ${transcriptText}
 `;

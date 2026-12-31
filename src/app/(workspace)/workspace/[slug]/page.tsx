@@ -133,7 +133,7 @@ export default async function WorkspacePage({ params }: WorkspacePageProps) {
               durationSeconds: m.durationSeconds,
               status: m.status,
               numSpeakers: m.numSpeakers,
-              createdAt: m.createdAt.toISOString(),
+              date: (m.heldAt ?? m.createdAt).toISOString(),
             }))}
             workspaceSlug={slug}
           />

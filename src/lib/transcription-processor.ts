@@ -8,6 +8,7 @@ import {
   SarvamTranscriptSegment,
 } from "@/lib/sarvam";
 import { transcribeMeetingWithGemini } from "@/lib/gemini-transcribe";
+import { loadSpeakerNames } from "@/lib/meeting-details/server";
 import { replaceAiTasks } from "@/lib/tasks/server";
 import { generateMeetingInsights, generateMeetingChapters } from "@/lib/gemini";
 import { collectUniqueSpeakerIds, normalizeSpeakerId } from "@/lib/speaker-id";
@@ -476,8 +477,9 @@ async function generateAIInsights(
 }
 
 async function saveSummary(meetingId: string, entries: SarvamTranscriptSegment[]) {
+  const getName = await loadSpeakerNames(meetingId);
   const fullTranscript = entries
-    .map((e) => `[${normalizeSpeakerId(e.speaker_id)}] ${e.transcript}`)
+    .map((e) => `[${getName(normalizeSpeakerId(e.speaker_id))}] ${e.transcript}`)
     .join("\n");
   if (!fullTranscript.trim()) return;
 
@@ -502,11 +504,12 @@ async function saveChapters(
   durationSeconds: number
 ) {
   const toSeconds = (value: string | number) => parseFloat(String(value)) || 0;
+  const getName = await loadSpeakerNames(meetingId);
   const chapters = await generateMeetingChapters(
     entries.map((entry) => ({
       startTime: toSeconds(entry.start_time_seconds),
       endTime: toSeconds(entry.end_time_seconds),
-      speakerId: normalizeSpeakerId(entry.speaker_id),
+      speakerId: getName(normalizeSpeakerId(entry.speaker_id)),
       text: entry.transcript || "",
     })),
     durationSeconds
