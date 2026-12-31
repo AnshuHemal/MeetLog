@@ -28,6 +28,8 @@ model User {
   sentInvitations Invitation[]
   presences     UserPresence[]
   aiChatMessages AIChatMessage[]
+  pushSubscriptions PushSubscription[]
+  transcriptAlerts TranscriptAlert[]
 
   @@map("users")
 }
@@ -148,6 +150,7 @@ model Meeting {
   actionItems ActionItem[]
   presences UserPresence[]
   aiChatMessages AIChatMessage[]
+  transcriptAlerts TranscriptAlert[]
 
   @@index([status, nextRetryAt])
   @@map("meetings")
@@ -341,4 +344,33 @@ model SarvamProvisionedAccount {
 
   @@index([status])
   @@map("sarvam_provisioned_accounts")
+}
+
+/// A phone or browser that may receive notifications, as registered with its push service.
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique @db.Text
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+/// Someone waiting for a transcript. The row is removed once they have been told.
+model TranscriptAlert {
+  meetingId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([meetingId, userId])
+  @@map("transcript_alerts")
 }

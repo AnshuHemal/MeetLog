@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { cn, getInitials } from "@/lib/utils";
 import { usePwa } from "@/components/pwa/pwa-provider";
+import { NotificationSwitch } from "@/components/notifications/notification-switch";
 import { LogoutConfirmationModal } from "@/components/shared/logout-confirmation-modal";
 import { useState } from "react";
 import { getWorkspaceNav, isNavItemActive, type NavItem, type ShellUser } from "./workspace-nav";
@@ -105,6 +106,8 @@ export function WorkspaceSidebar({
       {}
       <div className="flex flex-col gap-1 px-2 py-3">
         {settingsItems.map(renderItem)}
+
+        <NotificationSwitch className="gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium text-sidebar-foreground/70 transition-colors hover:bg-accent hover:text-accent-foreground" />
 
         {canInstall && (
           <button

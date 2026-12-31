@@ -6,6 +6,7 @@ import { LogOut, X, AlertTriangle, Loader2, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { signOut } from "@/lib/auth-client";
+import { turnOffPush } from "@/lib/pwa/push-subscription";
 import { discardSharedRecording } from "@/lib/pwa/shared-recording";
 
 interface LogoutConfirmationModalProps {
@@ -61,7 +62,8 @@ export function LogoutConfirmationModal({
   async function handleConfirmLogout() {
     try {
       setIsLoggingOut(true);
-      await discardSharedRecording().catch(() => {});
+      // The next person on this device must not get this person's recording or notifications
+      await Promise.allSettled([discardSharedRecording(), turnOffPush()]);
       await signOut({
         fetchOptions: {
           onSuccess: () => {

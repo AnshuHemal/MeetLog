@@ -5,6 +5,7 @@ import {
 
 /** The signed-in person, as loaded by the workspace layout. */
 export interface ShellUser {
+  id: string;
   name: string;
   email: string;
   image?: string | null;

@@ -9,9 +9,12 @@ import { FailedMeetingView } from "./_components/failed-meeting-view";
 import { CancelledMeetingView } from "./_components/cancelled-meeting-view";
 import { areInsightsPending } from "@/lib/insights-status";
 import { authorizeMeeting } from "@/lib/access";
+import { isWatchingTranscript } from "@/lib/push/transcript-alerts";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
+/** Re-transcribing goes on after the response is sent, see lib/transcription-runner.ts. */
+export const maxDuration = 300;
 
 interface MeetingPageProps {
   params: Promise<{ slug: string; meetingId: string }>;
@@ -78,6 +81,7 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
             meetingId={meetingId} 
             workspaceSlug={slug} 
             title={meeting.title} 
+            isWatching={await isWatchingTranscript(meetingId, user.id)}
           />
         </main>
       </div>

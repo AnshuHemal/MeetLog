@@ -77,6 +77,7 @@ Built with **Next.js 15**, **React 19**, **Neon Serverless PostgreSQL**, and a *
 - **Made for touch:** Bottom tab bar, swipeable sheets and task board, lock-screen playback controls.
 - **Record and share:** The screen stays on while recording. On Android, voice notes, videos and links can be shared straight to MeetLog from other apps.
 - **Offline:** Shows its own offline page and reconnects by itself. Meetings are never stored on the device.
+- **Notifications:** Tells you when a transcript is ready or has failed, even with the app closed. On iPhone the app has to be on the home screen first.
 
 | What | Where |
 | --- | --- |
@@ -84,7 +85,10 @@ Built with **Next.js 15**, **React 19**, **Neon Serverless PostgreSQL**, and a *
 | Install data and home screen shortcuts | `src/app/manifest.ts`, `src/app/launch/route.ts` |
 | Service worker | `src/lib/pwa/service-worker.js`, served by `src/app/sw.js/route.ts` |
 | Install, update and offline messages | `src/components/pwa/` |
+| Notifications | `src/lib/push/` (server), `src/lib/pwa/push-subscription.ts` (device), `src/components/notifications/` |
 | Icons and launch screens | Run `npm run pwa:assets` after changing the logo |
+
+To set up notifications, run `npm run push:key`, add the same `VAPID_PRIVATE_KEY` to your hosting settings, and update the database **before** deploying (`npm run db:push`).
 
 The service worker only runs in production builds. To try it locally, use `npm run build` and `npm start`.
 
@@ -153,6 +157,9 @@ BETTER_AUTH_URL="http://localhost:3000"
 
 # App administrators: may manage the API key pool and connect Google Drive
 APP_ADMIN_EMAILS="you@example.com"
+
+# Phone notifications (create with: npm run push:key)
+VAPID_PRIVATE_KEY=""
 
 # OAuth Providers
 GOOGLE_CLIENT_ID="your-google-client-id"

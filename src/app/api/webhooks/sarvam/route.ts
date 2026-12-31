@@ -1,6 +1,7 @@
-import { NextRequest, NextResponse, after } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { processCompletedTranscription } from "@/lib/transcription-processor";
+import { markAsFailed } from "@/lib/transcription-processor";
+import { continueInBackground } from "@/lib/transcription-runner";
 
 /** Processing continues after the response is sent, up to this many seconds on serverless hosts. */
 export const maxDuration = 300;
@@ -39,11 +40,7 @@ export async function POST(req: NextRequest) {
   if (job_state === "Completed") {
     console.log(`[WEBHOOK] Job completed for meeting ${meeting.id}. Triggering processing...`);
 
-    after(() =>
-      processCompletedTranscription(meeting.id).catch((err) => {
-        console.error(`[WEBHOOK] Background processing error for ${meeting.id}:`, err.message);
-      })
-    );
+    continueInBackground(meeting.id);
 
     return NextResponse.json({ received: true, processing: true });
   }
@@ -51,13 +48,7 @@ export async function POST(req: NextRequest) {
   if (job_state === "Failed") {
     console.log(`[WEBHOOK] Job failed for meeting ${meeting.id}: ${error_message}`);
 
-    await prisma.meeting.update({
-      where: { id: meeting.id },
-      data: {
-        status: "FAILED",
-        lastError: error_message || "Sarvam job failed",
-      },
-    });
+    await markAsFailed(meeting.id, error_message || "Sarvam job failed");
 
     return NextResponse.json({ received: true, status: "FAILED" });
   }

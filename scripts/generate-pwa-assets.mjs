@@ -52,6 +52,9 @@ const fullBleedIcon = (scale) => svg(`<rect width="512" height="512" fill="url(#
 /** Android recolors this one to match the wallpaper. */
 const monochromeIcon = svg(scaled(logoMark("#000000"), 0.76));
 
+/** Small white shape in Android's status bar, next to a notification. */
+const badgeIcon = svg(scaled(logoMark("#FFFFFF"), 1.2));
+
 /** Lucide outlines, drawn at 24x24, on a brand tile. */
 const SHORTCUT_GLYPHS = {
   record: `<path d="M12 19v3" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><rect x="9" y="2" width="6" height="13" rx="3" />`,
@@ -87,6 +90,7 @@ const written = await Promise.all([
   save("icons/maskable-192.png", draw(fullBleedIcon(0.76), 192)),
   save("icons/maskable-512.png", draw(fullBleedIcon(0.76), 512)),
   save("icons/monochrome-512.png", draw(monochromeIcon, 512)),
+  save("icons/badge-96.png", draw(badgeIcon, 96)),
   save("icons/apple-touch-icon.png", draw(fullBleedIcon(0.88), 180)),
   save("icons/favicon-32.png", draw(roundedIcon, 32)),
   ...Object.entries(SHORTCUT_GLYPHS).map(([name, glyph]) => save(`icons/shortcut-${name}.png`, draw(shortcutIcon(glyph), 192))),

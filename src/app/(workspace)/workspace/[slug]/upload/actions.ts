@@ -6,6 +6,8 @@ import { startSarvamTranscriptionJob } from "@/lib/sarvam";
 import { authorizeWorkspace } from "@/lib/access";
 import { checkNewRecording } from "@/lib/recording-access";
 import { parsePublicUrl } from "@/lib/public-url";
+import { watchTranscript } from "@/lib/push/transcript-alerts";
+import { continueInBackground } from "@/lib/transcription-runner";
 
 export type CreateMeetingResult =
   | { success: true; meetingId: string; error?: never }
@@ -76,6 +78,9 @@ export async function createMeetingAction(payload: {
               : "Job submitted to Sarvam AI cluster...",
         },
       });
+
+      await watchTranscript(meeting.id, access.user.id);
+      continueInBackground(meeting.id);
 
       revalidatePath(`/workspace/${payload.workspaceSlug}`);
       return { success: true, meetingId: meeting.id };

@@ -48,13 +48,14 @@ export function PipelineTerminal({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [autoScroll, setAutoScroll] = useState(true);
-  const terminalEndRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll to bottom whenever logs change
   useEffect(() => {
-    if (autoScroll && terminalEndRef.current && isExpanded) {
-      terminalEndRef.current.scrollIntoView({ behavior: "smooth" });
+    // Scrolls only this box. scrollIntoView() would also move the page around it.
+    const box = scrollContainerRef.current;
+    if (autoScroll && box && isExpanded) {
+      box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
     }
   }, [logs, autoScroll, isExpanded]);
 
@@ -208,7 +209,7 @@ export function PipelineTerminal({
                 </span>
 
                 {/* Message */}
-                <span className="text-xs text-zinc-200 break-words flex-1 leading-snug">
+                <span className="text-xs text-zinc-200 wrap-anywhere flex-1 leading-snug">
                   {log.message}
                 </span>
               </div>
@@ -225,7 +226,6 @@ export function PipelineTerminal({
             </div>
           )}
 
-          <div ref={terminalEndRef} />
         </div>
       )}
 

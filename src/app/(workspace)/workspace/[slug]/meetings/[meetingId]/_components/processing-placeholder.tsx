@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, RefreshCw, AudioLines, Clock, CheckCircle2, Terminal, ArrowRight, Ban, AlertTriangle } from "lucide-react";
 import axios from "axios";
 import { toast } from "sonner";
+import { NotifyWhenReady } from "@/components/notifications/notify-when-ready";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -27,6 +28,7 @@ interface ProcessingPlaceholderProps {
   meetingId: string;
   workspaceSlug: string;
   title: string;
+  isWatching: boolean;
 }
 
 const PHASE_LABELS = [
@@ -41,6 +43,7 @@ export function ProcessingPlaceholder({
   meetingId,
   workspaceSlug,
   title,
+  isWatching,
 }: ProcessingPlaceholderProps) {
   const router = useRouter();
   const [dots, setDots] = useState("");
@@ -360,6 +363,8 @@ export function ProcessingPlaceholder({
           />
         </div>
       </div>
+
+      {!isCompleted && <NotifyWhenReady meetingId={meetingId} isWatching={isWatching} />}
 
       {/* ─── Tab 1: Live Execution Terminal ───────────────────────────── */}
       {activeTab === "terminal" && (

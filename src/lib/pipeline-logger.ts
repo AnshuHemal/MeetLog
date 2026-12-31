@@ -6,8 +6,10 @@ export interface PipelineLog {
   message: string;
 }
 
-// In-memory ring buffer of logs for active meeting jobs
-const meetingLogs = new Map<string, PipelineLog[]>();
+// In-memory ring buffer of logs for active meeting jobs. Kept on globalThis, because each route
+// can load its own copy of this module.
+const globalForLogs = globalThis as unknown as { meetlogPipelineLogs?: Map<string, PipelineLog[]> };
+const meetingLogs = (globalForLogs.meetlogPipelineLogs ??= new Map<string, PipelineLog[]>());
 
 export function formatLogTimestamp(): string {
   const d = new Date();

@@ -8,6 +8,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { ChevronDown, Download, LogOut, Monitor, Moon, Plus, Sun } from "lucide-react";
 import { useMobileMenu } from "@/components/providers/mobile-menu-provider";
 import { usePwa } from "@/components/pwa/pwa-provider";
+import { NotificationSwitch } from "@/components/notifications/notification-switch";
 import { LogoutConfirmationModal } from "@/components/shared/logout-confirmation-modal";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
@@ -149,6 +150,7 @@ export function MobileMenuSheet({ workspace, userWorkspaces, isAppAdmin, user }:
             </div>
 
             <section className="divide-y divide-border overflow-hidden rounded-2xl border border-border">
+              <NotificationSwitch className={ROW_CLASS} iconClassName="size-4.5 text-primary" onInstallNeeded={() => setIsOpen(false)} />
               {canInstall && (
                 <button type="button" onClick={() => closeAnd(install)} className={ROW_CLASS}>
                   <Download className="size-4.5 text-primary" />

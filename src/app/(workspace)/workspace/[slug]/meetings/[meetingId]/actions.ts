@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
 import { authorizeMeeting } from "@/lib/access";
 import { checkNewRecording } from "@/lib/recording-access";
+import { watchTranscript } from "@/lib/push/transcript-alerts";
+import { continueInBackground } from "@/lib/transcription-runner";
 import crypto from "crypto";
 
 export async function renameSpeakerAction(
@@ -332,6 +334,12 @@ export async function pingUserPresenceAction(
   }
 }
 
+/** Keeps working after the response is sent, and tells the person who started it when it ends. */
+async function followTranscription(meetingId: string, userId: string) {
+  await watchTranscript(meetingId, userId);
+  continueInBackground(meetingId);
+}
+
 export async function retryMeetingAction(meetingId: string, workspaceSlug: string) {
   const access = await authorizeMeeting(meetingId, "MEMBER");
   if (!access.success) return access;
@@ -364,6 +372,7 @@ export async function retryMeetingAction(meetingId: string, workspaceSlug: strin
       },
     });
 
+    await followTranscription(meetingId, access.user.id);
     revalidatePath(`/workspace/${workspaceSlug}/meetings/${meetingId}`);
     return { success: true };
   } catch (error: any) {
@@ -413,6 +422,7 @@ export async function retranscribeMeetingAction(
       },
     }),
   ]);
+  await followTranscription(meetingId, access.user.id);
 
   revalidatePath(`/workspace/${workspaceSlug}/meetings/${meetingId}`);
   return { success: true };
@@ -589,6 +599,7 @@ export async function replaceMeetingAudioAction(
       },
     });
 
+    await followTranscription(meetingId, access.user.id);
     revalidatePath(`/workspace/${workspaceSlug}/meetings/${meetingId}`);
     return { success: true };
   } catch (error: any) {

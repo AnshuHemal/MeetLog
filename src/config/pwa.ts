@@ -36,6 +36,12 @@ export const INSTALL_SUGGESTED_KEY = "meetlog-install-suggested-at";
 export const INSTALL_SNOOZE_MS = 14 * 24 * 60 * 60 * 1000;
 export const INSTALL_PROMPT_DELAY_MS = 4000;
 
+/** The service worker asks an open window to show a page when a notification is tapped. */
+export const OPEN_PATH_MESSAGE = "OPEN_PATH";
+/** Who turned notifications on for this device, and when the server last heard from it. */
+export const PUSH_DEVICE_KEY = "meetlog-push-device";
+export const PUSH_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
 /** An app left open looks for a new version this often, and when it is reopened. */
 export const UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 /** Refresh the screen when the app is reopened after at least this long. */

@@ -4,17 +4,13 @@
  * allowing immediate cancellation of in-flight Gemini/Sarvam requests.
  */
 
-// Use globalThis to persist across Next.js dev server reloads
+// Use globalThis, because each route can load its own copy of this module, and dev reloads it
 const globalForCancellation = globalThis as unknown as {
   meetlogAbortControllers?: Map<string, AbortController>;
 };
 
 const activeAbortControllers: Map<string, AbortController> =
-  globalForCancellation.meetlogAbortControllers ?? new Map<string, AbortController>();
-
-if (process.env.NODE_ENV !== "production") {
-  globalForCancellation.meetlogAbortControllers = activeAbortControllers;
-}
+  (globalForCancellation.meetlogAbortControllers ??= new Map<string, AbortController>());
 
 /**
  * Registers an AbortController for a given meeting transcription task.

@@ -13,6 +13,8 @@ import { collectUniqueSpeakerIds, normalizeSpeakerId } from "@/lib/speaker-id";
 import { notifyMeetingFailed } from "@/lib/dead-letter";
 import { addMeetingLog } from "@/lib/pipeline-logger";
 import { INSIGHTS_PENDING_MESSAGE } from "@/lib/insights-status";
+import { takeProcessingLease } from "@/lib/processing-lease";
+import { notifyTranscriptFailed, notifyTranscriptReady } from "@/lib/push/transcript-alerts";
 
 const MAX_RETRIES = 8;
 
@@ -65,6 +67,12 @@ export async function processCompletedTranscription(meetingId: string) {
   if (!meeting.sarvamJobId) {
     log(`Meeting ${meetingId} has no transcription jobId. Marking as FAILED.`);
     await markAsFailed(meetingId, "No transcription job ID found for this meeting.");
+    return;
+  }
+
+  const lease = await takeProcessingLease(meetingId, meeting.sarvamJobId);
+  if (!lease) {
+    log(`Meeting ${meetingId} is already being processed, or waits for its retry time. Skipping.`);
     return;
   }
 
@@ -167,13 +175,9 @@ export async function processCompletedTranscription(meetingId: string) {
 
     addMeetingLog(meetingId, "success", "TRANSCRIPT", `Total combined transcript entries: ${combinedEntries.length}`);
 
-    // Cancellation checkpoint: verify meeting has not been cancelled before writing database entries
-    const freshMeetingCheck = await prisma.meeting.findUnique({
-      where: { id: meetingId },
-      select: { status: true },
-    });
-    if (freshMeetingCheck?.status === "CANCELLED") {
-      log(`[TRANSCRIPTION PROCESSOR] Meeting ${meetingId} was cancelled by user. Discarding segments and aborting.`);
+    // The user may have cancelled, or started over, while this was running
+    if (!(await lease.isCurrent())) {
+      log(`Meeting ${meetingId} was cancelled or restarted. Discarding this result.`);
       addMeetingLog(meetingId, "warning", "CANCELLATION", "Transcription results discarded due to user cancellation.");
       return;
     }
@@ -201,9 +205,15 @@ export async function processCompletedTranscription(meetingId: string) {
     });
     log(`Meeting ${meetingId} transcript is ready. (Duration: ${maxSegmentDuration}s)`);
 
-    await generateAIInsights(meetingId, combinedEntries, maxSegmentDuration);
+    lease.stopRenewing();
+    await Promise.all([
+      notifyTranscriptReady(meetingId),
+      generateAIInsights(meetingId, combinedEntries, maxSegmentDuration),
+    ]);
   } catch (error: any) {
     log(`ERROR processing meeting ${meetingId}: ${error.message}`);
+    lease.stopRenewing();
+    if (!(await lease.isCurrent())) return;
 
     // If audio is rejected for exceeding length or format validation, fail immediately without endless retrying
     if (error.message.includes("exceeds the maximum limit") || error.message.includes("duration exceeds") || error.message.includes("limit of 7200 seconds")) {
@@ -232,8 +242,9 @@ export async function processCompletedTranscription(meetingId: string) {
           where: { id: meetingId },
           data: {
             sarvamJobId: newJobId,
-            retryCount: 0,
+            retryCount: (meeting.retryCount ?? 0) + 1, // Counted, so that failing keys cannot restart it forever
             lastError: null,
+            nextRetryAt: null,
             progressMessage: "Job restarted with fresh pool key. Actively transcribing...",
           },
         });
@@ -268,6 +279,8 @@ export async function processCompletedTranscription(meetingId: string) {
     } else {
       await markAsFailed(meetingId, error.message);
     }
+  } finally {
+    lease.stopRenewing();
   }
 }
 
@@ -530,6 +543,7 @@ export async function markAsFailed(meetingId: string, errorMessage: string) {
       },
     });
 
+    await notifyTranscriptFailed(meetingId);
     await notifyMeetingFailed(meetingId, errorMessage);
   } catch (err: any) {
     console.error(`Failed to mark meeting ${meetingId} as failed:`, err);

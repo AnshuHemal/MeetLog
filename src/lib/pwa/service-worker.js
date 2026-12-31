@@ -29,6 +29,25 @@ self.addEventListener("message", (event) => {
   if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
 });
 
+self.addEventListener("push", (event) => {
+  // Phones withdraw the permission from apps that receive a message and show nothing.
+  const message = event.data?.json() ?? {};
+  event.waitUntil(
+    self.registration.showNotification(message.title ?? "MeetLog", {
+      body: message.body,
+      tag: message.tag,
+      data: { url: message.url },
+      icon: "/icons/icon-192.png",
+      badge: "/icons/badge-96.png",
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(openFromNotification(event.notification.data?.url));
+});
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
@@ -75,6 +94,16 @@ async function loadPage(event) {
   } catch {
     return (await caches.match(CONFIG.offlineUrl)) ?? Response.error();
   }
+}
+
+/** Uses the window that is already open, so a recording in progress there is not thrown away. */
+async function openFromNotification(path = CONFIG.launchUrl) {
+  const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  const openWindow = windows.find((client) => client.focused) ?? windows[0];
+  if (!openWindow) return self.clients.openWindow(path);
+
+  await openWindow.focus().catch(() => {});
+  openWindow.postMessage({ type: CONFIG.openPathMessage, path });
 }
 
 /** Safe for files whose name changes whenever their content does. */

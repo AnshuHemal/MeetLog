@@ -1,7 +1,9 @@
 import { readFile } from "fs/promises";
 import path from "path";
 import {
+  LAUNCH_URL,
   OFFLINE_URL,
+  OPEN_PATH_MESSAGE,
   SHARE_CACHE,
   SHARE_DETAILS_KEY,
   SHARE_FIELDS,
@@ -17,6 +19,8 @@ export async function GET() {
   const config = {
     version: Date.now().toString(36),
     offlineUrl: OFFLINE_URL,
+    launchUrl: LAUNCH_URL,
+    openPathMessage: OPEN_PATH_MESSAGE,
     shellAssets: ["/logo.svg", "/icons/icon-192.png"],
     share: {
       url: SHARE_TARGET_URL,
