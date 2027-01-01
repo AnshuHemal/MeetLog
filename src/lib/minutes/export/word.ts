@@ -5,7 +5,6 @@ import {
   Footer,
   HeadingLevel,
   LevelFormat,
-  Packer,
   PageNumber,
   Paragraph,
   ShadingType,
@@ -40,54 +39,52 @@ const NO_LINE: IBorderOptions = { style: BorderStyle.NONE, size: 0, color: "auto
 const ROW_BORDERS = { top: NO_LINE, bottom: LINE, left: NO_LINE, right: NO_LINE };
 const TABLE_BORDERS = { ...ROW_BORDERS, top: LINE, insideHorizontal: LINE, insideVertical: NO_LINE };
 
-/** A real Word file, with headings, lists and tables that can be changed there. */
-export function createWord({ title, status, facts, sections }: MinutesContent): Promise<Blob> {
+/** A real Word document, with headings, lists and tables that can be changed there. Packer turns it into a file. */
+export function createWord({ title, status, facts, sections }: MinutesContent): Document {
   const heading = { font: FONT, bold: true, color: COLOR.ink };
 
-  return Packer.toBlob(
-    new Document({
-      title: `Minutes of Meeting: ${title}`,
-      creator: "MeetLog",
-      styles: {
-        default: {
-          document: { run: { font: FONT, size: 22, color: COLOR.text }, paragraph: { spacing: { line: 276 } } },
-          title: { run: { ...heading, size: 40 }, paragraph: { spacing: { before: 0, after: 60 }, keepNext: true } },
-          heading1: { run: { ...heading, size: 26 }, paragraph: { spacing: { before: 320, after: 100 }, keepNext: true } },
-        },
+  return new Document({
+    title: `Minutes of Meeting: ${title}`,
+    creator: "MeetLog",
+    styles: {
+      default: {
+        document: { run: { font: FONT, size: 22, color: COLOR.text }, paragraph: { spacing: { line: 276 } } },
+        title: { run: { ...heading, size: 40 }, paragraph: { spacing: { before: 0, after: 60 }, keepNext: true } },
+        heading1: { run: { ...heading, size: 26 }, paragraph: { spacing: { before: 320, after: 100 }, keepNext: true } },
       },
-      numbering: {
-        config: [
-          {
-            reference: LIST,
-            levels: [
-              { level: 0, format: LevelFormat.DECIMAL, text: "%1.", alignment: AlignmentType.LEFT, style: { run: { font: FONT, size: 22 }, paragraph: { indent: { left: 425, hanging: 425 } } } },
-            ],
-          },
-        ],
-      },
-      sections: [
+    },
+    numbering: {
+      config: [
         {
-          properties: {
-            page: {
-              size: { width: PAGE.width, height: PAGE.height },
-              margin: { top: PAGE.margin, bottom: PAGE.margin, left: PAGE.margin, right: PAGE.margin },
-            },
-          },
-          footers: { default: createFooter(title) },
-          children: [
-            new Paragraph({ children: [new TextRun({ text: "MINUTES OF MEETING", bold: true, size: 18, color: COLOR.muted, characterSpacing: 30 })], spacing: { after: 40 }, keepNext: true }),
-            new Paragraph({ heading: HeadingLevel.TITLE, children: toRuns(title) }),
-            new Paragraph({ children: toRuns(status, { color: COLOR.muted }), spacing: { after: 240 } }),
-            createTable(
-              [FACT_WIDTH, CONTENT_WIDTH - FACT_WIDTH],
-              facts.map(({ name, value }) => [{ text: name, isHeader: true }, { text: value }]),
-            ),
-            ...sections.flatMap((section, index) => [new Paragraph({ heading: HeadingLevel.HEADING_1, children: toRuns(section.heading) }), ...createSection(section, index)]),
+          reference: LIST,
+          levels: [
+            { level: 0, format: LevelFormat.DECIMAL, text: "%1.", alignment: AlignmentType.LEFT, style: { run: { font: FONT, size: 22 }, paragraph: { indent: { left: 425, hanging: 425 } } } },
           ],
         },
       ],
-    }),
-  );
+    },
+    sections: [
+      {
+        properties: {
+          page: {
+            size: { width: PAGE.width, height: PAGE.height },
+            margin: { top: PAGE.margin, bottom: PAGE.margin, left: PAGE.margin, right: PAGE.margin },
+          },
+        },
+        footers: { default: createFooter(title) },
+        children: [
+          new Paragraph({ children: [new TextRun({ text: "MINUTES OF MEETING", bold: true, size: 18, color: COLOR.muted, characterSpacing: 30 })], spacing: { after: 40 }, keepNext: true }),
+          new Paragraph({ heading: HeadingLevel.TITLE, children: toRuns(title) }),
+          new Paragraph({ children: toRuns(status, { color: COLOR.muted }), spacing: { after: 240 } }),
+          createTable(
+            [FACT_WIDTH, CONTENT_WIDTH - FACT_WIDTH],
+            facts.map(({ name, value }) => [{ text: name, isHeader: true }, { text: value }]),
+          ),
+          ...sections.flatMap((section, index) => [new Paragraph({ heading: HeadingLevel.HEADING_1, children: toRuns(section.heading) }), ...createSection(section, index)]),
+        ],
+      },
+    ],
+  });
 }
 
 /** `instance` lets the numbers of every list begin at 1. */

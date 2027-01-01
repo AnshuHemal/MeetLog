@@ -31,6 +31,7 @@ model User {
   pushSubscriptions PushSubscription[]
   transcriptAlerts TranscriptAlert[]
   minutesVersions MinutesVersion[]
+  minutesEmails MinutesEmail[]
 
   @@map("users")
 }
@@ -270,9 +271,40 @@ model MinutesVersion {
 
   minutes     MeetingMinutes @relation(fields: [minutesId], references: [id], onDelete: Cascade)
   finalizedBy User?          @relation(fields: [finalizedById], references: [id], onDelete: SetNull)
+  emails      MinutesEmail[]
 
   @@unique([minutesId, number])
   @@map("minutes_versions")
+}
+
+/// An email with a final MOM.
+model MinutesEmail {
+  /// Made by the browser for each email, so that trying again after a lost answer does not send it twice.
+  id             String    @id
+  versionId      String
+  sentById       String?
+  /// A list of Recipient, see src/lib/minutes/email/types.ts.
+  recipientsJson String    @db.Text
+  /// Null while it is on its way.
+  sentAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  version MinutesVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  sentBy  User?          @relation(fields: [sentById], references: [id], onDelete: SetNull)
+
+  @@index([versionId])
+  @@map("minutes_emails")
+}
+
+/// How many emails went out on a day, for each person and in all. Keeps the app from being used for
+/// spam, and leaves enough of the daily emails for sign-in codes. Older days are deleted.
+model DailyEmailCount {
+  key   String
+  day   DateTime @db.Date
+  count Int
+
+  @@id([key, day])
+  @@map("daily_email_counts")
 }
 
 model MinutesPoint {

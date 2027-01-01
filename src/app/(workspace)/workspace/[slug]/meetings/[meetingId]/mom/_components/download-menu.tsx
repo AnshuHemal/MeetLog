@@ -43,7 +43,7 @@ export function DownloadMenu({ getRecord, version }: DownloadMenuProps) {
           <FileText /> <Format name="Word" about="To change it or use your own layout" />
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void download("pdf")}>
-          <FileType2 /> <Format name="PDF" about="To send it" />
+          <FileType2 /> <Format name="PDF" about="To read, print or pass on" />
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

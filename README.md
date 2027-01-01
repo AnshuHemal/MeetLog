@@ -66,7 +66,7 @@ Built with **Next.js 16**, **React 19** and **Neon Serverless PostgreSQL**. It t
 - **YouTube links**: Google Gemini reads public videos by their link, in sections of five minutes. Nothing is downloaded, and the meeting plays the video from YouTube.
 - **Interactive Audio Workspace**: Custom waveform audio player with synced playback, speed toggles, and volume boosts.
 - **Executive Summaries & Tasks**: Instant AI extraction of key discussion points, decisions made, and automated action items.
-- **Minutes of Meeting (MOM)**: An AI draft with date, attendees, decisions, open points and tasks with owners. Every point plays the moment it comes from, and can be corrected in place. A final version is locked, kept, and can be downloaded as Word or PDF.
+- **Minutes of Meeting (MOM)**: An AI draft with date, attendees, decisions, open points and tasks with owners. Every point plays the moment it comes from, and can be corrected in place. A final version is locked, kept, and can be downloaded as Word or PDF or sent by email. The MOM shows who got which version.
 - **Custom Dictionary**: Names and special words that new transcripts should spell your way.
 
 ### 2. 🔑 API Keys from the Environment

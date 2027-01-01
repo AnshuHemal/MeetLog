@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { MeetingDetailsDialog, type VoiceSample } from "@/components/meetings/meeting-details-dialog";
 import type { MeetingDetails } from "@/lib/meeting-details/types";
 import { isDraftRunningAction } from "@/lib/minutes/actions";
+import type { SentEmail } from "@/lib/minutes/email/types";
 import type { MinutesRecord } from "@/lib/minutes/record";
 import type { Minutes, MinutesVersionInfo, Quotes } from "@/lib/minutes/types";
 import type { Task } from "@/lib/tasks/types";
@@ -33,7 +34,7 @@ interface MinutesPageProps {
   voiceSamples: Record<string, VoiceSample>;
   canEdit: boolean;
   /** A final version to show instead of the draft. */
-  final: { version: MinutesVersionInfo; record: MinutesRecord } | null;
+  final: { version: MinutesVersionInfo; record: MinutesRecord; emails: SentEmail[] } | null;
 }
 
 /** The MOM of a meeting: first a button to create it, then the document to check and correct, and in the end its final version. */

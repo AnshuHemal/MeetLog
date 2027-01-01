@@ -19,7 +19,7 @@ const SERVICES = [
   { name: "YouTube", purpose: "Plays the video of a meeting that was made from a YouTube link", data: "Your device connects to YouTube when you open that meeting" },
   { name: "Neon", purpose: "Database", data: "Account details, transcripts, summaries, tasks" },
   { name: "Vercel", purpose: "Runs the website and counts page visits", data: "Everything passes through it; visit statistics" },
-  { name: "Brevo", purpose: "Sends our emails", data: "Your email address and the message" },
+  { name: "Brevo", purpose: "Sends our emails", data: "Email addresses and the message, with the minutes you send" },
   { name: "Google, Apple, Mozilla or Microsoft", purpose: "Deliver notifications, if you turn them on", data: "An address for your device; the message is encrypted" },
 ];
 
@@ -84,6 +84,7 @@ const SECTIONS: LegalSection[] = [
       <ul>
         <li><strong>Your workspace:</strong> every member can open all of its meetings.</li>
         <li><strong>People with a share link:</strong> if a member turns on Public Access for a meeting, anyone with the link can read and play it without signing in. Turning it off stops the link.</li>
+        <li><strong>People you email the minutes to:</strong> they get them as a document that they can keep and pass on. We save their names and addresses, so that members of your workspace can see who got which version and do not have to enter them again.</li>
         <li><strong>Us:</strong> the people who run MeetLog can reach stored data when that is needed to keep the service working or to help you.</li>
       </ul>
     ),

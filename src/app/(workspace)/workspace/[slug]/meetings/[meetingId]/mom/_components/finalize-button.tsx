@@ -31,7 +31,7 @@ export function FinalizeButton({ meetingId, missing, isDisabled }: FinalizeButto
   const finalize = () =>
     startTransition(async () => {
       const result = await finalizeMinutesAction(meetingId, Intl.DateTimeFormat().resolvedOptions().timeZone).catch(() => null);
-      if (result?.success) toast.success("The MOM is final. You can download it now.");
+      if (result?.success) toast.success("The MOM is final. You can send or download it now.");
       else toast.error(result?.error ?? "This could not be saved. Please check your connection and try again.");
     });
 

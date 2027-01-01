@@ -1,13 +1,14 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FileCheck2, Info, Loader2, LockOpen } from "lucide-react";
+import { FileCheck2, Info, Loader2, LockOpen, Send } from "lucide-react";
 import { toast } from "sonner";
 import { LocalTime } from "@/components/shared/local-time";
 import { Button } from "@/components/ui/button";
 import { reopenMinutesAction } from "@/lib/minutes/actions";
+import type { SentEmail } from "@/lib/minutes/email/types";
 import type { MinutesRecord } from "@/lib/minutes/record";
 import type { Minutes, MinutesVersionInfo } from "@/lib/minutes/types";
 import { DownloadMenu } from "./download-menu";
@@ -15,6 +16,8 @@ import { MinutesFacts } from "./minutes-facts";
 import { MinutesHeader } from "./minutes-header";
 import type { MinutesMeeting } from "./minutes-page";
 import { MinutesSections } from "./minutes-sections";
+import { SendDialog } from "./send-dialog";
+import { SentEmails } from "./sent-emails";
 import { formatStamp, VersionsMenu } from "./versions-menu";
 
 interface MinutesFinalProps {
@@ -22,13 +25,16 @@ interface MinutesFinalProps {
   minutes: Minutes;
   version: MinutesVersionInfo;
   record: MinutesRecord;
+  /** Where this version went, the newest first. */
+  emails: SentEmail[];
   canEdit: boolean;
 }
 
-/** A version that was marked as final. It can only be read, downloaded and, if it is the current one, opened again. */
-export function MinutesFinal({ meeting, minutes, version, record, canEdit }: MinutesFinalProps) {
+/** A version that was marked as final. It can only be read, downloaded and, if it is the current one, sent or opened again. */
+export function MinutesFinal({ meeting, minutes, version, record, emails, canEdit }: MinutesFinalProps) {
   const router = useRouter();
   const [isOpening, startTransition] = useTransition();
+  const [isSending, setIsSending] = useState(false);
   const { number, finalizedAt, finalizedBy } = version;
   const isCurrent = minutes.isFinal && number === minutes.versions[0].number;
   const href = `${meeting.href}/mom`;
@@ -59,6 +65,11 @@ export function MinutesFinal({ meeting, minutes, version, record, canEdit }: Min
             )}
             <VersionsMenu minutes={minutes} href={href} shown={number} />
             <DownloadMenu getRecord={() => record} version={version} />
+            {canEdit && isCurrent && (
+              <Button size="sm" onClick={() => setIsSending(true)} className="h-10 md:h-9">
+                <Send /> Send by email
+              </Button>
+            )}
           </>
         }
       >
@@ -85,8 +96,10 @@ export function MinutesFinal({ meeting, minutes, version, record, canEdit }: Min
         </div>
       )}
 
+      <SentEmails emails={emails} />
       <MinutesFacts facts={record} />
       <MinutesSections items={items} editor={null} />
+      {canEdit && isCurrent && <SendDialog isOpen={isSending} onOpenChange={setIsSending} meetingId={meeting.id} version={version} record={record} />}
     </div>
   );
 }

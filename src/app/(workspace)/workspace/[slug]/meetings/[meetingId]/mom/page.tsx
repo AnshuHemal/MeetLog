@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { authorizeMeeting } from "@/lib/access";
 import { detailsInclude, loadVoiceSamples, toMeetingDetails } from "@/lib/meeting-details/server";
+import { loadSentEmails } from "@/lib/minutes/email/server";
 import { loadMinutes, loadQuotes, loadVersion } from "@/lib/minutes/server";
 import { prisma } from "@/lib/prisma";
 import { getRecordingUrl } from "@/lib/recording-url";
@@ -63,6 +64,8 @@ export default async function MomPage({ params, searchParams }: MomPageProps) {
   const { versions, isFinal } = minutes;
   const version = versions.find(({ number }) => String(number) === query.version) ?? (isFinal ? versions.at(0) : undefined);
   const record = version ? await loadVersion(meetingId, version.number) : null;
+  const canEdit = membership.role !== "VIEWER";
+  const emails = version && canEdit ? await loadSentEmails(meetingId, version.number) : []; // Addresses are not for everybody
 
   const moments = [...(record?.lines ?? [...minutes.points, ...tasks])].flatMap(({ saidAt }) => saidAt ?? []);
   const quotes = await loadQuotes(meetingId, moments, (speakerId) => names.get(speakerId) ?? speakerId);
@@ -78,8 +81,8 @@ export default async function MomPage({ params, searchParams }: MomPageProps) {
         minutes={minutes}
         quotes={quotes}
         voiceSamples={voiceSamples}
-        canEdit={membership.role !== "VIEWER"}
-        final={version && record ? { version, record } : null}
+        canEdit={canEdit}
+        final={version && record ? { version, record, emails } : null}
       />
     </div>
   );

@@ -1,10 +1,16 @@
 import nodemailer from "nodemailer";
 import { siteConfig } from "@/config/site";
+import { buildEmail } from "@/lib/email-layout";
+import { escapeHtml } from "@/lib/meeting-export/html";
 
 const transporter = nodemailer.createTransport({
   host: "smtp-relay.brevo.com",
   port: 587,
   secure: false,
+  // Shorter than the hosting service waits for us
+  connectionTimeout: 10_000,
+  greetingTimeout: 10_000,
+  socketTimeout: 30_000,
   auth: {
     user: process.env.BREVO_SMTP_USER,
     pass: process.env.BREVO_SMTP_PASS,
@@ -14,17 +20,24 @@ const transporter = nodemailer.createTransport({
 const FROM =
   process.env.EMAIL_FROM ?? `${siteConfig.name} <noreply@meetlog.app>`;
 
-export async function sendEmail({
-  to,
-  subject,
-  html,
-}: {
-  to: string;
+interface Email {
+  to: string | string[];
   subject: string;
   html: string;
-}): Promise<void> {
+  /** For readers that do not show HTML. */
+  text?: string;
+  cc?: string;
+  /** Who gets the answers, when it is sent for a person. Their name is shown next to ours. */
+  sender?: { name: string; email: string };
+  attachments?: { filename: string; content: Buffer; contentType: string }[];
+}
+
+/** Returns the addresses that were refused, if others were accepted. Throws when nobody gets it. */
+export async function sendEmail({ sender, ...email }: Email): Promise<string[]> {
+  const from = sender ? { name: `${sender.name} via ${siteConfig.name}`, address: FROM.match(/<([^>]+)>/)?.[1] ?? FROM } : FROM;
   try {
-    await transporter.sendMail({ from: FROM, to, subject, html });
+    const { rejected } = await transporter.sendMail({ ...email, from, ...(sender && { replyTo: { name: sender.name, address: sender.email } }) });
+    return rejected;
   } catch (error) {
     console.error("[SMTP Error]", error);
     throw error;
@@ -61,7 +74,7 @@ export async function sendInviteEmail({
   await sendEmail({
     to,
     subject: `${inviterName} invited you to ${workspaceName} on ${siteConfig.name}`,
-    html: buildInviteEmailHTML({ inviterName, workspaceName, inviteUrl }),
+    html: buildInviteEmailHTML({ inviterName: escapeHtml(inviterName), workspaceName: escapeHtml(workspaceName), inviteUrl }),
   });
 }
 
@@ -117,25 +130,9 @@ function buildOTPEmailHTML({
   const heading = getHeading(type);
   const body    = getBody(type);
 
-  return  `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${heading}</title>
-</head>
-<body style="margin:0;padding:0;background-color:#f4f4f5;font-family:Inter,ui-sans-serif,system-ui,sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f5;padding:40px 16px;">
-    <tr><td align="center">
-      <table width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:16px;border:1px solid #e4e4e7;overflow:hidden;">
-        <tr>
-          <td style="padding:32px 40px 24px;border-bottom:1px solid #f4f4f5;">
-            <span style="font-size:22px;font-weight:800;letter-spacing:-0.5px;color:#18181b;">${siteConfig.name}</span>
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:32px 40px;">
+  return buildEmail({
+    title: heading,
+    body: `
             <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#18181b;">${heading}</h1>
             <p style="margin:0 0 28px;font-size:14px;line-height:1.6;color:#71717a;">${body}</p>
             <table cellpadding="0" cellspacing="0" style="margin:0 auto 28px;">
@@ -147,18 +144,8 @@ function buildOTPEmailHTML({
             </table>
             <p style="margin:0 0 8px;font-size:13px;color:#a1a1aa;">This code expires in <strong style="color:#71717a;">10 minutes</strong>.</p>
             <p style="margin:0;font-size:13px;color:#a1a1aa;">${getWarning(type)}</p>
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:20px 40px;border-top:1px solid #f4f4f5;">
-            <p style="margin:0;font-size:12px;color:#a1a1aa;">© ${new Date().getFullYear()} ${siteConfig.name}. All rights reserved.</p>
-          </td>
-        </tr>
-      </table>
-    </td></tr>
-  </table>
-</body>
-</html>`.trim();
+    `,
+  });
 }
 
 function buildInviteEmailHTML({
@@ -170,25 +157,9 @@ function buildInviteEmailHTML({
   workspaceName: string;
   inviteUrl: string;
 }): string {
-  return  `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>You're invited to ${workspaceName}</title>
-</head>
-<body style="margin:0;padding:0;background-color:#f4f4f5;font-family:Inter,ui-sans-serif,system-ui,sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f5;padding:40px 16px;">
-    <tr><td align="center">
-      <table width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:16px;border:1px solid #e4e4e7;overflow:hidden;">
-        <tr>
-          <td style="padding:32px 40px 24px;border-bottom:1px solid #f4f4f5;">
-            <span style="font-size:22px;font-weight:800;letter-spacing:-0.5px;color:#18181b;">${siteConfig.name}</span>
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:32px 40px;">
+  return buildEmail({
+    title: `You're invited to ${workspaceName}`,
+    body: `
             <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#18181b;">You've been invited!</h1>
             <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:#71717a;">
               <strong style="color:#18181b;">${inviterName}</strong> has invited you to join
@@ -206,16 +177,6 @@ function buildInviteEmailHTML({
             </table>
             <p style="margin:0 0 8px;font-size:13px;color:#a1a1aa;">This invitation expires in <strong style="color:#71717a;">7 days</strong>.</p>
             <p style="margin:0;font-size:13px;color:#a1a1aa;">If you weren't expecting this, you can safely ignore it.</p>
-          </td>
-        </tr>
-        <tr>
-          <td style="padding:20px 40px;border-top:1px solid #f4f4f5;">
-            <p style="margin:0;font-size:12px;color:#a1a1aa;">© ${new Date().getFullYear()} ${siteConfig.name}. All rights reserved.</p>
-          </td>
-        </tr>
-      </table>
-    </td></tr>
-  </table>
-</body>
-</html>`.trim();
+    `,
+  });
 }

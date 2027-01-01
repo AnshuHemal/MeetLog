@@ -4,19 +4,24 @@ import { getContent, type VersionStamp } from "./content";
 
 export type MinutesFormat = "docx" | "pdf";
 
-/** Creates the document in the browser and saves it. The libraries are only loaded for this. */
 export async function downloadMinutes(format: MinutesFormat, record: MinutesRecord, version: VersionStamp | null): Promise<void> {
+  const file = await createMinutesFile(format, record, version);
+  saveFile(file, file.name);
+}
+
+/** Creates the document in the browser. The libraries are only loaded for this. */
+export async function createMinutesFile(format: MinutesFormat, record: MinutesRecord, version: VersionStamp | null): Promise<File> {
   const content = getContent(record, version);
   if (format === "docx") {
-    const { createWord } = await import("./word");
-    return saveFile(await createWord(content), `${content.fileName}.docx`);
+    const [{ createWord }, { Packer }] = await Promise.all([import("./word"), import("docx")]);
+    return new File([await Packer.toBlob(createWord(content))], `${content.fileName}.docx`);
   }
 
   const [{ createPdf }, { buildPdfHtml }] = await Promise.all([import("@/lib/meeting-export/pdf"), import("./pdf-html")]);
   const pdf = await createPdf(buildPdfHtml(content), () => {});
   pdf.setProperties({ title: `Minutes of Meeting: ${record.title}`, creator: "MeetLog" });
   addPageNumbers(pdf);
-  saveFile(pdf.output("blob"), `${content.fileName}.pdf`);
+  return new File([pdf.output("blob")], `${content.fileName}.pdf`, { type: "application/pdf" });
 }
 
 function addPageNumbers(pdf: jsPDF): void {
