@@ -4,11 +4,10 @@ interface EmailLayout {
   title: string;
   /** HTML. Everything people have typed must be escaped in it. */
   body: string;
-  width?: number;
 }
 
 /** The frame that all our emails share. */
-export function buildEmail({ title, body, width = 480 }: EmailLayout): string {
+export function buildEmail({ title, body }: EmailLayout): string {
   return `
 <!DOCTYPE html>
 <html lang="en">
@@ -20,7 +19,7 @@ export function buildEmail({ title, body, width = 480 }: EmailLayout): string {
 <body style="margin:0;padding:0;background-color:#f4f4f5;font-family:Inter,ui-sans-serif,system-ui,sans-serif;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f5;padding:40px 16px;">
     <tr><td align="center">
-      <table width="100%" cellpadding="0" cellspacing="0" style="max-width:${width}px;background:#ffffff;border-radius:16px;border:1px solid #e4e4e7;overflow:hidden;">
+      <table width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:16px;border:1px solid #e4e4e7;overflow:hidden;">
         <tr>
           <td style="padding:32px 40px 24px;border-bottom:1px solid #f4f4f5;">
             <span style="font-size:22px;font-weight:800;letter-spacing:-0.5px;color:#18181b;">${siteConfig.name}</span>

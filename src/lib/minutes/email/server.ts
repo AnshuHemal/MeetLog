@@ -4,7 +4,6 @@ import { prisma } from "@/lib/prisma";
 import { getContent } from "../export/content";
 import { createWord } from "../export/word";
 import type { MinutesRecord } from "../record";
-import { buildMinutesEmail } from "./content";
 import type { AddressBook, MinutesEmailInput, Recipient, SentEmail } from "./types";
 
 /**
@@ -86,7 +85,7 @@ type SendResult = { refused: string[] } | { problem: string };
 /** Sends a final MOM to everybody in one email, so that they can also answer each other. */
 export async function sendMinutes({ input, pdf, versionId, finalizedAt, record, sender }: EmailJob): Promise<SendResult> {
   const { id, recipients, subject, message, withWord } = input;
-  const cc = input.sendsCopy && !recipients.some(({ email }) => isSame(email, sender.email)) ? sender.email : undefined;
+  const bcc = input.sendsCopy && !recipients.some(({ email }) => isSame(email, sender.email)) ? sender.email : undefined;
 
   const { count } = await prisma.minutesEmail.createMany({ data: { id, versionId, sentById: sender.id, recipientsJson: JSON.stringify(recipients) }, skipDuplicates: true });
   if (count === 0) {
@@ -94,7 +93,7 @@ export async function sendMinutes({ input, pdf, versionId, finalizedAt, record, 
     return earlier?.sentAt ? { refused: [] } : { problem: "This email is already on its way. Please look at the list in a moment." };
   }
 
-  const amount = recipients.length + (cc ? 1 : 0);
+  const amount = recipients.length + (bcc ? 1 : 0);
   const giveUp = async (problem: string): Promise<SendResult> => {
     await prisma.minutesEmail.deleteMany({ where: { id } });
     return { problem };
@@ -107,10 +106,10 @@ export async function sendMinutes({ input, pdf, versionId, finalizedAt, record, 
     const content = getContent(record, { number: input.version, finalizedAt: finalizedAt.toISOString() });
     refused = await sendEmail({
       to: recipients.map(({ email }) => email),
-      cc,
+      bcc,
       subject,
       sender,
-      ...buildMinutesEmail(content, message, sender.name),
+      text: message, // The MOM itself is attached
       attachments: [
         ...(pdf ? [{ filename: `${content.fileName}.pdf`, content: pdf, contentType: "application/pdf" }] : []),
         ...(withWord ? [{ filename: `${content.fileName}.docx`, content: await Packer.toBuffer(createWord(content)), contentType: WORD_TYPE }] : []),

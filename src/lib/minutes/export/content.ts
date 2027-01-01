@@ -2,7 +2,6 @@ import { formatMeetingDay, formatMeetingTime } from "@/lib/meeting-details/forma
 import { pluralize } from "@/lib/utils";
 import type { MinutesRecord } from "../record";
 import { SECTIONS } from "../sections";
-import type { MinutesPlace } from "../types";
 
 /** Documents are in English, like the MOM itself. */
 const LOCALE = "en-US";
@@ -17,7 +16,6 @@ export interface VersionStamp {
 }
 
 export interface ContentSection {
-  place: MinutesPlace;
   heading: string;
   /** Only for a table. A list has none. */
   columns: string[];
@@ -60,7 +58,6 @@ export function getContent(record: MinutesRecord, version: VersionStamp | null):
       : `Draft, ${formatDay(new Date(), timeZone)}`,
     facts: ["Date", "Time", "Attendees"].map((name, index) => ({ name: `${index + 1}. ${name}`, value: values[index] })),
     sections: SECTIONS.map(({ place, number, title: name }) => ({
-      place,
       heading: `${number}. ${name}`,
       columns: COLUMNS[place] ?? [],
       rows: lines

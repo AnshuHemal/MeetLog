@@ -85,7 +85,7 @@ function SendForm({ meetingId, version, record, isSending, setIsSending, onClose
   const [message, setMessage] = useState<string | null>(null);
   const [withPdf, setWithPdf] = useState(true);
   const [withWord, setWithWord] = useState(false);
-  const [sendsCopy, setSendsCopy] = useState(true);
+  const [sendsCopy, setSendsCopy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Half an address is not a mistake yet. */
   const [isTyping, setIsTyping] = useState(false);
@@ -235,7 +235,7 @@ function SendForm({ meetingId, version, record, isSending, setIsSending, onClose
         <div className="space-y-2">
           <label htmlFor={`${id}-message`} className="text-sm font-semibold text-foreground">Message</label>
           <Textarea id={`${id}-message`} value={text} maxLength={MAX_MESSAGE_LENGTH} onChange={({ target }) => setMessage(target.value)} className="min-h-36" />
-          <p className="text-xs leading-5 text-muted-foreground">Below it, the email shows the date, the attendees and who has to do what.</p>
+          <p className="text-xs leading-5 text-muted-foreground">The email has exactly this text. The MOM comes along as a file.</p>
         </div>
 
         <div className="flex flex-wrap gap-x-6 gap-y-1">

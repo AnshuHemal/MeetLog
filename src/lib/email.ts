@@ -23,10 +23,11 @@ const FROM =
 interface Email {
   to: string | string[];
   subject: string;
-  html: string;
-  /** For readers that do not show HTML. */
+  /** With our frame around it. Left out for an email that should look like one a person has typed. */
+  html?: string;
   text?: string;
-  cc?: string;
+  /** Gets it too, without the others seeing it. */
+  bcc?: string;
   /** Who gets the answers, when it is sent for a person. Their name is shown next to ours. */
   sender?: { name: string; email: string };
   attachments?: { filename: string; content: Buffer; contentType: string }[];
