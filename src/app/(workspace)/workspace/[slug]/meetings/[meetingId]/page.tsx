@@ -161,26 +161,17 @@ export default async function MeetingPage({ params }: MeetingPageProps) {
             isPublic: meeting.isPublic,
             shareToken: meeting.shareToken,
           }}
-          segments={(() => {
-            const uniqueMap = new Map<string, (typeof meeting.segments)[0]>();
-            meeting.segments.forEach((seg) => {
-              const key = `${seg.speakerId}_${Math.floor(seg.startTime)}_${seg.text.trim().toLowerCase()}`;
-              if (!uniqueMap.has(key)) {
-                uniqueMap.set(key, seg);
-              }
-            });
-            return Array.from(uniqueMap.values()).map((seg) => ({
-              id: seg.id,
-              speakerId: seg.speakerId,
-              startTime: seg.startTime,
-              endTime: seg.endTime,
-              text: seg.text,
-              index: seg.index,
-              highlightColor: seg.highlightColor,
-              noteText: seg.noteText,
-              isEdited: seg.isEdited,
-            }));
-          })()}
+          segments={meeting.segments.map((seg) => ({
+            id: seg.id,
+            speakerId: seg.speakerId,
+            startTime: seg.startTime,
+            endTime: seg.endTime,
+            text: seg.text,
+            index: seg.index,
+            highlightColor: seg.highlightColor,
+            noteText: seg.noteText,
+            isEdited: seg.isEdited,
+          }))}
           details={toMeetingDetails(meeting)}
           actionItems={meeting.actionItems.map(toTask)}
           workspaceSlug={slug}
