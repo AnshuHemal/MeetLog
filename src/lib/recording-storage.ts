@@ -13,6 +13,7 @@ const UPLOAD_LINK_SECONDS = 6 * 60 * 60;
 const PLAY_WINDOW_SECONDS = 6 * 60 * 60;
 const REQUEST_TIMEOUT_MS = 30_000;
 const TRANSFER_TIMEOUT_MS = 280_000;
+const CONNECTION_TRIES = 3;
 
 export class StorageError extends Error {}
 
@@ -39,12 +40,24 @@ function getBucket() {
 
 const getFileUrl = (bucketUrl: string, key: string) => new URL(`${bucketUrl}/${key.split("/").map(encodeURIComponent).join("/")}`);
 
+/** Tries again when the connection breaks, which fetch reports as a TypeError. Answers with an error are retried by the client. */
+async function withConnectionRetries<T>(work: () => Promise<T>): Promise<T> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await work();
+    } catch (error) {
+      if (!(error instanceof TypeError) || tries === CONNECTION_TRIES) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 500 * tries));
+    }
+  }
+}
+
 async function request(key: string, query: Record<string, string>, init: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS): Promise<Response> {
   const { url, client } = getBucket();
   const address = key ? getFileUrl(url, key) : new URL(url);
   for (const [name, value] of Object.entries(query)) address.searchParams.set(name, value);
 
-  const response = await client.fetch(address.href, { ...init, cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
+  const response = await withConnectionRetries(() => client.fetch(address.href, { ...init, cache: "no-store", signal: AbortSignal.timeout(timeoutMs) }));
   if (response.ok) return response;
 
   const answer = (await response.text().catch(() => "")).slice(0, 300);
@@ -104,8 +117,10 @@ export async function saveFile(key: string, content: Buffer, contentType: string
 }
 
 export async function readFile(key: string): Promise<Buffer> {
-  const response = await request(key, {}, { method: "GET" }, TRANSFER_TIMEOUT_MS);
-  return Buffer.from(await response.arrayBuffer());
+  return withConnectionRetries(async () => {
+    const response = await request(key, {}, { method: "GET" }, TRANSFER_TIMEOUT_MS);
+    return Buffer.from(await response.arrayBuffer());
+  });
 }
 
 /** Deletes a file for good. Without the versions, B2 would only hide it. Fine with files that are gone already. */
