@@ -584,14 +584,9 @@ export function MeetingViewerClient({
   }, [segments, audioDuration, maxSegmentDuration, meeting.durationSeconds]);
 
   const filteredSegments = useMemo(() => {
-    const seen = new Set<string>();
     const query = debouncedSearchQuery.toLowerCase().trim();
 
     return segments.filter((seg) => {
-      const key = `${seg.speakerId}_${Math.floor(seg.startTime)}_${seg.text.trim().toLowerCase()}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-
       const matchesSearch = query.length >= 2
         ? seg.text.toLowerCase().includes(query) ||
           (speakerMap[seg.speakerId] || seg.speakerId)

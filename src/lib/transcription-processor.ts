@@ -87,12 +87,12 @@ export async function processTranscription(meetingId: string) {
       addMeetingLog(meetingId, "warning", "CANCELLATION", "Transcription stopped because it was cancelled.");
       return;
     }
-    if (transcript.length === 0) {
+    if (transcript.entries.length === 0) {
       await markAsFailed(meetingId, "No speech was detected in this recording.");
       return;
     }
 
-    const entries = transcript
+    const entries = transcript.entries
       .map((entry) => ({ ...entry, speaker_id: normalizeSpeakerId(entry.speaker_id) }))
       .sort((a, b) => a.start_time_seconds - b.start_time_seconds);
 
@@ -107,7 +107,7 @@ export async function processTranscription(meetingId: string) {
 
     await updateProgressMessage(meetingId, "Formatting and saving transcript entries to database...");
     addMeetingLog(meetingId, "storage", "DATABASE", `Writing ${entries.length} transcript segments and speaker labels to database...`);
-    await writeTranscriptSegments(meetingId, entries);
+    await writeTranscriptSegments(meetingId, entries, transcript.knowsSpeakers);
 
     const endSeconds = Math.max(...entries.map((entry) => entry.end_time_seconds));
 
@@ -168,14 +168,14 @@ export async function processTranscription(meetingId: string) {
   }
 }
 
-async function writeTranscriptSegments(meetingId: string, rawEntries: TranscriptEntry[]) {
+async function writeTranscriptSegments(meetingId: string, rawEntries: TranscriptEntry[], knowsSpeakers: boolean) {
   const meetingMeta = await prisma.meeting.findUnique({
     where: { id: meetingId },
     select: { numSpeakers: true },
   });
 
   const { consolidateSpeakerDiarization } = await import("./speaker-id");
-  const entries = consolidateSpeakerDiarization(rawEntries, meetingMeta?.numSpeakers ?? undefined);
+  const entries = knowsSpeakers ? rawEntries : consolidateSpeakerDiarization(rawEntries, meetingMeta?.numSpeakers ?? undefined);
   const uniqueSpeakers = collectUniqueSpeakerIds(entries);
 
   await prisma.$transaction(

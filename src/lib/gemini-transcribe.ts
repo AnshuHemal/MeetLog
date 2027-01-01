@@ -10,7 +10,7 @@ import {
   takeKey,
   type ApiKey,
 } from "./api-keys";
-import { planSpeechChunks, splitSpeechAudio } from "./audio-slicer";
+import { evenOutVoices, planSpeechChunks, splitSpeechAudio } from "./audio-slicer";
 import { findParticipants, getYouTubeVideoSeconds, hasGap, transcribeYouTubeSection, YOUTUBE_MODELS } from "./gemini-youtube";
 import { prisma } from "./prisma";
 import { downloadRecording } from "./recording-files";
@@ -20,25 +20,28 @@ import {
   unregisterMeetingAbortController,
 } from "./cancellation-manager";
 import {
+  buildEntriesOfTracks,
   buildTranscriptEntries,
   parseTranscriptionResponse,
   stitchChunks,
   type SpeechUnit,
   type TranscriptEntry,
 } from "./transcript-stitcher";
+import { addMissingWords, removeEcho } from "./transcript-words";
 import { GeminiRequestError, PermanentError } from "./transcription-errors";
 import { getYouTubeVideoId } from "./youtube";
 
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 
+const SPEECH_MODEL = { name: "gemini-transcribe-1", readsDictionary: true };
 /**
- * Tried in turn, so the second covers overload on the first. Google does not support the
- * older one with a dictionary and speaker labels at the same time.
+ * For when the first one does not answer for a long time. It wrote a quarter fewer words of a real
+ * meeting, and Google does not support it with a dictionary and speaker labels at the same time.
  */
-const SPEECH_MODELS = [
-  { name: "gemini-transcribe-1", readsDictionary: true },
-  { name: "gemini-3.5-transcribe", readsDictionary: false },
-];
+const LAST_RESORT_MODEL = { name: "gemini-3.5-transcribe", readsDictionary: false };
+const SPEECH_MODELS = [SPEECH_MODEL, LAST_RESORT_MODEL];
+/** By the number of failures. */
+const SPEECH_MODEL_TURNS = [...Array<string>(5).fill(SPEECH_MODEL.name), LAST_RESORT_MODEL.name, SPEECH_MODEL.name, LAST_RESORT_MODEL.name];
 
 /**
  * Requests with speaker labels may be up to 15 minutes long, but labels get less reliable
@@ -59,6 +62,11 @@ const REQUEST_TIMEOUT_MS = 180_000;
 const MIN_SPEECH_SECONDS = 0.2;
 /** A transcript ending this long before its part does is requested once more. */
 const SUSPICIOUS_GAP_SECONDS = 90;
+/**
+ * Every request misses some words, and not always the same ones. Once all parts are there, they are
+ * listened to again with even voices, for as long as the meeting does not have to wait much for it.
+ */
+const SECOND_LOOK_UNTIL_MS = 150_000;
 
 async function loadRecording(audioUrl: string, meetingId: string): Promise<Buffer> {
   addMeetingLog(meetingId, "storage", "STORAGE", "Loading the recording...");
@@ -78,7 +86,7 @@ interface SpeechPart {
 interface SpeechSource {
   parts: SpeechPart[];
   totalSeconds: number;
-  /** In order of preference. */
+  /** Which one is asked after how many failures. Begins anew at the end. */
   models: string[];
   /** True when another model is better than waiting for the preferred one. */
   isAnyModelFine: boolean;
@@ -86,21 +94,55 @@ interface SpeechSource {
   isIncomplete: (units: SpeechUnit[], part: SpeechPart) => boolean;
   maxSecondLooks: number;
   transcribe: (part: SpeechPart, model: string, apiKey: string, signal: AbortSignal) => Promise<SpeechUnit[]>;
+  /** Another way to listen to a part, to find words that were missed. */
+  listenAgain?: (part: SpeechPart, apiKey: string, signal: AbortSignal) => Promise<SpeechUnit[]>;
+  /** True when everybody has a track of their own, so there is no doubt about who said what. */
+  knowsSpeakers?: boolean;
+  /** Puts the parts together, in their order. */
+  assemble: (results: SpeechUnit[][], numSpeakers?: number) => TranscriptEntry[];
 }
+
+const assembleParts = (parts: SpeechPart[], results: SpeechUnit[][], numSpeakers?: number) =>
+  buildTranscriptEntries(stitchChunks(parts.map((part) => ({ ...part, units: results[part.index] })), numSpeakers));
 
 /** A file is cut into pieces of speech audio, which are sent along with the requests. */
 async function openRecording(audioUrl: string, meetingId: string, dictionary: string[], signal: AbortSignal): Promise<SpeechSource> {
   const media = await loadRecording(audioUrl, meetingId);
   signal.throwIfAborted();
-  const { chunks, totalSeconds } = await splitSpeechAudio(media, CHUNK_OPTIONS, signal);
-  return {
-    parts: chunks.map(({ index, startSeconds, durationSeconds }) => ({ index, startSeconds, durationSeconds })),
+  const { tracks, totalSeconds, loudness } = await splitSpeechAudio(media, CHUNK_OPTIONS, signal);
+  const chunks = tracks.flat();
+  const parts = chunks.map(({ startSeconds, durationSeconds }, index) => ({ index, startSeconds, durationSeconds }));
+  const ask = (model: typeof SPEECH_MODEL, audio: Buffer, apiKey: string, abort: AbortSignal) => requestTranscription(model, audio, dictionary, apiKey, abort);
+
+  const source: SpeechSource = {
+    parts,
     totalSeconds,
-    models: SPEECH_MODELS.map(({ name }) => name),
-    isAnyModelFine: false, // The second one does not read the dictionary
+    models: SPEECH_MODEL_TURNS,
+    isAnyModelFine: false,
     isIncomplete: (units, { durationSeconds }) => units.length > 0 && durationSeconds - units[units.length - 1].end > SUSPICIOUS_GAP_SECONDS,
     maxSecondLooks: 1,
-    transcribe: ({ index }, model, apiKey, abort) => requestTranscription(SPEECH_MODELS.find(({ name }) => name === model)!, chunks[index].buffer, dictionary, apiKey, abort),
+    transcribe: ({ index }, model, apiKey, abort) => ask(SPEECH_MODELS.find(({ name }) => name === model)!, chunks[index].buffer, apiKey, abort),
+    assemble: (results, numSpeakers) => assembleParts(parts, results, numSpeakers),
+  };
+  if (!loudness) {
+    return { ...source, listenAgain: async ({ index }, apiKey, abort) => ask(SPEECH_MODEL, await evenOutVoices(chunks[index].buffer, abort), apiKey, abort) };
+  }
+
+  addMeetingLog(meetingId, "info", "AUDIO", "Two sides are recorded separately. Transcribing each one on its own...");
+  const windows = tracks[0].length;
+  return {
+    ...source,
+    knowsSpeakers: true,
+    assemble: (results) => {
+      const sides: [SpeechUnit[][], SpeechUnit[][]] = [[], []];
+      for (let window = 0; window < windows; window++) {
+        const { startSeconds } = parts[window];
+        const shifted = loudness.map((loudnessAt) => (start: number, end: number) => loudnessAt(start + startSeconds, end + startSeconds)) as typeof loudness;
+        const cleaned = removeEcho([results[window], results[windows + window]], shifted);
+        sides.forEach((side, track) => side.push(cleaned[track]));
+      }
+      return buildEntriesOfTracks(sides.map((side) => stitchChunks(side.map((units, window) => ({ ...parts[window], units })))));
+    },
   };
 }
 
@@ -113,6 +155,7 @@ async function openYouTubeVideo(videoId: string, meetingId: string, dictionary: 
   return {
     parts,
     totalSeconds,
+    assemble: (results, numSpeakers) => assembleParts(parts, results, numSpeakers),
     models: YOUTUBE_MODELS,
     isAnyModelFine: true,
     isIncomplete: (units, { durationSeconds }) => hasGap(units, durationSeconds),
@@ -254,17 +297,49 @@ async function transcribePart(
   }
 }
 
+/** Adds to the results what a second look finds. Stops when the time is up or the limits are reached. */
+async function findMissedWords(
+  { parts, listenAgain }: SpeechSource,
+  results: SpeechUnit[][],
+  { until, concurrency, signal, meetingId }: { until: number; concurrency: number; signal: AbortSignal; meetingId: string }
+): Promise<void> {
+  const waiting = [...parts];
+  const timeUp = AbortSignal.any([signal, AbortSignal.timeout(Math.max(0, until - Date.now()))]);
+  setMaxListeners(MAX_PARALLEL_CHUNKS * 2, timeUp);
+  let found = 0;
+
+  const runWorker = async () => {
+    for (let part = waiting.shift(); part && !timeUp.aborted; part = waiting.shift()) {
+      const key = takeKey([], SPEECH_MODEL.name);
+      if (!key) return;
+      try {
+        const units = addMissingWords(results[part.index], await listenAgain!(part, key.value, timeUp));
+        found += units.length - results[part.index].length;
+        results[part.index] = units;
+      } catch (error) {
+        if (timeUp.aborted) return;
+        // Nothing is lost without it, so it is not tried again
+        if (error instanceof GeminiRequestError && error.status === 429) restKey(key, parseGoogleRetryDelay(error.message), SPEECH_MODEL.name);
+        console.warn(`[GEMINI TRANSCRIBE] No second look at part ${part.index + 1}: ${error instanceof Error ? error.message.slice(0, 200) : error}`);
+      }
+    }
+  };
+  addMeetingLog(meetingId, "info", "GEMINI", "Listening again for missed words...");
+  await Promise.all(Array.from({ length: concurrency }, runWorker));
+  addMeetingLog(meetingId, "success", "GEMINI", `The second look added ${found} word(s).`);
+}
+
 /**
  * Transcribes a recording with Gemini. It is split into overlapping parts, which are
  * transcribed in parallel, and the overlaps line up speakers between them.
  * The dictionary has names and special words whose spelling the AI should prefer.
- * Returns null when the user cancelled, and an empty list when nobody speaks.
+ * Returns null when the user cancelled, and no entries when nobody speaks.
  */
 export async function transcribeMeetingWithGemini(
   meetingId: string,
   audioUrl: string,
   { numSpeakers, dictionary }: { numSpeakers?: number; dictionary: string[] }
-): Promise<TranscriptEntry[] | null> {
+): Promise<{ entries: TranscriptEntry[]; knowsSpeakers: boolean } | null> {
   const controller = registerMeetingAbortController(meetingId);
   const { signal } = controller;
   setMaxListeners(MAX_PARALLEL_CHUNKS * 2, signal); // Every parallel request listens for cancellation
@@ -311,13 +386,12 @@ export async function transcribeMeetingWithGemini(
     await Promise.all(Array.from({ length: concurrency }, runWorker));
     signal.throwIfAborted();
 
-    const units = stitchChunks(
-      parts.map((part) => ({ ...part, units: results[part.index] })),
-      numSpeakers
-    );
-    const entries = buildTranscriptEntries(units);
+    if (source.listenAgain) await findMissedWords(source, results, { until: startedAt + SECOND_LOOK_UNTIL_MS, concurrency, signal, meetingId });
+    signal.throwIfAborted();
+
+    const entries = source.assemble(results, numSpeakers);
     addMeetingLog(meetingId, "success", "STITCHER", `Transcript assembled at ${elapsed()} with ${entries.length} segments.`);
-    return entries;
+    return { entries, knowsSpeakers: source.knowsSpeakers ?? false };
   } catch (error) {
     if (signal.aborted) return null;
     // One lost part fails the job, so stop the others from using up more quota.

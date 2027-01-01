@@ -3,6 +3,8 @@
  * Everything here is pure: no network, database or file access.
  */
 
+import { matchWords } from "./transcript-words";
+
 /** A word, or a whole phrase when the model only gives phrase timings. */
 export interface SpeechUnit {
   /** Includes any trailing space, so units can be joined directly. */
@@ -35,6 +37,8 @@ const MIN_SPEAKER_MATCH_SECONDS = 0.5;
 /** Long turns are split at the next sentence end after this, to keep segments readable. */
 const SEGMENT_SOFT_LIMIT_SECONDS = 15;
 const SEGMENT_HARD_LIMIT_SECONDS = 40;
+/** As short as a "yes" in the pause of somebody else. */
+const SHORTEST_ANSWER_SECONDS = 0.25;
 
 /** Offsets arrive as strings such as "12.340s". */
 function parseOffset(value: unknown): number | null {
@@ -64,7 +68,7 @@ export function parseTranscriptionResponse(data: any): SpeechUnit[] {
     // Indexes are UTF-8 byte offsets, so the text has to be cut as bytes, not characters.
     const bytes = Buffer.from(text, "utf8");
     words.forEach((word: any, i: number) => {
-      const from = word.start_index;
+      const from = i === 0 && Number.isInteger(word.start_index) ? 0 : word.start_index; // Nothing before the first word gets lost
       const to = words[i + 1]?.start_index ?? bytes.length;
       const start = parseOffset(word.start_offset) ?? units[units.length - 1]?.end ?? 0;
       const isLast = i === words.length - 1;
@@ -203,6 +207,24 @@ function chooseCut(previous: SpeechUnit[], overlapStart: number, overlapEnd: num
 }
 
 /**
+ * Joins two parts at a word that both have heard, near the middle of the overlap and if possible at
+ * the end of a sentence. Cutting both at the same second instead loses a word whenever they give
+ * it different times. Null when they have no word in common there.
+ */
+function joinAtSharedWord(previous: SpeechUnit[], next: SpeechUnit[], overlapStart: number, overlapEnd: number): SpeechUnit[] | null {
+  const from = previous.findIndex((u) => u.end > overlapStart);
+  const afterOverlap = next.findIndex((u) => u.start >= overlapEnd);
+  if (from === -1) return null;
+  const pairs = matchWords(previous.slice(from), next.slice(0, afterOverlap === -1 ? next.length : afterOverlap));
+  if (pairs.length === 0) return null;
+
+  const target = chooseCut(previous, overlapStart, overlapEnd);
+  const distance = ([i]: [number, number]) => Math.abs(previous[from + i].end - target);
+  const [i, j] = pairs.reduce((best, pair) => (distance(pair) < distance(best) ? pair : best));
+  return [...previous.slice(0, from + i + 1), ...next.slice(j + 1)];
+}
+
+/**
  * Joins chunks on the global timeline, removes the repeated overlap and keeps speaker
  * labels consistent. Chunks must be in order.
  */
@@ -234,7 +256,7 @@ export function stitchChunks(chunks: TranscribedChunk[], expectedSpeakers?: numb
       merged = relabelled;
     } else {
       const cut = chooseCut(merged, chunk.startSeconds, previousEnd);
-      merged = [
+      merged = joinAtSharedWord(merged, relabelled, chunk.startSeconds, previousEnd) ?? [
         ...merged.filter((u) => midpoint(u) < cut),
         ...relabelled.filter((u) => midpoint(u) >= cut),
       ];
@@ -247,8 +269,39 @@ export function stitchChunks(chunks: TranscribedChunk[], expectedSpeakers?: numb
 
 const roundTime = (seconds: number) => Math.round(seconds * 100) / 100;
 
+/**
+ * For people on tracks of their own. Each track becomes readable segments by itself, so that nobody
+ * is interrupted in the middle of a sentence when two talk at once. A segment ends where somebody
+ * else has begun to talk, at the end of a sentence or in a pause.
+ */
+export function buildEntriesOfTracks(tracks: SpeechUnit[][]): TranscriptEntry[] {
+  const numbers = new Map<string, number>();
+  return tracks
+    .flatMap((units, track) => buildTranscriptEntries(units, findAnswers(tracks.filter((_, other) => other !== track).flat())).map((entry) => ({ ...entry, speaker_id: `${track}:${entry.speaker_id}` })))
+    .sort((a, b) => a.start_time_seconds - b.start_time_seconds)
+    .map((entry) => {
+      if (!numbers.has(entry.speaker_id)) numbers.set(entry.speaker_id, numbers.size + 1);
+      return { ...entry, speaker_id: `Speaker ${numbers.get(entry.speaker_id)}` };
+    });
+}
+
+/** Tells whether somebody else has begun to talk since the first word, and it is a good moment to let them. */
+function findAnswers(others: SpeechUnit[]) {
+  const starts = others.map(({ start }) => start).sort((a, b) => a - b);
+  return (first: SpeechUnit, last: SpeechUnit, next: SpeechUnit) => {
+    if (next.start - last.end < SHORTEST_ANSWER_SECONDS && !SENTENCE_END.test(last.text)) return false;
+    let low = 0;
+    for (let high = starts.length; low < high; ) {
+      const middle = (low + high) >> 1;
+      if (starts[middle] <= first.start) low = middle + 1;
+      else high = middle;
+    }
+    return starts[low] < next.start;
+  };
+}
+
 /** Groups units into readable segments and numbers speakers by who talks first. */
-export function buildTranscriptEntries(units: SpeechUnit[]): TranscriptEntry[] {
+export function buildTranscriptEntries(units: SpeechUnit[], isAnswered: (first: SpeechUnit, last: SpeechUnit, next: SpeechUnit) => boolean = () => false): TranscriptEntry[] {
   const speakerNumbers = new Map<string, number>();
   const entries: TranscriptEntry[] = [];
   let group: SpeechUnit[] = [];
@@ -273,7 +326,8 @@ export function buildTranscriptEntries(units: SpeechUnit[]): TranscriptEntry[] {
       const last = group[group.length - 1];
       const length = last.end - group[0].start;
       const isLongEnough = length >= SEGMENT_SOFT_LIMIT_SECONDS && SENTENCE_END.test(last.text);
-      if (unit.speaker !== last.speaker || isLongEnough || length >= SEGMENT_HARD_LIMIT_SECONDS) {
+      const isNewTurn = unit.speaker !== last.speaker || isAnswered(group[0], last, unit);
+      if (isNewTurn || isLongEnough || length >= SEGMENT_HARD_LIMIT_SECONDS) {
         flush();
       }
     }

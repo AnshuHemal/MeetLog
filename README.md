@@ -63,6 +63,7 @@ Built with **Next.js 16**, **React 19** and **Neon Serverless PostgreSQL**. It t
 
 ### 1. 🎯 Precision Transcription & AI Intelligence
 - **Multi-Lingual Audio Processing**: Native speech-to-text recognition optimized for Indian languages, Hinglish, and global dialects powered by Google Gemini.
+- **Recording**: In one room with the microphone, or an online call with the microphone and the sound of the computer on separate channels. Recordings with one person on each channel are transcribed channel by channel, so words are kept when people talk at once.
 - **YouTube links**: Google Gemini reads public videos by their link, in sections of five minutes. Nothing is downloaded, and the meeting plays the video from YouTube.
 - **Interactive Audio Workspace**: Custom waveform audio player with synced playback, speed toggles, and volume boosts.
 - **Executive Summaries & Tasks**: Instant AI extraction of key discussion points, decisions made, and automated action items.

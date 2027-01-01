@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { Mic, Square, Pause, Play, RotateCcw, AlertCircle } from "lucide-react";
+import { useState, useRef, useEffect, useSyncExternalStore } from "react";
+import { Headphones, Mic, Square, Pause, Play, RotateCcw, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLeaveWarning } from "@/hooks/use-leave-warning";
 import { useWakeLock } from "@/hooks/use-wake-lock";
+import { canRecordCalls, NoComputerSoundError, openSound, type RecordingMode, type RecordingSound } from "@/lib/call-recording";
+import { cn } from "@/lib/utils";
 
 interface AudioStudioRecorderProps {
   onRecordingComplete: (recordedFile: File, startedAt: Date) => void;
@@ -20,6 +22,23 @@ const RECORDING_FORMATS = [
   { mimeType: "audio/webm", type: "audio/webm", extension: "webm" },
 ];
 
+/** Enough for speech on two channels. */
+const BITS_PER_SECOND = 128_000;
+
+const MODES = [
+  { value: "room", icon: Mic, name: "In one room", about: "Records your microphone. Put the device between everybody." },
+  { value: "call", icon: Headphones, name: "Online call", about: "Records you and the other side separately. That keeps the words when you talk at once." },
+] as const;
+
+/** So long nobody has to say anything. */
+const SILENCE_WARNING_SECONDS = 20;
+const SILENCE_WARNINGS = [
+  "Nothing can be heard from your microphone. Is it muted, or is another one selected?",
+  "Nothing can be heard from the other side. If somebody is talking, stop, start again and turn on the switch for the audio.",
+];
+
+const neverChanges = () => () => {};
+
 function formatTimer(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
   const secs = Math.floor(totalSeconds % 60);
@@ -34,6 +53,13 @@ export function AudioStudioRecorder({
   const [recordingState, setRecordingState] = useState<"idle" | "recording" | "paused" | "stopped">("idle");
   const [timerSeconds, setTimerSeconds] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
+  const [mode, setMode] = useState<RecordingMode>("room");
+  const hasCallMode = useSyncExternalStore(neverChanges, canRecordCalls, () => false);
+  /** Which side has been silent for a while: 0 is the microphone, 1 the computer. */
+  const [silentSide, setSilentSide] = useState(-1);
+  const hasHeardOthers = useRef(false);
+  /** When the running stretch began, and the seconds before it. Counting ticks would be wrong while the tab is in the background. */
+  const clockRef = useRef({ since: 0, before: 0 });
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
@@ -43,7 +69,7 @@ export function AudioStudioRecorder({
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const animFrameRef = useRef<number | null>(null);
-  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const soundRef = useRef<RecordingSound | null>(null);
 
   const isCapturing = recordingState === "recording" || recordingState === "paused";
   useWakeLock(isCapturing);
@@ -55,15 +81,39 @@ export function AudioStudioRecorder({
 
   useEffect(() => {
     if (recordingState === "recording") {
-      timerIntervalRef.current = setInterval(() => {
-        setTimerSeconds((prev) => prev + 1);
-      }, 1000);
+      const clock = clockRef.current;
+      clock.since = Date.now();
+      const getSeconds = () => clock.before + (Date.now() - clock.since) / 1000;
+      const timer = setInterval(() => setTimerSeconds(getSeconds()), 500);
+      timerIntervalRef.current = timer;
+      return () => {
+        clearInterval(timer);
+        clock.before = getSeconds();
+      };
     } else {
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
     }
 
     return () => {
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+    };
+  }, [recordingState]);
+
+  // A muted side would only be noticed after the meeting, when its words are missing
+  useEffect(() => {
+    if (recordingState !== "recording") return;
+    const silentFor: number[] = [];
+    const timer = setInterval(() => {
+      soundRef.current?.isHeard().forEach((isHeard, side) => {
+        const hasOnlyListened = side === 1 && hasHeardOthers.current; // It was there before, so the sharing works
+        if (side === 1 && isHeard) hasHeardOthers.current = true;
+        silentFor[side] = isHeard || hasOnlyListened ? 0 : (silentFor[side] ?? 0) + 0.25;
+      });
+      setSilentSide(silentFor.findIndex((seconds) => seconds >= SILENCE_WARNING_SECONDS));
+    }, 250);
+    return () => {
+      clearInterval(timer);
+      setSilentSide(-1);
     };
   }, [recordingState]);
 
@@ -82,10 +132,8 @@ export function AudioStudioRecorder({
   }
 
   function cleanupAudioNodes() {
-    if (mediaStreamRef.current) {
-      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
-      mediaStreamRef.current = null;
-    }
+    soundRef.current?.stop();
+    soundRef.current = null;
     if (audioContextRef.current && audioContextRef.current.state !== "closed") {
       audioContextRef.current.close().catch(() => {});
       audioContextRef.current = null;
@@ -151,17 +199,12 @@ export function AudioStudioRecorder({
       setErrorMessage("");
       audioChunksRef.current = [];
 
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
-      mediaStreamRef.current = stream;
+      const sound = await openSound(mode);
+      soundRef.current = sound;
+      const { stream } = sound;
 
       const format = RECORDING_FORMATS.find(({ mimeType }) => MediaRecorder.isTypeSupported(mimeType));
-      const mediaRecorder = new MediaRecorder(stream, format && { mimeType: format.mimeType });
+      const mediaRecorder = new MediaRecorder(stream, { audioBitsPerSecond: BITS_PER_SECOND, ...(format && { mimeType: format.mimeType }) });
       mediaRecorderRef.current = mediaRecorder;
 
       mediaRecorder.ondataavailable = (e) => {
@@ -184,12 +227,26 @@ export function AudioStudioRecorder({
         onRecordingComplete(file, startedAt);
       };
 
+      // The call is over. Without the other side, going on would lose its words
+      sound.onSharingEnded(() => mediaRecorder.state !== "inactive" && mediaRecorder.stop());
+
       mediaRecorder.start(250);
+      clockRef.current.before = 0;
+      hasHeardOthers.current = false;
       setRecordingState("recording");
       setTimerSeconds(0);
 
       startCanvasVisualizer(stream);
     } catch (err: any) {
+      cleanupAudioNodes();
+      if (err instanceof NoComputerSoundError) {
+        setErrorMessage("The sound was not shared. Start again, choose the tab or the screen of the call, and turn on the switch for its audio.");
+        return;
+      }
+      if (mode === "call" && err.name === "NotAllowedError") {
+        setErrorMessage("Nothing was shared, or the microphone is blocked. Start again, choose the tab or the screen of the call, and allow the microphone.");
+        return;
+      }
       console.error("Microphone access error:", err);
       if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
         setErrorMessage("Microphone access was denied by your browser settings.");
@@ -249,12 +306,42 @@ export function AudioStudioRecorder({
         </div>
       </div>
 
+      {recordingState === "idle" && hasCallMode && (
+        <div role="radiogroup" aria-label="What to record" className="grid w-full gap-2 sm:grid-cols-2">
+          {MODES.map(({ value, icon: Icon, name, about }) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={mode === value}
+              disabled={disabled}
+              onClick={() => {
+                setMode(value);
+                setErrorMessage("");
+              }}
+              className={cn(
+                "flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring",
+                mode === value ? "border-primary bg-primary/5" : "border-border bg-background/60 hover:bg-muted/50",
+              )}
+            >
+              <Icon className={cn("mt-0.5 size-4 shrink-0", mode === value ? "text-primary" : "text-muted-foreground")} />
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-foreground">{name}</span>
+                <span className="block text-xs leading-5 text-muted-foreground">{about}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="w-full h-36 bg-background/90 border border-border rounded-xl flex items-center justify-center p-2 overflow-hidden relative shadow-inner">
         {recordingState === "idle" && (
           <div className="flex flex-col items-center justify-center text-center space-y-2">
             <Mic className="size-8 text-primary/40 animate-pulse" />
-            <p className="text-xs font-semibold text-muted-foreground">
-              Start recording to capture audio directly from your microphone
+            <p className="max-w-sm text-xs font-semibold text-muted-foreground">
+              {mode === "call"
+                ? "Join the call first. Then start here, choose its tab or your whole screen, and turn on the switch for the audio. Headphones give the best result."
+                : "Start recording to capture audio directly from your microphone"}
             </p>
           </div>
         )}
@@ -272,7 +359,7 @@ export function AudioStudioRecorder({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-destructive font-bold">
               <AlertCircle className="size-4 shrink-0" />
-              <span>Microphone Access Required</span>
+              <span>{mode === "call" ? "Recording did not start" : "Microphone Access Required"}</span>
             </div>
             <Button
               type="button"
@@ -286,21 +373,34 @@ export function AudioStudioRecorder({
             </Button>
           </div>
 
-          <p className="text-muted-foreground leading-relaxed">
-            Your browser blocked microphone access. Follow these 2 quick steps to enable recording:
-          </p>
+          {mode === "call" ? (
+            <p className="leading-relaxed text-muted-foreground">{errorMessage}</p>
+          ) : (
+            <>
+              <p className="text-muted-foreground leading-relaxed">
+                Your browser blocked microphone access. Follow these 2 quick steps to enable recording:
+              </p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-medium bg-background/60 p-2.5 rounded-lg border border-border">
-            <div className="flex items-center gap-2">
-              <span className="flex size-4 items-center justify-center rounded-full bg-primary/20 text-primary text-[9px] font-bold">1</span>
-              <span>Open this site&apos;s settings in your browser</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="flex size-4 items-center justify-center rounded-full bg-primary/20 text-primary text-[9px] font-bold">2</span>
-              <span>Set Microphone to <strong>Allow</strong>, then Try Again</span>
-            </div>
-          </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] font-medium bg-background/60 p-2.5 rounded-lg border border-border">
+                <div className="flex items-center gap-2">
+                  <span className="flex size-4 items-center justify-center rounded-full bg-primary/20 text-primary text-[9px] font-bold">1</span>
+                  <span>Open this site&apos;s settings in your browser</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="flex size-4 items-center justify-center rounded-full bg-primary/20 text-primary text-[9px] font-bold">2</span>
+                  <span>Set Microphone to <strong>Allow</strong>, then Try Again</span>
+                </div>
+              </div>
+            </>
+          )}
         </div>
+      )}
+
+      {silentSide >= 0 && (
+        <p role="alert" className="flex w-full items-start gap-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">
+          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+          {SILENCE_WARNINGS[silentSide]}
+        </p>
       )}
 
       {isCapturing && (
