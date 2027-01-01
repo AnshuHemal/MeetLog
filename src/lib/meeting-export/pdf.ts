@@ -9,16 +9,14 @@ import type { jsPDF } from "jspdf";
  * starts a new page. They must not be inside each other.
  */
 
-const PAGE = { width: 210, height: 297, margin: 16 }; // Millimeters
-const CONTENT_WIDTH_MM = PAGE.width - PAGE.margin * 2;
-const CONTENT_WIDTH = 780; // CSS pixels
-const PIXELS_PER_MM = CONTENT_WIDTH / CONTENT_WIDTH_MM;
-const PAGE_HEIGHT = Math.floor((PAGE.height - PAGE.margin * 2) * PIXELS_PER_MM);
+const PAGE = { width: 210, height: 297 }; // Millimeters
+/** CSS pixels, whatever the margin is. */
+export const PDF_CONTENT_WIDTH = 780;
 const SHARPNESS = 2;
 const JPEG_QUALITY = 0.75; // Looks the same as 0.95 at half the size
 
-const FONT_URL = "https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap";
-const FONT_WEIGHTS = [400, 500, 600, 700];
+/** From Google Fonts, with the weights each of them has. */
+const FONTS = { Poppins: [400, 500, 600, 700], Carlito: [400, 700] };
 const FONT_WAIT_MS = 5000;
 
 /**
@@ -26,6 +24,27 @@ const FONT_WAIT_MS = 5000;
  * every picture on a line of its own, and all text would be drawn a few pixels too low.
  */
 const MEASURING_FIX = 'body > div[style^="visibility: hidden"] > img { display: inline !important; }';
+
+export interface PdfLook {
+  /** Millimeters. */
+  margin: number;
+  font: keyof typeof FONTS;
+}
+
+const STANDARD_LOOK: PdfLook = { margin: 16, font: "Poppins" };
+
+/** How the pixels of the HTML lie on the page. */
+interface Layout {
+  margin: number;
+  pixelsPerMm: number;
+  /** Of the part inside the margins, in pixels. */
+  pageHeight: number;
+}
+
+function getLayout(margin: number): Layout {
+  const pixelsPerMm = PDF_CONTENT_WIDTH / (PAGE.width - margin * 2);
+  return { margin, pixelsPerMm, pageHeight: Math.floor((PAGE.height - margin * 2) * pixelsPerMm) };
+}
 
 export interface PdfBlock {
   top: number;
@@ -54,14 +73,16 @@ export function planPages(blocks: PdfBlock[], pageHeight: number): number[] {
   return starts;
 }
 
-export async function createPdf(html: string, onPage: (page: number, pages: number) => void): Promise<jsPDF> {
+export async function createPdf(html: string, onPage: (page: number, pages: number) => void, { margin, font } = STANDARD_LOOK): Promise<jsPDF> {
+  const layout = getLayout(margin);
+  const { pixelsPerMm, pageHeight } = layout;
   const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import("html2canvas"), import("jspdf")]);
 
   // Apart from the app, whose colors html2canvas cannot read
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   frame.tabIndex = -1;
-  frame.style.cssText = `position:fixed; left:-10000px; top:0; width:${CONTENT_WIDTH}px; height:${PAGE_HEIGHT}px; border:0;`;
+  frame.style.cssText = `position:fixed; left:-10000px; top:0; width:${PDF_CONTENT_WIDTH}px; height:${pageHeight}px; border:0;`;
   document.body.appendChild(frame);
   const measuringFix = document.createElement("style");
   measuringFix.textContent = MEASURING_FIX;
@@ -75,11 +96,11 @@ export async function createPdf(html: string, onPage: (page: number, pages: numb
     page.close();
 
     const content = page.createElement("div");
-    content.style.width = `${CONTENT_WIDTH}px`;
+    content.style.width = `${PDF_CONTENT_WIDTH}px`;
     content.innerHTML = html;
     page.body.appendChild(content);
     // The frame measures the text, but html2canvas draws it in the page itself. Both need the font.
-    fontStyles = await addFont([page, document], html);
+    fontStyles = await addFont(font, [page, document], html);
 
     const origin = content.getBoundingClientRect().top;
     const elements = [...content.querySelectorAll<HTMLElement>(".pdf-slice-item")];
@@ -92,7 +113,7 @@ export async function createPdf(html: string, onPage: (page: number, pages: numb
         isHeading: element.matches("h2, h3, h4, :has(> h2)"),
       };
     });
-    const starts = planPages(blocks, PAGE_HEIGHT);
+    const starts = planPages(blocks, pageHeight);
     elements.forEach((element, index) => (element.dataset.index = String(index)));
     content.remove();
 
@@ -109,13 +130,13 @@ export async function createPdf(html: string, onPage: (page: number, pages: numb
       const to = shown[shown.length - 1].getBoundingClientRect().bottom - part.getBoundingClientRect().top;
 
       // More than once only for a single block that is taller than a page
-      for (let y = from; to - y > 2; y += PAGE_HEIGHT) {
-        const partHeight = Math.min(PAGE_HEIGHT, Math.ceil(to - y));
+      for (let y = from; to - y > 2; y += pageHeight) {
+        const partHeight = Math.min(pageHeight, Math.ceil(to - y));
         const canvas = await html2canvas(part, { scale: SHARPNESS, y, height: partHeight, logging: false, backgroundColor: "#ffffff" });
         if (!isFirst) pdf.addPage();
         isFirst = false;
-        pdf.addImage(canvas.toDataURL("image/jpeg", JPEG_QUALITY), "JPEG", PAGE.margin, PAGE.margin, CONTENT_WIDTH_MM, partHeight / PIXELS_PER_MM);
-        addHiddenText(pdf, part, y, partHeight);
+        pdf.addImage(canvas.toDataURL("image/jpeg", JPEG_QUALITY), "JPEG", margin, margin, PDF_CONTENT_WIDTH / pixelsPerMm, partHeight / pixelsPerMm);
+        addHiddenText(pdf, part, y, partHeight, layout);
       }
     }
     return pdf;
@@ -139,7 +160,7 @@ interface TextLine {
 }
 
 /** Lies on the picture, so that words can be found, marked and copied. */
-function addHiddenText(pdf: jsPDF, part: HTMLElement, top: number, height: number): void {
+function addHiddenText(pdf: jsPDF, part: HTMLElement, top: number, height: number, { margin, pixelsPerMm }: Layout): void {
   const origin = part.getBoundingClientRect();
   const texts = part.ownerDocument.createTreeWalker(part, NodeFilter.SHOW_TEXT);
   pdf.setFont("helvetica", "normal");
@@ -148,10 +169,10 @@ function addHiddenText(pdf: jsPDF, part: HTMLElement, top: number, height: numbe
     for (const line of readLines(texts.currentNode as Text)) {
       const y = line.top - origin.top - top;
       if (y < 0 || y >= height) continue;
-      pdf.setFontSize((line.height / PIXELS_PER_MM) * POINTS_PER_MM * BASELINE);
-      pdf.text(line.text, PAGE.margin + (line.left - origin.left) / PIXELS_PER_MM, PAGE.margin + (y + line.height * BASELINE) / PIXELS_PER_MM, {
+      pdf.setFontSize((line.height / pixelsPerMm) * POINTS_PER_MM * BASELINE);
+      pdf.text(line.text, margin + (line.left - origin.left) / pixelsPerMm, margin + (y + line.height * BASELINE) / pixelsPerMm, {
         renderingMode: "invisible",
-        horizontalScale: (line.right - line.left) / PIXELS_PER_MM / pdf.getTextWidth(line.text),
+        horizontalScale: (line.right - line.left) / pixelsPerMm / pdf.getTextWidth(line.text),
       });
     }
   }
@@ -187,12 +208,13 @@ const toPlainLetters = (text: string) => text.replace(/[^\x20-\x7e\xa1-\xff]/g, 
  * size of the text between measuring and drawing, and the end of a page would be missing.
  * Without it, such as offline, the document has a plain font. Returns what to remove afterwards.
  */
-async function addFont(pages: Document[], text: string): Promise<HTMLStyleElement[]> {
+async function addFont(font: PdfLook["font"], pages: Document[], text: string): Promise<HTMLStyleElement[]> {
   const styles: HTMLStyleElement[] = [];
+  const weights = FONTS[font];
   const signal = AbortSignal.timeout(FONT_WAIT_MS);
 
   async function load(): Promise<boolean> {
-    const response = await fetch(FONT_URL, { signal });
+    const response = await fetch(`https://fonts.googleapis.com/css2?family=${font}:wght@${weights.join(";")}&display=swap`, { signal });
     if (!response.ok) return false;
     const css = await response.text();
     if (signal.aborted) return false;
@@ -204,7 +226,7 @@ async function addFont(pages: Document[], text: string): Promise<HTMLStyleElemen
         style.textContent = css;
         page.head.appendChild(style);
         styles.push(style);
-        return Promise.all(FONT_WEIGHTS.map((weight) => page.fonts.load(`${weight} 12pt Poppins`, letters)));
+        return Promise.all(weights.map((weight) => page.fonts.load(`${weight} 12pt ${font}`, letters)));
       }),
     );
     return true;

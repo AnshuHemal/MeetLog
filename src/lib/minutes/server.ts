@@ -1,6 +1,6 @@
 import type { MeetingMinutes, MinutesPoint as PointRow } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import type { MinutesRecord } from "./record";
+import { readRecord, type MinutesRecord } from "./record";
 import type { Minutes, MinutesPoint, Quotes } from "./types";
 
 /** Longer than the server may work on a request. After this it was stopped. */
@@ -8,10 +8,14 @@ export const DRAFT_TIMEOUT_MS = 5 * 60_000;
 
 export const pointOrder = [{ position: "asc" }, { createdAt: "asc" }] as const;
 
-export const toPoint = ({ id, section, text, ownerName, saidAt, editedAt }: PointRow): MinutesPoint => ({
+export const toPoint = ({ id, section, text, topic, subtopic, isStep, isDone, ownerName, saidAt, editedAt }: PointRow): MinutesPoint => ({
   id,
   section,
   text,
+  topic,
+  subtopic,
+  isStep,
+  isDone,
   ownerName,
   saidAt,
   isFromAi: editedAt === null,
@@ -44,7 +48,7 @@ export async function loadMinutes(meetingId: string): Promise<Minutes> {
 
 export async function loadVersion(meetingId: string, number: number): Promise<MinutesRecord | null> {
   const row = await prisma.minutesVersion.findFirst({ where: { number, minutes: { meetingId } }, select: { recordJson: true } });
-  return row && (JSON.parse(row.recordJson) as MinutesRecord);
+  return row && readRecord(row.recordJson);
 }
 
 export async function isDraftRunning(meetingId: string): Promise<boolean> {

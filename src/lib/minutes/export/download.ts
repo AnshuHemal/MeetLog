@@ -1,38 +1,44 @@
 import type { jsPDF } from "jspdf";
 import type { MinutesRecord } from "../record";
-import { getContent, type VersionStamp } from "./content";
+import type { MinutesVersionInfo } from "../types";
+import { getContent } from "./content";
 
 export type MinutesFormat = "docx" | "pdf";
 
-export async function downloadMinutes(format: MinutesFormat, record: MinutesRecord, version: VersionStamp | null): Promise<void> {
+export async function downloadMinutes(format: MinutesFormat, record: MinutesRecord, version: MinutesVersionInfo | null): Promise<void> {
   const file = await createMinutesFile(format, record, version);
   saveFile(file, file.name);
 }
 
 /** Creates the document in the browser. The libraries are only loaded for this. */
-export async function createMinutesFile(format: MinutesFormat, record: MinutesRecord, version: VersionStamp | null): Promise<File> {
+export async function createMinutesFile(format: MinutesFormat, record: MinutesRecord, version: MinutesVersionInfo | null): Promise<File> {
   const content = getContent(record, version);
   if (format === "docx") {
     const [{ createWord }, { Packer }] = await Promise.all([import("./word"), import("docx")]);
     return new File([await Packer.toBlob(createWord(content))], `${content.fileName}.docx`);
   }
 
-  const [{ createPdf }, { buildPdfHtml }] = await Promise.all([import("@/lib/meeting-export/pdf"), import("./pdf-html")]);
-  const pdf = await createPdf(buildPdfHtml(content), () => {});
-  pdf.setProperties({ title: `Minutes of Meeting: ${record.title}`, creator: "MeetLog" });
-  addPageNumbers(pdf);
+  const [{ createPdf }, { buildPdfHtml, PDF_LOOK }] = await Promise.all([import("@/lib/meeting-export/pdf"), import("./pdf-html")]);
+  const pdf = await createPdf(buildPdfHtml(content), () => {}, PDF_LOOK);
+  pdf.setProperties({ title: content.title, creator: "MeetLog" });
+  addFooter(pdf, content.stamp, PDF_LOOK.margin);
   return new File([pdf.output("blob")], `${content.fileName}.pdf`, { type: "application/pdf" });
 }
 
-function addPageNumbers(pdf: jsPDF): void {
+function addFooter(pdf: jsPDF, stamp: string, margin: number): void {
   const { width, height } = pdf.internal.pageSize;
   const pages = pdf.getNumberOfPages();
   for (let page = 1; page <= pages; page++) {
     pdf.setPage(page);
-    pdf.setFont("helvetica", "normal").setFontSize(9).setTextColor("#64748b");
-    pdf.text(`Page ${page} of ${pages}`, width - 16, height - 8, { align: "right", horizontalScale: 1 }); // Not the width of the hidden text before it
+    pdf.setFont("helvetica", "normal").setFontSize(9).setTextColor("#595959");
+    const style = { renderingMode: "fill", horizontalScale: 1 } as const; // Not those of the hidden text before it
+    pdf.text(stamp, margin, height - FOOTER_BOTTOM, style);
+    pdf.text(`Page ${page} of ${pages}`, width - margin, height - FOOTER_BOTTOM, { ...style, align: "right" });
   }
 }
+
+/** Millimeters. */
+const FOOTER_BOTTOM = 12.7;
 
 const KEEP_ADDRESS_MS = 60_000;
 

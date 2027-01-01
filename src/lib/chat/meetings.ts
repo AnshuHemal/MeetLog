@@ -9,7 +9,8 @@ export interface ChatTask {
   text: string;
   assignee: string | null;
   /** Such as "2027-01-05". */
-  dueDate: string | null;
+  /** "2027-01-05", "Before the launch", or both. */
+  due: string | null;
   isDone: boolean;
 }
 
@@ -60,7 +61,7 @@ export async function loadMeetings(workspaceId: string, meetingId: string | null
         durationSeconds: true,
         summaryMarkdown: true,
         speakerLabels: { select: { speakerId: true, displayName: true } },
-        actionItems: { select: { taskDescription: true, assigneeName: true, dueDate: true, status: true }, orderBy: { createdAt: "asc" } },
+        actionItems: { select: { taskDescription: true, assigneeName: true, dueDate: true, dueText: true, status: true }, orderBy: { createdAt: "asc" } },
       },
     }),
     prisma.$queryRaw<{ id: string; lines: number; letters: number }[]>`
@@ -85,10 +86,10 @@ export async function loadMeetings(workspaceId: string, meetingId: string | null
     date: meeting.date,
     durationSeconds: meeting.durationSeconds,
     summary: meeting.summaryMarkdown ?? "",
-    tasks: meeting.actionItems.map(({ taskDescription, assigneeName, dueDate, status }) => ({
+    tasks: meeting.actionItems.map(({ taskDescription, assigneeName, dueDate, dueText, status }) => ({
       text: taskDescription,
       assignee: assigneeName,
-      dueDate: dueDate?.toISOString().slice(0, 10) ?? null,
+      due: [dueDate?.toISOString().slice(0, 10), dueText].filter(Boolean).join(", ") || null,
       isDone: status === "COMPLETED",
     })),
     speakers: new Map(meeting.speakerLabels.map(({ speakerId, displayName }) => [speakerId, displayName])),

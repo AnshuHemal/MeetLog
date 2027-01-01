@@ -3,7 +3,7 @@ import { authorizeMeeting } from "@/lib/access";
 import { cleanName } from "@/lib/meeting-details/server";
 import { sendMinutes } from "@/lib/minutes/email/server";
 import { isEmailAddress, MAX_MESSAGE_LENGTH, MAX_PDF_BYTES, MAX_RECIPIENTS, MAX_SUBJECT_LENGTH, type MinutesEmailInput, type Recipient } from "@/lib/minutes/email/types";
-import type { MinutesRecord } from "@/lib/minutes/record";
+import { readRecord } from "@/lib/minutes/record";
 import { prisma } from "@/lib/prisma";
 
 export const maxDuration = 60;
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const version = await prisma.minutesVersion.findFirst({
     where: { number: input.version, minutes: { meetingId, finalizedAt: { not: null } } },
-    select: { id: true, createdAt: true, recordJson: true, minutes: { select: { versions: { orderBy: { number: "desc" }, take: 1, select: { number: true } } } } },
+    select: { id: true, createdAt: true, recordJson: true, finalizedBy: { select: { name: true } }, minutes: { select: { versions: { orderBy: { number: "desc" }, take: 1, select: { number: true } } } } },
   });
   if (version?.minutes.versions[0].number !== input.version) return refuse("This is not the current final MOM any more. Please load the page again.", 409);
 
@@ -36,8 +36,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     input,
     pdf,
     versionId: version.id,
-    finalizedAt: version.createdAt,
-    record: JSON.parse(version.recordJson) as MinutesRecord,
+    version: { number: input.version, finalizedAt: version.createdAt.toISOString(), finalizedBy: version.finalizedBy?.name ?? null },
+    record: readRecord(version.recordJson),
     sender: access.user,
   });
   return "problem" in result ? refuse(result.problem, 503) : NextResponse.json({ success: true, refused: result.refused });

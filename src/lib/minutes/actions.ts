@@ -11,9 +11,9 @@ import { taskOrder, toTask } from "@/lib/tasks/server";
 import { readTimeZone } from "@/lib/time-utils";
 import { writeDraft } from "./draft";
 import { toRecord } from "./record";
-import { toItems } from "./sections";
+import { isInSameList, NO_EXTRAS, toItems, type PointExtras } from "./sections";
 import { isDraftRunning, pointOrder, takeDraftLease, toPoint } from "./server";
-import { MAX_POINT_LENGTH, type MinutesPlace, type MinutesPoint } from "./types";
+import { MAX_POINT_LENGTH, MAX_TOPIC_LENGTH, type MinutesPlace, type MinutesPoint } from "./types";
 
 type Result = { success: true } | AccessDenied;
 
@@ -64,7 +64,7 @@ export async function finalizeMinutesAction(meetingId: string, timeZone: string)
         select: {
           points: { orderBy: [...pointOrder] },
           versions: { orderBy: { number: "desc" }, take: 1 },
-          meeting: { select: { title: true, durationSeconds: true, heldAt: true, createdAt: true, ...detailsInclude, actionItems: { orderBy: taskOrder } } },
+          meeting: { select: { title: true, durationSeconds: true, heldAt: true, mode: true, createdAt: true, ...detailsInclude, actionItems: { orderBy: taskOrder } } },
         },
       });
       const record = toRecord({
@@ -100,7 +100,7 @@ export async function isDraftRunningAction(meetingId: string): Promise<boolean> 
   return access.success && isDraftRunning(String(meetingId));
 }
 
-interface PointInput {
+interface PointInput extends PointExtras {
   /** Missing for a new point. */
   id?: string;
   section: MinutesSection;
@@ -111,18 +111,47 @@ interface PointInput {
 export async function savePointAction(meetingId: string, input: PointInput): Promise<Result> {
   const text = readText(input?.text);
   if ("error" in text) return fail(text.error);
-  const ownerName = cleanName(input?.ownerName) || null;
+  if (!isSection(input.section)) return fail("Unknown section.");
+  const values = { text: text.value, ownerName: cleanName(input.ownerName) || null, ...readExtras(input) };
 
   return changeMinutes(meetingId, async (minutesId) => {
     if (input.id !== undefined) {
       const { count } = await prisma.minutesPoint.updateMany({
         where: { id: String(input.id), minutesId },
-        data: { text: text.value, ownerName, editedAt: new Date() },
+        data: { ...values, editedAt: new Date() },
       });
       return count > 0 ? DONE : fail(NOT_FOUND);
     }
-    if (!isSection(input.section)) return fail("Unknown section.");
-    await addPoint(minutesId, { section: input.section, text: text.value, ownerName, saidAt: null });
+    await addPoint(minutesId, { ...values, section: input.section, saidAt: null });
+    return DONE;
+  });
+}
+
+interface HeadingChanges {
+  /** Changes the heading, or the one below it if there is one. */
+  name?: string;
+  /** Numbers in front of the points instead of dots. */
+  isNumbered?: boolean;
+}
+
+/** Changes a heading of "Topics" for all points below it. Nobody has checked their texts by that, so they do not count as edited. */
+export async function changeHeadingAction(meetingId: string, heading: Pick<PointExtras, "topic" | "subtopic">, changes: HeadingChanges): Promise<Result> {
+  const { topic, subtopic } = readExtras({ ...heading, section: "DISCUSSED" });
+  const name = changes?.name === undefined ? undefined : readHeading(changes.name);
+  if (name === null) return fail("Please write a heading.");
+
+  return changeMinutes(meetingId, async (minutesId) => {
+    const points = await prisma.minutesPoint.findMany({ where: { minutesId, section: "DISCUSSED" }, select: { id: true, topic: true, subtopic: true } });
+    // A new name for a main heading is also for the points that have another one below it
+    const isForAll = name !== undefined && subtopic === null;
+    const ids = points
+      .filter((point) => isInSameList({ place: "DISCUSSED", topic: point.topic, subtopic: isForAll ? null : point.subtopic }, { place: "DISCUSSED", topic, subtopic }))
+      .map(({ id }) => id);
+    if (ids.length === 0) return fail(NOT_FOUND);
+    await prisma.minutesPoint.updateMany({
+      where: { id: { in: ids } },
+      data: { ...(name !== undefined && (isForAll ? { topic: name } : { subtopic: name })), ...(changes.isNumbered !== undefined && { isStep: changes.isNumbered === true }) },
+    });
     return DONE;
   });
 }
@@ -142,19 +171,21 @@ export async function restorePointAction(meetingId: string, point: MinutesPoint,
   const { section, ownerName, saidAt } = point;
 
   return changeMinutes(meetingId, async (minutesId) => {
-    const row = await addPoint(minutesId, { section, text: text.value, ownerName: cleanName(ownerName) || null, saidAt: readSeconds(saidAt) });
+    const row = await addPoint(minutesId, { ...readExtras(point), section, text: text.value, ownerName: cleanName(ownerName) || null, saidAt: readSeconds(saidAt) });
     await placeAt(row, Number(index));
     return DONE;
   });
 }
 
-/** One place up or down within its section. */
+/** One place up or down in its list. Changes places with the neighbor, so the headings stay where they are. */
 export async function shiftPointAction(meetingId: string, pointId: string, by: 1 | -1): Promise<Result> {
   return changeMinutes(meetingId, async (minutesId) => {
     const row = await prisma.minutesPoint.findFirst({ where: { id: String(pointId), minutesId } });
     if (!row) return fail(NOT_FOUND);
-    const ids = await loadOrder(row);
-    await placeAt(row, ids.indexOf(row.id) + (Number(by) > 0 ? 1 : -1));
+    const rows = await loadOrder(row);
+    const list = rows.filter((other) => isInSameList({ ...other, place: other.section }, { ...row, place: row.section }));
+    const neighbor = list[list.findIndex(({ id }) => id === row.id) + (Number(by) > 0 ? 1 : -1)];
+    if (neighbor) await saveOrder(rows.map(({ id }) => (id === row.id ? neighbor.id : id === neighbor.id ? row.id : id)));
     return DONE;
   });
 }
@@ -180,7 +211,7 @@ export async function movePointAction(meetingId: string, from: { place: MinutesP
       if (to === "ACTION") {
         const { text: taskDescription, ownerName: assigneeName, saidAt } = source;
         await tx.actionItem.create({ data: { meetingId: String(meetingId), taskDescription, assigneeName, saidAt, editedAt: new Date() } });
-      } else await addPoint(minutesId, { ...source, section: to }, tx);
+      } else await addPoint(minutesId, { ...NO_EXTRAS, ...source, section: to }, tx);
     });
     if (from.place === "ACTION" || to === "ACTION") await refreshWorkspace(workspaceId);
     return DONE;
@@ -208,28 +239,39 @@ function readText(value: unknown): { value: string } | { error: string } {
   return text.length > MAX_POINT_LENGTH ? { error: `A point can have up to ${MAX_POINT_LENGTH} characters.` } : { value: text };
 }
 
+const readHeading = (value: unknown) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, MAX_TOPIC_LENGTH) || null : null);
+
+/** Only what belongs to this section. */
+function readExtras({ section, topic, subtopic, isStep, isDone }: Partial<PointExtras> & { section: MinutesSection }): PointExtras {
+  if (section === "CHECKLIST") return { ...NO_EXTRAS, isDone: isDone === true };
+  if (section !== "DISCUSSED") return NO_EXTRAS;
+  const heading = readHeading(topic);
+  return { ...NO_EXTRAS, topic: heading, subtopic: heading && readHeading(subtopic), isStep: isStep === true };
+}
+
 const readSeconds = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
 
 /** At the end of its section. */
 async function addPoint(
   minutesId: string,
-  point: Pick<PointRow, "section" | "text" | "ownerName" | "saidAt">,
+  point: Pick<PointRow, "section" | "text" | "ownerName" | "saidAt" | keyof PointExtras>,
   db: Database = prisma,
 ): Promise<PointRow> {
   const last = await db.minutesPoint.aggregate({ where: { minutesId, section: point.section }, _max: { position: true } });
   return db.minutesPoint.create({ data: { ...point, minutesId, position: (last._max.position ?? -1) + 1, editedAt: new Date() } });
 }
 
-async function loadOrder({ minutesId, section }: Pick<PointRow, "minutesId" | "section">): Promise<string[]> {
-  const rows = await prisma.minutesPoint.findMany({ where: { minutesId, section }, orderBy: [...pointOrder], select: { id: true } });
-  return rows.map(({ id }) => id);
-}
+const loadOrder = ({ minutesId, section }: Pick<PointRow, "minutesId" | "section">) =>
+  prisma.minutesPoint.findMany({ where: { minutesId, section }, orderBy: [...pointOrder], select: { id: true, section: true, topic: true, subtopic: true } });
 
 /** Numbers the whole section anew: after a second draft, two points can have the same number. */
-async function placeAt(row: PointRow, index: number): Promise<void> {
-  const others = (await loadOrder(row)).filter((id) => id !== row.id);
-  const ids = others.toSpliced(Math.max(0, Math.min(others.length, Number.isInteger(index) ? index : others.length)), 0, row.id);
+async function saveOrder(ids: string[]): Promise<void> {
   await prisma.$transaction(ids.map((id, position) => prisma.minutesPoint.updateMany({ where: { id }, data: { position } })));
+}
+
+async function placeAt(row: PointRow, index: number): Promise<void> {
+  const others = (await loadOrder(row)).map(({ id }) => id).filter((id) => id !== row.id);
+  await saveOrder(others.toSpliced(Math.max(0, Math.min(others.length, Number.isInteger(index) ? index : others.length)), 0, row.id));
 }
 
 async function refreshPage(meetingId: string, workspaceId: string): Promise<void> {

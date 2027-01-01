@@ -1,53 +1,85 @@
 import { escapeHtml } from "@/lib/meeting-export/html";
-import type { ContentSection, MinutesContent } from "./content";
+import { PDF_CONTENT_WIDTH, type PdfLook } from "@/lib/meeting-export/pdf";
+import type { PointText } from "../sections";
+import type { ContentBlock, ContentSection, MinutesContent } from "./content";
+
+/** One inch around the text, and the free font that has the same size as Calibri. */
+export const PDF_LOOK: PdfLook = { margin: 25.4, font: "Carlito" };
 
 /**
  * The MOM as HTML for createPdf(), in the look of the Word document. Every part that must not be
  * cut in half has the class "pdf-slice-item". The styles are on the elements, because html2canvas
- * understands little else.
+ * understands little else. 11 points are 19 pixels here.
  */
-const FONT = "font-family: 'Poppins', 'Nirmala UI', 'Noto Sans', sans-serif;";
-const TEXT = `${FONT} font-size: 14px; line-height: 1.6; color: #1e293b; overflow-wrap: anywhere;`;
-const MUTED = "color: #64748b;";
-const LINE = "border-bottom: 1px solid #cbd5e1;";
-const FILL = "background: #f1f5f9; font-weight: 600;";
-const CELL = "box-sizing: border-box; padding: 7px 9px;";
+const FONT = "font-family: 'Carlito', 'Calibri', 'Nirmala UI', 'Noto Sans', sans-serif;";
+const BOX_FONT = "font-family: 'Segoe UI Symbol', 'Apple Symbols', 'Noto Sans Symbols 2', sans-serif;";
+const TEXT = `${FONT} font-size: 19px; line-height: 1.32; color: #000000; overflow-wrap: anywhere;`;
+const LINE = "1px solid #000000";
+const INDENT = 62;
+const MARK_WIDTH = 31;
+
+const DETAIL_WIDTHS = [148, PDF_CONTENT_WIDTH - 148];
+const ACTION_WIDTHS = [54, PDF_CONTENT_WIDTH - 54 - 156 - 166, 156, 166];
 
 const toHtml = (text: string) => escapeHtml(text).replace(/\r?\n/g, "<br>");
+const bold = (html: string) => `<span style="font-weight: 700;">${html}</span>`;
+const block = (html: string, style = "") => `<div class="pdf-slice-item" style="${style}">${html}</div>`;
 
-export function buildPdfHtml({ title, status, facts, sections }: MinutesContent): string {
+export function buildPdfHtml({ title, byline, summary, details, sections }: MinutesContent): string {
   return `<div style="${TEXT}">
-    <div class="pdf-slice-item" style="padding-bottom: 16px;">
-      <div style="font-size: 12px; font-weight: 600; letter-spacing: 1px; ${MUTED}">MINUTES OF MEETING</div>
-      <div style="font-size: 27px; line-height: 1.35; font-weight: 700; color: #0f172a;">${toHtml(title)}</div>
-      <div style="${MUTED}">${escapeHtml(status)}</div>
-    </div>
-    ${facts.map(({ name, value }, index) => buildRow([name, value], [162, 618], { fillFirst: true, isFirst: index === 0 })).join("")}
+    ${block(`<h1 style="margin: 0; padding-bottom: 10px; font-size: 27.5px; line-height: 1.25; font-weight: 700;">${toHtml(title)}</h1>${byline && `<div style="padding-bottom: 14px;">${escapeHtml(byline)}</div>`}`)}
+    ${summary.map((text) => block(toHtml(text), "padding-bottom: 14px;")).join("")}
+    ${withHeading(details.heading, buildTable(DETAIL_WIDTHS, [details.columns, ...details.rows], true))}
+    ${details.project ? block(toHtml(`Project: ${details.project}`), "padding-top: 10px;") : ""}
     ${sections.map(buildSection).join("")}
   </div>`;
 }
 
-/** The heading is in one part with what follows, so that it never stands alone at the end of a page. */
-function buildSection({ heading, columns, rows }: ContentSection): string {
-  const title = `<h2 style="margin: 0; padding: 24px 0 8px; font-size: 18px; line-height: 1.4; font-weight: 700; color: #0f172a;">${escapeHtml(heading)}</h2>`;
-  if (rows.length === 0) return `<div class="pdf-slice-item">${title}<div style="${MUTED}">None</div></div>`;
-
-  if (columns.length === 0) {
-    const items = rows.map(([text], index) => `<div style="display: flex; padding-bottom: 6px;"><div style="flex: 0 0 30px;">${index + 1}.</div><div style="flex: 1; min-width: 0;">${toHtml(text)}</div></div>`);
-    return items.map((item, index) => `<div class="pdf-slice-item">${index === 0 ? title : ""}${item}</div>`).join("");
-  }
-
-  const details = columns.length - 1;
-  const widths = [46, 780 - 46 - details * 170, ...Array<number>(details).fill(170)];
-  const header = `<div style="display: flex; ${FILL} ${LINE} border-top: 1px solid #cbd5e1;">${["No.", ...columns].map((name, index) => buildCell(name, widths[index])).join("")}</div>`;
-  const [first, ...others] = rows.map((row, index) => [`${index + 1}`, ...row]);
-  return `<div class="pdf-slice-item">${title}${header}${buildCells(first, widths)}</div>${others.map((row) => buildRow(row, widths)).join("")}`;
+/** A heading inside the section is also in one part with what follows. */
+function buildSection({ heading, blocks }: ContentSection): string {
+  const parts = blocks.flatMap((content, index) => {
+    const [first, ...others] = buildBlock(content);
+    const before = blocks[index - 1];
+    return content.type === "subheading" ? [] : [(before?.type === "subheading" ? buildSubheading(before.text) : "") + first, ...others];
+  });
+  return withHeading(heading, parts);
 }
 
-const buildCell = (text: string, width: number, style = "") => `<div style="${CELL} flex: 0 0 ${width}px; width: ${width}px; ${style}">${toHtml(text)}</div>`;
+const buildSubheading = (text: string) => `<h3 style="margin: 0; padding: 8px 0 7px; font-size: 19px; line-height: 1.32; font-weight: 700;">${escapeHtml(text)}</h3>`;
 
-const buildCells = (texts: string[], widths: number[], fillFirst = false) =>
-  `<div style="display: flex; ${LINE}">${texts.map((text, index) => buildCell(text, widths[index], fillFirst && index === 0 ? FILL : "")).join("")}</div>`;
+/** A heading is in one part with what follows, so that it never stands alone at the end of a page. */
+const withHeading = (heading: string, [first, ...others]: string[]) =>
+  `${block(`<h2 style="margin: 0; padding: 22px 0 9px; font-size: 22.5px; line-height: 1.25; font-weight: 700;">${escapeHtml(heading)}</h2>${first}`)}${others.map((part) => block(part)).join("")}`;
 
-const buildRow = (texts: string[], widths: number[], { fillFirst = false, isFirst = false } = {}) =>
-  `<div class="pdf-slice-item" style="${isFirst ? "border-top: 1px solid #cbd5e1;" : ""}">${buildCells(texts, widths, fillFirst)}</div>`;
+/** Parts that can stand on different pages. */
+function buildBlock(content: ContentBlock): string[] {
+  switch (content.type) {
+    case "subheading":
+      return [buildSubheading(content.text)];
+    case "actions":
+      return buildTable(ACTION_WIDTHS, [content.columns, ...content.rows]);
+    case "checklist":
+      // The last character keeps phones from drawing the box as a colorful emoji
+      return content.points.map(({ text, isDone }) => buildListItem("•", `<span style="${BOX_FONT} font-size: 17px;">${isDone ? "&#9746;" : "&#9744;"}&#65038;</span> ${toHtml(text)}`));
+    case "list":
+      return content.points.map((point, index) => buildListItem(content.isNumbered ? `${index + 1}.` : "•", buildPoint(point)) + point.details.map((detail) => buildListItem("o", toHtml(detail), INDENT * 2)).join(""));
+  }
+}
+
+const buildPoint = ({ lead, rest }: PointText) => [lead && bold(toHtml(lead)), toHtml(rest)].filter(Boolean).join(" ");
+
+const buildListItem = (mark: string, html: string, indent = INDENT) =>
+  `<div style="display: flex; padding: 0 0 8px ${indent - MARK_WIDTH}px;"><div style="flex: 0 0 ${MARK_WIDTH}px;">${mark}</div><div style="flex: 1; min-width: 0;">${html}</div></div>`;
+
+/** One part for each row, and the header together with the first. */
+function buildTable(widths: number[], rows: string[][], hasNames = false): string[] {
+  const [header, first, ...others] = rows.map((texts, row) => {
+    const cells = texts.map((text, column) => {
+      const html = hasNames && row > 0 && column === 0 ? bold(toHtml(text)) : toHtml(text);
+      const style = `box-sizing: border-box; flex: 0 0 ${widths[column]}px; width: ${widths[column]}px; padding: 5px 9px; border-right: ${LINE}; ${column === 0 ? `border-left: ${LINE};` : ""}`;
+      return `<div style="${style}">${html}</div>`;
+    });
+    return `<div style="display: flex; border-bottom: ${LINE}; ${row === 0 ? `border-top: ${LINE}; background: #f2f2f2;` : ""}">${cells.join("")}</div>`;
+  });
+  return [header + first, ...others];
+}

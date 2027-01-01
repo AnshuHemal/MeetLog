@@ -2,6 +2,9 @@ import { isDefaultSpeakerName } from "@/lib/speaker-id";
 
 export const MAX_PERSON_LENGTH = 80;
 export const MAX_OTHERS = 100;
+export const MAX_MODE_LENGTH = 40;
+/** To choose from. Anything else can be typed in. */
+export const MODES = ["Phone", "Online call", "In person"];
 
 export interface Person {
   name: string;
@@ -16,6 +19,8 @@ export interface Speaker extends Person {
 export interface MeetingDetails {
   /** The start, as an ISO date. Null while nobody has said so. */
   heldAt: string | null;
+  /** How people met, such as "Phone". Null while nobody has said so. */
+  mode: string | null;
   uploadedAt: string;
   /** Everybody who can be heard. Those nobody has named yet are called "Speaker 1". */
   speakers: Speaker[];

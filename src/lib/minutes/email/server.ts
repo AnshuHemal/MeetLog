@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getContent } from "../export/content";
 import { createWord } from "../export/word";
 import type { MinutesRecord } from "../record";
+import type { MinutesVersionInfo } from "../types";
 import type { AddressBook, MinutesEmailInput, Recipient, SentEmail } from "./types";
 
 /**
@@ -75,7 +76,7 @@ interface EmailJob {
   input: MinutesEmailInput;
   pdf: Buffer | null;
   versionId: string;
-  finalizedAt: Date;
+  version: MinutesVersionInfo;
   record: MinutesRecord;
   sender: { id: string; name: string; email: string };
 }
@@ -83,7 +84,7 @@ interface EmailJob {
 type SendResult = { refused: string[] } | { problem: string };
 
 /** Sends a final MOM to everybody in one email, so that they can also answer each other. */
-export async function sendMinutes({ input, pdf, versionId, finalizedAt, record, sender }: EmailJob): Promise<SendResult> {
+export async function sendMinutes({ input, pdf, versionId, version, record, sender }: EmailJob): Promise<SendResult> {
   const { id, recipients, subject, message, withWord } = input;
   const bcc = input.sendsCopy && !recipients.some(({ email }) => isSame(email, sender.email)) ? sender.email : undefined;
 
@@ -103,7 +104,7 @@ export async function sendMinutes({ input, pdf, versionId, finalizedAt, record, 
 
   let refused: string[];
   try {
-    const content = getContent(record, { number: input.version, finalizedAt: finalizedAt.toISOString() });
+    const content = getContent(record, version);
     refused = await sendEmail({
       to: recipients.map(({ email }) => email),
       bcc,

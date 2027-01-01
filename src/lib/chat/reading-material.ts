@@ -71,8 +71,8 @@ export async function gatherMaterial({ meetings, toRead, words, formatDate }: Ma
     const speakers = [...meeting.speakers.keys()].map((id) => getSpeakerName(meeting, id)).join(", ");
     const tasks = meeting.tasks
       .slice(0, 20)
-      .map(({ text, assignee, dueDate, isDone }) => {
-        const details = [assignee, dueDate && `due ${dueDate}`].filter(Boolean).join(", ");
+      .map(({ text, assignee, due, isDone }) => {
+        const details = [assignee, due && `due ${due}`].filter(Boolean).join(", ");
         return `- [${isDone ? "done" : "open"}] ${text}${details && ` (${details})`}`;
       });
     const transcript = sections.get(meeting.id);

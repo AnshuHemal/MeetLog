@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { PointForm } from "./point-form";
-import { PointLine } from "./point-line";
-import { SectionNumber } from "./section-number";
 import type { MinutesItem, MinutesSectionInfo } from "@/lib/minutes/sections";
+import type { MinutesPlace } from "@/lib/minutes/types";
+import { cn } from "@/lib/utils";
+import { PointForm } from "./point-form";
+import type { PointMark } from "./point-line";
+import { PointList } from "./point-list";
 import type { MinutesEditor } from "./use-minutes-items";
 
 interface MinutesSectionProps {
@@ -17,18 +19,20 @@ interface MinutesSectionProps {
   editor: MinutesEditor | null;
 }
 
-export function MinutesSection({ section: { place, number, title, about }, items, people, editor }: MinutesSectionProps) {
+const MARKS: Partial<Record<MinutesPlace, PointMark>> = { CONCLUSION: "number", ACTION: "number", CHECKLIST: "box", SUMMARY: "none" };
+
+export function MinutesSection({ section: { place, title, about }, items, people, editor }: MinutesSectionProps) {
   const [isAdding, setIsAdding] = useState(false);
+  const canAdd = editor !== null && !isAdding && (place !== "SUMMARY" || items.length === 0);
 
   return (
     <section aria-label={title} className="@container/section rounded-2xl border border-border bg-card p-3 sm:p-4">
-      <div className="flex items-center gap-3 py-1 pl-2">
-        <SectionNumber>{number}</SectionNumber>
+      <div className="flex items-center gap-3 py-1 pl-3">
         <div className="min-w-0 flex-1">
           <h2 className="text-base font-semibold text-foreground">{title}</h2>
-          <p className="text-xs text-muted-foreground">{about}</p>
+          {editor && <p className="text-xs text-muted-foreground">{about}</p>}
         </div>
-        {editor && !isAdding && (
+        {canAdd && (
           <Button variant="ghost" size="sm" aria-label={`Add to ${title}`} onClick={() => setIsAdding(true)} className="h-10 text-muted-foreground md:h-8">
             <Plus /> Add
           </Button>
@@ -36,18 +40,16 @@ export function MinutesSection({ section: { place, number, title, about }, items
       </div>
 
       {items.length > 0 ? (
-        <ul className="mt-2 space-y-0.5">
-          {items.map((item, index) => (
-            <PointLine
-              key={item.id}
-              item={item}
-              isFirst={index === 0}
-              isLast={index === items.length - 1}
-              people={people}
-              editor={item.id.startsWith("new-") ? null : editor}
-            />
-          ))}
-        </ul>
+        <div className="mt-2">
+          {place === "ACTION" && (
+            <div aria-hidden className={cn("hidden gap-3 border-b border-border pb-2 pl-11 text-xs font-medium text-muted-foreground @xl/section:grid @xl/section:grid-cols-[minmax(0,1fr)_9rem_8rem]", editor ? "pr-10" : "pr-1")}>
+              <span>Action</span>
+              <span>Owner</span>
+              <span>Due</span>
+            </div>
+          )}
+          <PointList items={items} mark={MARKS[place] ?? "dot"} people={people} editor={editor} />
+        </div>
       ) : (
         !isAdding && <p className="px-3 pb-2 pt-3 text-sm text-muted-foreground">None</p>
       )}

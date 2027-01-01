@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToday } from "@/hooks/use-today";
 import { addDays, getNextMonday } from "@/lib/due-date";
 import { createTaskAction, updateTaskAction } from "@/lib/tasks/actions";
-import { MAX_ASSIGNEE_LENGTH, MAX_TASK_LENGTH, NEW_TASK, type Task, type TaskDetails } from "@/lib/tasks/types";
+import { MAX_ASSIGNEE_LENGTH, MAX_DUE_TEXT_LENGTH, MAX_TASK_LENGTH, NEW_TASK, type Task, type TaskDetails } from "@/lib/tasks/types";
 
 const PRIORITIES = [
   { value: "LOW", label: "Low" },
@@ -75,8 +75,8 @@ function TaskForm({ task, meetingId, people, onSaved, onDelete, onClose }: Omit<
     if (!canSave) return;
     setIsSaving(true);
     setError(null);
-    const { taskDescription, assigneeName, dueDate, priority, status } = details;
-    const values = { taskDescription, assigneeName, dueDate, priority, status };
+    const { taskDescription, assigneeName, dueDate, dueText, priority, status } = details;
+    const values = { taskDescription, assigneeName, dueDate, dueText, priority, status };
     const result = await (task ? updateTaskAction(task.id, values) : createTaskAction(meetingId, values)).catch(() => null);
     setIsSaving(false);
     if (!result?.success) return setError(result?.error ?? "The task could not be saved. Please check your connection and try again.");
@@ -111,6 +111,9 @@ function TaskForm({ task, meetingId, people, onSaved, onDelete, onClose }: Omit<
 
       <PersonField id={`${id}-person`} value={details.assigneeName ?? ""} people={people} onChange={(assigneeName) => change({ assigneeName })} />
       <DueDateField id={`${id}-due`} value={details.dueDate} onChange={(dueDate) => change({ dueDate })} />
+      <Field label="Due, in words (optional)" htmlFor={`${id}-due-text`}>
+        <Input id={`${id}-due-text`} value={details.dueText ?? ""} onChange={(event) => change({ dueText: event.target.value || null })} maxLength={MAX_DUE_TEXT_LENGTH} autoComplete="off" placeholder="Such as Before the launch" className="h-11 text-base md:h-9 md:text-sm" />
+      </Field>
 
       <Field label="Priority">
         <Segments label="Priority" options={PRIORITIES} value={details.priority} onChange={(priority) => change({ priority })} size="sm" />

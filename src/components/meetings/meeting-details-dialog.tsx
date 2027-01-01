@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { loadKnownPeopleAction, saveMeetingDetailsAction } from "@/lib/meeting-details/actions";
 import { formatMeetingTime, fromLocalInput, toLocalInput } from "@/lib/meeting-details/format";
-import { MAX_OTHERS, MAX_PERSON_LENGTH, type MeetingDetails, type Person } from "@/lib/meeting-details/types";
+import { MAX_MODE_LENGTH, MAX_OTHERS, MAX_PERSON_LENGTH, MODES, type MeetingDetails, type Person } from "@/lib/meeting-details/types";
 import { isDefaultSpeakerName } from "@/lib/speaker-id";
 import type { Task } from "@/lib/tasks/types";
 import { HeldAtField } from "./held-at-field";
@@ -65,6 +65,7 @@ const toPerson = ({ name, company }: Line): Person => ({ name, company: company 
 function DetailsForm({ meetingId, durationSeconds, details, samples, onPlay, onSaved, onClose }: Omit<MeetingDetailsDialogProps, "isOpen" | "onOpenChange"> & { onClose: () => void }) {
   const id = useId();
   const [heldAt, setHeldAt] = useState(details.heldAt ? toLocalInput(details.heldAt) : "");
+  const [mode, setMode] = useState(details.mode ?? "");
   const [speakers, setSpeakers] = useState(() =>
     details.speakers.map((speaker) => ({ ...toLine(speaker, speaker.speakerId), name: isDefaultSpeakerName(speaker.name) ? "" : speaker.name, oldName: speaker.name })),
   );
@@ -93,6 +94,7 @@ function DetailsForm({ meetingId, durationSeconds, details, samples, onPlay, onS
     setError(null);
     const result = await saveMeetingDetailsAction(meetingId, {
       heldAt: fromLocalInput(heldAt),
+      mode,
       speakers: speakers.map((speaker) => ({ ...toPerson(speaker), speakerId: speaker.key })),
       others: others.map(toPerson),
     }).catch(() => null);
@@ -124,6 +126,12 @@ function DetailsForm({ meetingId, durationSeconds, details, samples, onPlay, onS
         onChange={setHeldAt}
         hint={start && durationSeconds >= 60 ? `With the length of the recording: ${formatMeetingTime(start, durationSeconds)}` : undefined}
       />
+
+      <div className="space-y-2">
+        <label htmlFor={`${id}-mode`} className="block text-sm font-medium text-foreground">How you met</label>
+        <Input id={`${id}-mode`} value={mode} list={`${id}-modes`} maxLength={MAX_MODE_LENGTH} autoComplete="off" placeholder="Phone, online call, in person" onChange={(event) => setMode(event.target.value)} className="h-11 text-base md:h-9 md:text-sm" />
+        <datalist id={`${id}-modes`}>{MODES.map((name) => <option key={name} value={name} />)}</datalist>
+      </div>
 
       {speakers.length > 0 && (
         <fieldset className="min-w-0 space-y-3">

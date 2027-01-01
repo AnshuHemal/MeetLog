@@ -7,7 +7,7 @@ import { isDefaultSpeakerName } from "@/lib/speaker-id";
 import { taskOrder, toTask } from "@/lib/tasks/server";
 import type { Task } from "@/lib/tasks/types";
 import { renameSpeakers } from "./rename";
-import { HELD_AT_ERROR, cleanName, detailsInclude, readHeldAt, readOthers, toMeetingDetails } from "./server";
+import { HELD_AT_ERROR, cleanName, detailsInclude, readHeldAt, readMode, readOthers, toMeetingDetails } from "./server";
 import type { MeetingDetails, Person } from "./types";
 
 const TRANSACTION = { timeout: 20_000, maxWait: 10_000 };
@@ -17,7 +17,7 @@ type SaveResult = { success: true; details: MeetingDetails; tasks: Task[] } | Ac
 /** Saves when the meeting was and who was there. A speaker without a name keeps the old one. */
 export async function saveMeetingDetailsAction(
   meetingId: string,
-  input: Pick<MeetingDetails, "heldAt" | "speakers" | "others">,
+  input: Pick<MeetingDetails, "heldAt" | "mode" | "speakers" | "others">,
 ): Promise<SaveResult> {
   const access = await authorizeMeeting(meetingId, "MEMBER");
   if (!access.success) return access;
@@ -38,7 +38,7 @@ export async function saveMeetingDetailsAction(
   const others = readOthers(input?.others, speakers.map(({ name }) => name));
 
   await prisma.$transaction(async (tx) => {
-    await tx.meeting.update({ where: { id }, data: { heldAt } });
+    await tx.meeting.update({ where: { id }, data: { heldAt, mode: readMode(input?.mode) } });
     await renameSpeakers(tx, id, speakers);
     await tx.meetingAttendee.deleteMany({ where: { meetingId: id } });
     await tx.meetingAttendee.createMany({ data: others.map((person, position) => ({ ...person, meetingId: id, position })) });
@@ -65,7 +65,7 @@ async function finish(meetingId: string, workspaceId: string): Promise<SaveResul
   const [meeting, workspace] = await Promise.all([
     prisma.meeting.findUniqueOrThrow({
       where: { id: meetingId },
-      select: { heldAt: true, createdAt: true, ...detailsInclude, actionItems: { orderBy: taskOrder } },
+      select: { heldAt: true, mode: true, createdAt: true, ...detailsInclude, actionItems: { orderBy: taskOrder } },
     }),
     prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { slug: true } }),
   ]);

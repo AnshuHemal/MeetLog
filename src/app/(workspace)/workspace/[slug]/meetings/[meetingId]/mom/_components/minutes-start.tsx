@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Sparkles } from "lucide-react";
+import { Check, Loader2, Sparkles } from "lucide-react";
 import { FadeIn } from "@/components/motion/fade-in";
 import { Button } from "@/components/ui/button";
 import type { MeetingDetails } from "@/lib/meeting-details/types";
@@ -10,7 +10,6 @@ import type { Task } from "@/lib/tasks/types";
 import { MinutesFacts } from "./minutes-facts";
 import { MinutesHeader } from "./minutes-header";
 import type { MinutesMeeting } from "./minutes-page";
-import { SectionNumber } from "./section-number";
 import { useStartDraft } from "./use-start-draft";
 import { SECTIONS } from "@/lib/minutes/sections";
 
@@ -45,9 +44,9 @@ export function MinutesStart({ meeting, details, tasks, minutes, canEdit, onEdit
         <FadeIn delay={0.06}>
           <section aria-label="Create the MOM" className="overflow-hidden rounded-2xl border border-border bg-card">
             <ul className="grid gap-5 p-5 sm:p-6 @2xl/page:grid-cols-2 @5xl/page:grid-cols-3">
-              {SECTIONS.map(({ place, number, title, about }) => (
+              {SECTIONS.filter(({ place }) => place !== "NOTE").map(({ place, title, about }) => (
                 <li key={place} className="flex min-w-0 gap-3">
-                  <SectionNumber>{number}</SectionNumber>
+                  <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Check className="size-4" /></span>
                   <div className="min-w-0">
                     <p className="text-sm font-medium leading-7 text-foreground">{title}</p>
                     <p className="text-sm text-muted-foreground">{about}</p>
@@ -63,7 +62,7 @@ export function MinutesStart({ meeting, details, tasks, minutes, canEdit, onEdit
                   <>
                     {minutes.error && <p className="text-destructive">{minutes.error}</p>}
                     {isIncomplete && <p>Enter the date and the names first. Then the AI writes them into the MOM.</p>}
-                    {willReplaceTasks && <p>The tasks under Actions are written again. Those that somebody has changed or finished stay.</p>}
+                    {willReplaceTasks && <p>The tasks under Action points are written again. Those that somebody has changed or finished stay.</p>}
                     {!minutes.error && !isIncomplete && !willReplaceTasks && <p>Nothing is sent to anybody. Only your workspace sees the draft.</p>}
                   </>
                 )}

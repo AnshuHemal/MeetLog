@@ -81,7 +81,7 @@ export function MeetingTasks({ meetingId, tasks, onChange, attendeeNames, isRead
                 </label>
                 <div className="min-w-0 flex-1 py-2">
                   <p className={cn("text-sm leading-6 wrap-anywhere", isDone ? "text-muted-foreground line-through" : "text-foreground")}>{task.taskDescription}</p>
-                  {(task.assigneeName || task.dueDate) && (
+                  {(task.assigneeName || task.dueDate || task.dueText) && (
                     <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
                       {task.assigneeName && (
                         <span className="max-w-full truncate rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-xs font-medium text-foreground">{task.assigneeName}</span>

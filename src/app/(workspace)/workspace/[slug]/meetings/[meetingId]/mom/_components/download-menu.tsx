@@ -5,15 +5,15 @@ import { Download, FileText, FileType2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import type { VersionStamp } from "@/lib/minutes/export/content";
 import { downloadMinutes, type MinutesFormat } from "@/lib/minutes/export/download";
 import type { MinutesRecord } from "@/lib/minutes/record";
+import type { MinutesVersionInfo } from "@/lib/minutes/types";
 
 interface DownloadMenuProps {
   /** What to download. Asked for at the last moment, so that it is up to date. */
   getRecord: () => MinutesRecord;
   /** Null for a draft. The document says so. */
-  version: VersionStamp | null;
+  version: MinutesVersionInfo | null;
 }
 
 export function DownloadMenu({ getRecord, version }: DownloadMenuProps) {

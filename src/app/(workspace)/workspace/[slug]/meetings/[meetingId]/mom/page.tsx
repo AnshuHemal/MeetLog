@@ -45,6 +45,7 @@ export default async function MomPage({ params, searchParams }: MomPageProps) {
       audioUrl: true,
       durationSeconds: true,
       heldAt: true,
+      mode: true,
       createdAt: true,
       ...detailsInclude,
       actionItems: { orderBy: taskOrder },

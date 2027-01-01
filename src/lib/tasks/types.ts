@@ -2,6 +2,7 @@ import type { ActionItemPriority, ActionItemStatus } from "@/generated/prisma/en
 
 export const MAX_TASK_LENGTH = 1000;
 export const MAX_ASSIGNEE_LENGTH = 80;
+export const MAX_DUE_TEXT_LENGTH = 60;
 
 /** What a person can change. */
 export interface TaskDetails {
@@ -10,6 +11,8 @@ export interface TaskDetails {
   assigneeName: string | null;
   /** A calendar day such as "2027-01-05". It is the same day everywhere in the world. */
   dueDate: string | null;
+  /** In words, such as "Before V2" or "morning". Next to the day, or instead of it. */
+  dueText: string | null;
   priority: ActionItemPriority;
   status: ActionItemStatus;
 }
@@ -28,6 +31,7 @@ export const NEW_TASK: TaskDetails = {
   taskDescription: "",
   assigneeName: null,
   dueDate: null,
+  dueText: null,
   priority: "MEDIUM",
   status: "PENDING",
 };

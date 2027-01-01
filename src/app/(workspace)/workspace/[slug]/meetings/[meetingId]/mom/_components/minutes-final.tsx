@@ -12,7 +12,6 @@ import type { SentEmail } from "@/lib/minutes/email/types";
 import type { MinutesRecord } from "@/lib/minutes/record";
 import type { Minutes, MinutesVersionInfo } from "@/lib/minutes/types";
 import { DownloadMenu } from "./download-menu";
-import { MinutesFacts } from "./minutes-facts";
 import { MinutesHeader } from "./minutes-header";
 import type { MinutesMeeting } from "./minutes-page";
 import { MinutesSections } from "./minutes-sections";
@@ -97,8 +96,7 @@ export function MinutesFinal({ meeting, minutes, version, record, emails, canEdi
       )}
 
       <SentEmails emails={emails} />
-      <MinutesFacts facts={record} />
-      <MinutesSections items={items} editor={null} />
+      <MinutesSections facts={record} items={items} editor={null} />
       {canEdit && isCurrent && <SendDialog isOpen={isSending} onOpenChange={setIsSending} meetingId={meeting.id} version={version} record={record} />}
     </div>
   );

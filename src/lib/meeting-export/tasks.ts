@@ -21,10 +21,10 @@ function formatDueDate(day: string): string {
 }
 
 /** "Asha, due January 5, 2027, in progress" */
-function describe({ assigneeName, dueDate, status, priority }: Task): string {
+function describe({ assigneeName, dueDate, dueText, status, priority }: Task): string {
   return [
     assigneeName,
-    dueDate && `due ${formatDueDate(dueDate)}`,
+    (dueDate || dueText) && `due ${[dueDate && formatDueDate(dueDate), dueText].filter(Boolean).join(", ")}`,
     status === "IN_PROGRESS" && "in progress",
     priority === "HIGH" && "high priority",
   ]

@@ -22,7 +22,6 @@ import type { Task } from "@/lib/tasks/types";
 import { DownloadMenu } from "./download-menu";
 import { FinalizeButton } from "./finalize-button";
 import { getMissing, MinutesChecklist } from "./minutes-checklist";
-import { MinutesFacts } from "./minutes-facts";
 import { MinutesHeader } from "./minutes-header";
 import type { MinutesMeeting } from "./minutes-page";
 import { MinutesSections } from "./minutes-sections";
@@ -85,8 +84,7 @@ export function MinutesDocument({ meeting, details, tasks, minutes, draftedAt, c
       {minutes.error && <p role="alert" className="text-sm text-destructive">{minutes.error}</p>}
       {canChange && <MinutesChecklist missing={missing} onEditDetails={onEditDetails} />}
 
-      <MinutesFacts facts={facts} onEdit={canChange ? onEditDetails : undefined} />
-      <MinutesSections items={items} people={people} editor={canChange ? editor : null} />
+      <MinutesSections facts={facts} items={items} people={people} editor={canChange ? editor : null} onEditDetails={canChange ? onEditDetails : undefined} />
 
       <AlertDialog open={isAsking} onOpenChange={setIsAsking}>
         <AlertDialogContent>

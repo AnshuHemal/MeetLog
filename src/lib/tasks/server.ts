@@ -1,16 +1,17 @@
 import type { ActionItem, Prisma } from "@/generated/prisma/client";
 import { ActionItemPriority, ActionItemStatus } from "@/generated/prisma/enums";
-import { MAX_ASSIGNEE_LENGTH, MAX_TASK_LENGTH, type Task } from "@/lib/tasks/types";
+import { MAX_ASSIGNEE_LENGTH, MAX_DUE_TEXT_LENGTH, MAX_TASK_LENGTH, type Task } from "@/lib/tasks/types";
 
 /** A database row in the form the screens use, with plain text instead of dates. */
 export function toTask(row: Omit<ActionItem, "updatedAt">): Task {
-  const { id, meetingId, taskDescription, assigneeName, dueDate, priority, status, saidAt, editedAt, createdAt } = row;
+  const { id, meetingId, taskDescription, assigneeName, dueDate, dueText, priority, status, saidAt, editedAt, createdAt } = row;
   return {
     id,
     meetingId,
     taskDescription,
     assigneeName,
     dueDate: dueDate?.toISOString().slice(0, 10) ?? null,
+    dueText,
     priority,
     status,
     saidAt,
@@ -22,7 +23,7 @@ export function toTask(row: Omit<ActionItem, "updatedAt">): Task {
 /** In the order they came up. Those of one draft are saved at the same moment. */
 export const taskOrder: Prisma.ActionItemOrderByWithRelationInput[] = [{ createdAt: "asc" }, { saidAt: { sort: "asc", nulls: "last" } }];
 
-type TaskData = Partial<Pick<ActionItem, "taskDescription" | "assigneeName" | "dueDate" | "priority" | "status">>;
+type TaskData = Partial<Pick<ActionItem, "taskDescription" | "assigneeName" | "dueDate" | "dueText" | "priority" | "status">>;
 
 /** Checks what came from the browser. Returns only known fields, or a message for the person. */
 export function readTaskDetails(input: unknown): { data: TaskData } | { error: string } {
@@ -49,6 +50,10 @@ export function readTaskDetails(input: unknown): { data: TaskData } | { error: s
       data.dueDate = date;
     }
   }
+  if (fields.dueText !== undefined) {
+    const text = typeof fields.dueText === "string" ? fields.dueText.replace(/\s+/g, " ").trim() : "";
+    data.dueText = text.slice(0, MAX_DUE_TEXT_LENGTH) || null;
+  }
   if (fields.priority !== undefined) {
     if (!isOneOf(ActionItemPriority, fields.priority)) return { error: "Unknown priority." };
     data.priority = fields.priority;
@@ -67,6 +72,7 @@ export interface TaskSuggestion {
   task: string;
   assignee: string | null;
   dueDate?: Date | null;
+  dueText?: string | null;
   saidAt?: number | null;
 }
 
@@ -91,7 +97,7 @@ export async function replaceAiTasks(
   await tx.actionItem.createMany({
     data: suggestions
       .filter(({ task }) => !kept.some(({ taskDescription }) => isSameTask(task, taskDescription)))
-      .map(({ task, assignee, dueDate, saidAt }) => ({ meetingId, taskDescription: task, assigneeName: assignee || null, dueDate, saidAt })),
+      .map(({ task, assignee, dueDate, dueText, saidAt }) => ({ meetingId, taskDescription: task, assigneeName: assignee || null, dueDate, dueText, saidAt })),
   });
 }
 

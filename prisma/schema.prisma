@@ -144,6 +144,8 @@ model Meeting {
   nextRetryAt    DateTime?
   /// When the meeting began. Null while nobody has said so: createdAt is only the moment of the upload.
   heldAt         DateTime?
+  /// How people met, such as "Phone". In words, because there is always another way.
+  mode           String?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
@@ -222,6 +224,8 @@ model ActionItem {
   status         ActionItemStatus @default(PENDING)
   priority       ActionItemPriority @default(MEDIUM)
   dueDate        DateTime?        // A calendar day, saved as midnight UTC
+  /// When it is due in words, such as "Before V2" or "morning". Next to the day, or instead of it.
+  dueText        String?
   /// The moment in the recording where this was said, in seconds.
   saidAt         Float?
   /// When a person added or changed it. Null while it is exactly as the AI wrote it. A new summary
@@ -312,6 +316,13 @@ model MinutesPoint {
   minutesId String
   section   MinutesSection
   text      String         @db.Text
+  /// The heading in "Topics", and one below it.
+  topic     String?
+  subtopic  String?
+  /// One of several steps that follow each other.
+  isStep    Boolean        @default(false)
+  /// Ticked off in the checklist.
+  isDone    Boolean        @default(false)
   /// Who clears up an open point.
   ownerName String?
   /// The moment in the recording where this was said, in seconds.
@@ -327,12 +338,17 @@ model MinutesPoint {
   @@map("minutes_points")
 }
 
+/// The names are from the first format. See src/lib/minutes/sections.ts for what they are called now.
 enum MinutesSection {
   AGENDA
   DISCUSSED
   CONCLUSION
   OPEN
   NOTE
+  SUMMARY
+  PROJECT
+  STATUS
+  CHECKLIST
 }
 
 enum ActionItemStatus {

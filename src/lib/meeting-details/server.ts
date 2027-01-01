@@ -1,13 +1,13 @@
 import type { Meeting, MeetingAttendee, SpeakerLabel } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { MAX_OTHERS, MAX_PERSON_LENGTH, type MeetingDetails, type Person } from "./types";
+import { MAX_MODE_LENGTH, MAX_OTHERS, MAX_PERSON_LENGTH, type MeetingDetails, type Person } from "./types";
 
 export const HELD_AT_ERROR = "Please check the date. A meeting with a recording cannot be in the future.";
 
 const ONE_DAY_MS = 86_400_000;
 const EARLIEST = Date.UTC(2000, 0, 1);
 
-type DetailsRow = Pick<Meeting, "heldAt" | "createdAt"> & {
+type DetailsRow = Pick<Meeting, "heldAt" | "mode" | "createdAt"> & {
   speakerLabels: Pick<SpeakerLabel, "speakerId" | "displayName" | "company">[];
   otherAttendees: Pick<MeetingAttendee, "name" | "company" | "position">[];
 };
@@ -15,9 +15,10 @@ type DetailsRow = Pick<Meeting, "heldAt" | "createdAt"> & {
 /** To load a meeting with everything that toMeetingDetails needs. */
 export const detailsInclude = { speakerLabels: true, otherAttendees: { orderBy: { position: "asc" } } } as const;
 
-export function toMeetingDetails({ heldAt, createdAt, speakerLabels, otherAttendees }: DetailsRow): MeetingDetails {
+export function toMeetingDetails({ heldAt, mode, createdAt, speakerLabels, otherAttendees }: DetailsRow): MeetingDetails {
   return {
     heldAt: heldAt?.toISOString() ?? null,
+    mode,
     uploadedAt: createdAt.toISOString(),
     speakers: speakerLabels
       .map(({ speakerId, displayName, company }) => ({ speakerId, name: displayName, company }))
@@ -25,6 +26,8 @@ export function toMeetingDetails({ heldAt, createdAt, speakerLabels, otherAttend
     others: otherAttendees.map(({ name, company }) => ({ name, company })),
   };
 }
+
+export const readMode = (value: unknown): string | null => cleanName(value).slice(0, MAX_MODE_LENGTH) || null;
 
 export const cleanName = (value: unknown): string =>
   typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, MAX_PERSON_LENGTH) : "";
