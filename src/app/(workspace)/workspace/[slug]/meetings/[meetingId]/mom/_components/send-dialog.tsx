@@ -11,8 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useSession } from "@/lib/auth-client";
-import { formatMeetingDay } from "@/lib/meeting-details/format";
 import { loadAddressBookAction } from "@/lib/minutes/email/actions";
+import { getMessage, getSubject } from "@/lib/minutes/email/text";
 import {
   isEmailAddress,
   MAX_MESSAGE_LENGTH,
@@ -265,13 +265,4 @@ function Choice({ id, isChecked, onChange, children }: { id: string; isChecked: 
       <label htmlFor={id} className="flex h-11 cursor-pointer items-center pl-2.5 text-sm text-foreground select-none md:h-8">{children}</label>
     </div>
   );
-}
-
-const getDay = ({ heldAt, timeZone }: MinutesRecord) => heldAt && formatMeetingDay(heldAt, "en-US", timeZone);
-
-const getSubject = (record: MinutesRecord) => ["Minutes of Meeting: ", record.title, getDay(record) && `, ${getDay(record)}`].filter(Boolean).join("").slice(0, MAX_SUBJECT_LENGTH);
-
-function getMessage(record: MinutesRecord, ownName: string | undefined): string {
-  const day = getDay(record);
-  return `Hello,\n\nattached are the minutes of our meeting "${record.title}"${day ? ` on ${day}` : ""}.\n\nPlease tell me if something is missing or not right.\n\nKind regards${ownName ? `\n${ownName}` : ""}`.slice(0, MAX_MESSAGE_LENGTH);
 }
