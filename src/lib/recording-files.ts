@@ -3,6 +3,7 @@ import axios, { isAxiosError } from "axios";
 import { deleteGoogleDriveFile, downloadGoogleDriveFile } from "@/lib/gdrive";
 import { deleteFile, readFile, saveFile } from "@/lib/recording-storage";
 import { getStorageKey, toRecordingAddress } from "@/lib/recording-url";
+import { getYouTubeVideoId } from "@/lib/youtube";
 
 /** Reads, saves and deletes recordings, wherever they are. Older ones are still in Google Drive. */
 
@@ -35,6 +36,8 @@ export async function downloadRecording(audioUrl: string): Promise<Buffer> {
 
 /** Fine with files that are gone already. Returns false when it should be tried again later. */
 export async function deleteRecording(audioUrl: string, isLastTry = false): Promise<boolean> {
+  if (getYouTubeVideoId(audioUrl)) return true; // It stays on YouTube
+
   const key = getStorageKey(audioUrl);
   try {
     if (key) await deleteFile(key);

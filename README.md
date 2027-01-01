@@ -63,6 +63,7 @@ Built with **Next.js 16**, **React 19** and **Neon Serverless PostgreSQL**. It t
 
 ### 1. 🎯 Precision Transcription & AI Intelligence
 - **Multi-Lingual Audio Processing**: Native speech-to-text recognition optimized for Indian languages, Hinglish, and global dialects powered by Google Gemini.
+- **YouTube links**: Google Gemini reads public videos by their link, in sections of five minutes. Nothing is downloaded, and the meeting plays the video from YouTube.
 - **Interactive Audio Workspace**: Custom waveform audio player with synced playback, speed toggles, and volume boosts.
 - **Executive Summaries & Tasks**: Instant AI extraction of key discussion points, decisions made, and automated action items.
 - **Minutes of Meeting (MOM)**: An AI draft with date, attendees, decisions, open points and tasks with owners. Every point plays the moment it comes from, and can be corrected in place. A final version is locked, kept, and can be downloaded as Word or PDF.

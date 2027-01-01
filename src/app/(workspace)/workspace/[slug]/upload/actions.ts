@@ -8,6 +8,7 @@ import { HELD_AT_ERROR, readHeldAt } from "@/lib/meeting-details/server";
 import { parsePublicUrl } from "@/lib/public-url";
 import { watchTranscript } from "@/lib/push/transcript-alerts";
 import { continueInBackground, createTranscriptionJobId } from "@/lib/transcription-runner";
+import { getYouTubeVideoId, toYouTubeUrl } from "@/lib/youtube";
 
 export type CreateMeetingResult =
   | { success: true; meetingId: string; error?: never }
@@ -96,6 +97,19 @@ export async function createMeetingAction(payload: {
   }
 }
 
+/** A video on YouTube stays there. Everything else is copied to our storage. */
+async function openLink(link: string, workspaceId: string, title: string) {
+  const videoId = getYouTubeVideoId(link);
+  if (!videoId) {
+    const { ingestMediaLink } = await import("@/lib/link-fetcher");
+    return ingestMediaLink(link, workspaceId, title);
+  }
+
+  const { inspectYouTubeVideo } = await import("@/lib/gemini-youtube");
+  const video = await inspectYouTubeVideo(videoId);
+  return { audioUrl: toYouTubeUrl(videoId), title: video.title ?? "YouTube video", durationSeconds: video.durationSeconds };
+}
+
 export async function importMeetingFromLinkAction(payload: {
   workspaceSlug: string;
   url: string;
@@ -120,8 +134,7 @@ export async function importMeetingFromLinkAction(payload: {
       if (refused) return refused;
     }
 
-    const { ingestMediaLink } = await import("@/lib/link-fetcher");
-    const ingested = await ingestMediaLink(mediaUrl.href, access.workspaceId, payload.title);
+    const ingested = await openLink(mediaUrl.href, access.workspaceId, payload.title);
 
     // Route ingested audio stream directly through speech transcription & multi-speaker diarization
     return createMeetingAction({

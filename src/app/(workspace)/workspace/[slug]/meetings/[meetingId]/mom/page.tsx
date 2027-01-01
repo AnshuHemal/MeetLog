@@ -4,7 +4,8 @@ import { authorizeMeeting } from "@/lib/access";
 import { detailsInclude, loadVoiceSamples, toMeetingDetails } from "@/lib/meeting-details/server";
 import { loadMinutes, loadQuotes, loadVersion } from "@/lib/minutes/server";
 import { prisma } from "@/lib/prisma";
-import { isYouTubeUrl, getRecordingUrl } from "@/lib/recording-url";
+import { getRecordingUrl } from "@/lib/recording-url";
+import { getYouTubeVideoId } from "@/lib/youtube";
 import { requireUser } from "@/lib/session";
 import { taskOrder, toTask } from "@/lib/tasks/server";
 import { WorkspaceTopbar } from "../../../_components/workspace-topbar";
@@ -71,7 +72,7 @@ export default async function MomPage({ params, searchParams }: MomPageProps) {
       <WorkspaceTopbar workspaceName={membership.workspace.name} workspaceSlug={slug} pageTitle={`MOM: ${meeting.title}`} backHref={meetingHref} />
       <MinutesPage
         meeting={{ id: meetingId, title: meeting.title, href: meetingHref, durationSeconds: meeting.durationSeconds }}
-        recordingUrl={isYouTubeUrl(meeting.audioUrl) ? null : getRecordingUrl(meeting.audioUrl)}
+        recordingUrl={getYouTubeVideoId(meeting.audioUrl) ? null : getRecordingUrl(meeting.audioUrl)}
         details={details}
         tasks={tasks}
         minutes={minutes}

@@ -1,5 +1,5 @@
 import { TEXT_MODELS } from "@/lib/gemini";
-import { countReadyKeys, isKeyProblem, parseGoogleRetryDelay, rejectKey, restKey, waitForKey, type ApiKey } from "@/lib/api-keys";
+import { countReadyKeys, isKeyProblem, isKeyReady, parseGoogleRetryDelay, rejectKey, restKey, waitForKey, type ApiKey } from "@/lib/api-keys";
 
 /** Longest wait for the first words, whatever the model is allowed elsewhere. Someone is watching. */
 const FIRST_WORDS_TIMEOUT_MS = 40_000;
@@ -47,12 +47,13 @@ export async function* streamGeminiText(request: StreamRequest): AsyncGenerator<
   const onWait = (seconds: number) => request.onDelay(`The AI is busy. Trying again in ${seconds} seconds`);
 
   for (let attempts = 0; attempts < MAX_ATTEMPTS; ) {
-    const key = await waitForKey(triedKeys, MAX_KEY_WAIT_MS, onWait);
+    const key = await waitForKey(triedKeys, MAX_KEY_WAIT_MS, onWait, FAST_MODEL.name);
     if (!key) break;
 
     let isRejected = false;
-    let limit: GeminiHttpError | null = null;
+    let isFull = false;
     for (const [index, model] of MODELS_TO_TRY.entries()) {
+      if (!isKeyReady(key, model.name)) continue;
       let hasText = false;
       try {
         for await (const text of readAnswer(model, key.value, request)) {
@@ -74,16 +75,16 @@ export async function* streamGeminiText(request: StreamRequest): AsyncGenerator<
           break;
         }
         if (error.status === 429) {
-          limit = error;
+          isFull = true;
+          restKey(key, parseGoogleRetryDelay(error.body), model.name);
           // Limits are per model: with no other key left, the next model may still have room.
-          if (countReadyKeys([...triedKeys, key]) > 0) break;
+          if (countReadyKeys([...triedKeys, key], FAST_MODEL.name) > 0) break;
         }
       }
     }
 
-    if (limit) restKey(key, parseGoogleRetryDelay(limit.body));
     triedKeys.push(key);
-    if (!(limit || isRejected) || countReadyKeys(triedKeys) === 0) attempts++;
+    if (!(isFull || isRejected) || countReadyKeys(triedKeys, FAST_MODEL.name) === 0) attempts++;
   }
 
   throw new AiUnavailableError();

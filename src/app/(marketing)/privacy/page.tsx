@@ -16,6 +16,7 @@ const SERVICES = [
   { name: "Google Gemini", purpose: "Writes transcripts, summaries, minutes, chapters and tasks, and answers your questions", data: "Recordings, transcripts, questions, the words in your dictionary" },
   { name: "Backblaze B2", purpose: "Stores recordings", data: "Recordings" },
   { name: "Google Drive", purpose: "Stores older recordings", data: "Recordings" },
+  { name: "YouTube", purpose: "Plays the video of a meeting that was made from a YouTube link", data: "Your device connects to YouTube when you open that meeting" },
   { name: "Neon", purpose: "Database", data: "Account details, transcripts, summaries, tasks" },
   { name: "Vercel", purpose: "Runs the website and counts page visits", data: "Everything passes through it; visit statistics" },
   { name: "Brevo", purpose: "Sends our emails", data: "Your email address and the message" },

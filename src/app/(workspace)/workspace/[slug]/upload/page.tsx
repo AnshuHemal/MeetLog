@@ -40,6 +40,7 @@ import { suggestStart } from "@/lib/meeting-details/suggest-start";
 import { useLeaveWarning } from "@/hooks/use-leave-warning";
 import { useWakeLock } from "@/hooks/use-wake-lock";
 import { takeSharedRecording } from "@/lib/pwa/shared-recording";
+import { getYouTubeVideoId } from "@/lib/youtube";
 import { cn } from "@/lib/utils";
 import {
   PipelineTerminal,
@@ -255,15 +256,15 @@ export default function UploadMeetingPage() {
         setProgress(20);
         setTerminalLogs([]);
 
-        const isYtLink = mediaUrl.includes("youtube.com") || mediaUrl.includes("youtu.be");
+        const isYtLink = getYouTubeVideoId(mediaUrl.trim()) !== null;
 
         if (isYtLink) {
-          addLog("info", "pipeline", `Starting YouTube audio extraction for "${title}"`);
-          addLog("storage", "youtube", `Querying YouTube video streams: ${mediaUrl.slice(0, 55)}...`);
+          addLog("info", "pipeline", `Opening the YouTube video for "${title}"`);
+          addLog("storage", "youtube", "Checking that the video is public and how long it is...");
           addLog(
             "info",
             "pipeline",
-            "Transcoding video to 16kHz speech MP3 via FFmpeg engine..."
+            "Google Gemini will read the video directly. Nothing is downloaded."
           );
         } else {
           addLog("info", "pipeline", `Starting remote link ingestion for "${title}"`);
@@ -713,14 +714,14 @@ export default function UploadMeetingPage() {
                           <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
                             <Sparkles className="size-3 shrink-0 text-emerald-500 animate-pulse" />
                             {previewData.platform === "youtube"
-                              ? "Audio will be extracted via FFmpeg & transcribed with speaker diarization"
+                              ? "Has to be public. Google Gemini reads it directly, and it plays from YouTube."
                               : "Audio track will be auto-extracted via FFmpeg & transcribed"}
                           </p>
                         </div>
                       </motion.div>
                     ) : (
                       <div className="p-3 rounded-xl border border-border/60 bg-muted/20 text-center text-muted-foreground text-[11px]">
-                        💡 Paste any public YouTube link, Google Drive link, or video/audio URL to ingest automatically.
+                        💡 Paste the link of a public YouTube video, a file in Google Drive, or an audio or video file.
                       </div>
                     )}
                   </div>

@@ -1,5 +1,5 @@
 import axios from "axios";
-import { isKeyProblem, parseGoogleRetryDelay, rejectKey, restKey, takeKey, type ApiKey } from "./api-keys";
+import { isKeyProblem, isKeyReady, parseGoogleRetryDelay, rejectKey, restKey, takeKey, type ApiKey } from "./api-keys";
 import { formatSecondsToTime } from "./time-utils";
 
 export interface GeneratedMeetingInsights {
@@ -75,11 +75,14 @@ async function askGemini(prompt: string, { isJson = false, temperature = 0.2, th
   const triedKeys: ApiKey[] = [];
   let failedKeys = 0;
 
-  for (let key = takeKey(); key && failedKeys < MAX_FAILED_KEYS; key = takeKey(triedKeys)) {
+  const fastModel = TEXT_MODELS[0].name;
+
+  for (let key = takeKey([], fastModel); key && failedKeys < MAX_FAILED_KEYS; key = takeKey(triedKeys, fastModel)) {
     triedKeys.push(key);
     let isKeyAtFault = false;
 
     for (const model of TEXT_MODELS) {
+      if (!isKeyReady(key, model.name)) continue;
       try {
         const { status, data } = await axios.post(
           `https://generativelanguage.googleapis.com/v1beta/models/${model.name}:generateContent`,
@@ -102,7 +105,7 @@ async function askGemini(prompt: string, { isJson = false, temperature = 0.2, th
 
         const answer = JSON.stringify(data ?? "");
         isKeyAtFault = status === 429 || isKeyProblem(status, answer);
-        if (status === 429) restKey(key, parseGoogleRetryDelay(answer));
+        if (status === 429) restKey(key, parseGoogleRetryDelay(answer), model.name);
         else if (isKeyAtFault) rejectKey(key, answer);
         else console.warn(`[GEMINI] ${model.name} gave no answer (HTTP ${status}).`);
       } catch (error) {

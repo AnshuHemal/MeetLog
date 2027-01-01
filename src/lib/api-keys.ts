@@ -1,3 +1,5 @@
+import { PermanentError } from "@/lib/transcription-errors";
+
 export interface ApiKey {
   /** Where it is set, such as "GEMINI_API_KEY_3", or "GEMINI_API_KEY (2)" for the second one in a list. Safe to log. */
   name: string;
@@ -11,7 +13,7 @@ const REJECTED_REST_SECONDS = 24 * 60 * 60;
 /** Before the same key is asked again after a failure that was not its fault. */
 const RETRY_PAUSE_MS = 2000;
 
-/** Until when a key is left alone, by its value. */
+/** Until when a key is left alone: by its value for everything, and by its value and a model for that model. */
 const restsUntil = new Map<string, number>();
 /** When a key was taken last, as a running number, by its value. */
 const lastTurns = new Map<string, number>();
@@ -38,20 +40,26 @@ export function getApiKeys(): ApiKey[] {
   return [...keys.values()];
 }
 
-/** Nobody has set a key. Trying again does not help. The message is for the user; the log has the details. */
-export class NotSetUpError extends Error {}
-
+/** Stops when nobody has set a key. The message is for the user; the log has the details. */
 export function requireApiKeys(message: string) {
   if (getApiKeys().length > 0) return;
   console.error(`[API KEYS] GEMINI_API_KEY is not set in the environment.`);
-  throw new NotSetUpError(message);
+  throw new PermanentError(message);
 }
 
+const getModelEntry = (value: string, model: string) => `${value} ${model}`;
+
+/** Google counts the limits of each model on its own, so a key may be full for one and free for another. */
+const getRestEnd = ({ value }: ApiKey, model?: string) =>
+  Math.max(restsUntil.get(value) ?? 0, (model && restsUntil.get(getModelEntry(value, model))) || 0);
+
+export const isKeyReady = (key: ApiKey, model: string) => getRestEnd(key, model) <= Date.now();
+
 /** The keys that may be used right now, beginning with the one that was not used for the longest time. */
-function getReadyKeys(triedKeys: ApiKey[]): ApiKey[] {
+function getReadyKeys(triedKeys: ApiKey[], model?: string): ApiKey[] {
   const now = Date.now();
   return getApiKeys()
-    .filter(({ value }) => (restsUntil.get(value) ?? 0) <= now && !triedKeys.some((tried) => tried.value === value))
+    .filter((key) => getRestEnd(key, model) <= now && !triedKeys.some((tried) => tried.value === key.value))
     .sort((a, b) => getLastTurn(a) - getLastTurn(b));
 }
 
@@ -61,11 +69,11 @@ function getLastTurn({ value }: ApiKey): number {
   return lastTurns.get(value)!;
 }
 
-export const countReadyKeys = (triedKeys: ApiKey[] = []) => getReadyKeys(triedKeys).length;
+export const countReadyKeys = (triedKeys: ApiKey[] = [], model?: string) => getReadyKeys(triedKeys, model).length;
 
 /** The next key in turn. Null when all of them were tried or have to rest. */
-export function takeKey(triedKeys: ApiKey[] = []): ApiKey | null {
-  const key = getReadyKeys(triedKeys)[0] ?? null;
+export function takeKey(triedKeys: ApiKey[] = [], model?: string): ApiKey | null {
+  const key = getReadyKeys(triedKeys, model)[0] ?? null;
   if (key) lastTurns.set(key.value, ++turn);
   return key;
 }
@@ -75,13 +83,14 @@ export async function waitForKey(
   triedKeys: ApiKey[],
   maxWaitMs: number,
   onWait: (seconds: number) => void,
+  model?: string,
 ): Promise<ApiKey | null> {
-  const readyKey = takeKey(triedKeys);
+  const readyKey = takeKey(triedKeys, model);
   if (readyKey) return readyKey;
 
   const now = Date.now();
   const [next] = getApiKeys()
-    .map((key) => ({ key, waitMs: Math.max((restsUntil.get(key.value) ?? 0) - now, RETRY_PAUSE_MS) }))
+    .map((key) => ({ key, waitMs: Math.max(getRestEnd(key, model) - now, RETRY_PAUSE_MS) }))
     .sort((a, b) => a.waitMs - b.waitMs);
   if (!next || next.waitMs > maxWaitMs) return null;
 
@@ -90,11 +99,11 @@ export async function waitForKey(
   return next.key;
 }
 
-/** For a key that has reached its limit. */
-export function restKey({ name, value }: ApiKey, seconds: number) {
+/** For a key that has reached its limit for a model. */
+export function restKey({ name, value }: ApiKey, seconds: number, model: string) {
   const restSeconds = Math.max(MIN_REST_SECONDS, seconds);
-  restsUntil.set(value, Date.now() + restSeconds * 1000);
-  console.warn(`[API KEYS] ${name} has reached its limit and rests for ${restSeconds} seconds.`);
+  restsUntil.set(getModelEntry(value, model), Date.now() + restSeconds * 1000);
+  console.warn(`[API KEYS] ${name} has reached its limit for ${model} and rests for ${restSeconds} seconds.`);
 }
 
 /** For a key that is wrong, blocked or out of credits. It is left alone for a day, or until the next start. */

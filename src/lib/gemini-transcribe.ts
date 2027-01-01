@@ -10,7 +10,8 @@ import {
   takeKey,
   type ApiKey,
 } from "./api-keys";
-import { splitSpeechAudio, type SpeechChunk } from "./audio-slicer";
+import { planSpeechChunks, splitSpeechAudio } from "./audio-slicer";
+import { findParticipants, getYouTubeVideoSeconds, hasGap, transcribeYouTubeSection, YOUTUBE_MODELS } from "./gemini-youtube";
 import { prisma } from "./prisma";
 import { downloadRecording } from "./recording-files";
 import { addMeetingLog } from "./pipeline-logger";
@@ -25,6 +26,8 @@ import {
   type SpeechUnit,
   type TranscriptEntry,
 } from "./transcript-stitcher";
+import { GeminiRequestError, PermanentError } from "./transcription-errors";
+import { getYouTubeVideoId } from "./youtube";
 
 const API_BASE = "https://generativelanguage.googleapis.com/v1beta";
 
@@ -46,15 +49,15 @@ const CHUNK_OPTIONS = { targetSeconds: 300, overlapSeconds: 30, maxSingleSeconds
 const MAX_PARALLEL_CHUNKS = 16;
 const MAX_CHUNKS_PER_KEY = 8;
 
-/** Failures (overload, network, bad responses) before a chunk gives up. */
+/** Failures (overload, network, bad responses) before a part gives up. */
 const MAX_ATTEMPTS = 8;
-/** Longest total time a chunk waits for a rate-limited key to free up. */
+/** Longest total time a part waits for a rate-limited key to free up. */
 const MAX_KEY_WAIT_MS = 4 * 60_000;
 const REQUEST_TIMEOUT_MS = 180_000;
 
 /** Pure background noise can yield a single stray word a few hundredths of a second long. */
 const MIN_SPEECH_SECONDS = 0.2;
-/** A transcript ending this long before its chunk does is requested once more. */
+/** A transcript ending this long before its part does is requested once more. */
 const SUSPICIOUS_GAP_SECONDS = 90;
 
 async function loadRecording(audioUrl: string, meetingId: string): Promise<Buffer> {
@@ -64,19 +67,63 @@ async function loadRecording(audioUrl: string, meetingId: string): Promise<Buffe
   return recording;
 }
 
-class GeminiRequestError extends Error {
-  constructor(
-    message: string,
-    readonly status: number
-  ) {
-    super(message);
-    this.name = "GeminiRequestError";
-  }
+/** A piece of a recording that is transcribed with one request. */
+interface SpeechPart {
+  index: number;
+  startSeconds: number;
+  durationSeconds: number;
+}
+
+/** A recording that is ready to be transcribed, wherever it comes from. */
+interface SpeechSource {
+  parts: SpeechPart[];
+  totalSeconds: number;
+  /** In order of preference. */
+  models: string[];
+  /** True when another model is better than waiting for the preferred one. */
+  isAnyModelFine: boolean;
+  /** True when something seems to be missing. It can also be a long silence, so the part is only asked for again a few times. */
+  isIncomplete: (units: SpeechUnit[], part: SpeechPart) => boolean;
+  maxSecondLooks: number;
+  transcribe: (part: SpeechPart, model: string, apiKey: string, signal: AbortSignal) => Promise<SpeechUnit[]>;
+}
+
+/** A file is cut into pieces of speech audio, which are sent along with the requests. */
+async function openRecording(audioUrl: string, meetingId: string, dictionary: string[], signal: AbortSignal): Promise<SpeechSource> {
+  const media = await loadRecording(audioUrl, meetingId);
+  signal.throwIfAborted();
+  const { chunks, totalSeconds } = await splitSpeechAudio(media, CHUNK_OPTIONS, signal);
+  return {
+    parts: chunks.map(({ index, startSeconds, durationSeconds }) => ({ index, startSeconds, durationSeconds })),
+    totalSeconds,
+    models: SPEECH_MODELS.map(({ name }) => name),
+    isAnyModelFine: false, // The second one does not read the dictionary
+    isIncomplete: (units, { durationSeconds }) => units.length > 0 && durationSeconds - units[units.length - 1].end > SUSPICIOUS_GAP_SECONDS,
+    maxSecondLooks: 1,
+    transcribe: ({ index }, model, apiKey, abort) => requestTranscription(SPEECH_MODELS.find(({ name }) => name === model)!, chunks[index].buffer, dictionary, apiKey, abort),
+  };
+}
+
+/** A video on YouTube stays there. Gemini opens it by its link, one section for each request. */
+async function openYouTubeVideo(videoId: string, meetingId: string, dictionary: string[]): Promise<SpeechSource> {
+  addMeetingLog(meetingId, "info", "YOUTUBE", "Google Gemini reads the video directly from YouTube.");
+  const totalSeconds = await getYouTubeVideoSeconds(videoId);
+  const parts = planSpeechChunks(totalSeconds, CHUNK_OPTIONS).map((part, index) => ({ ...part, index }));
+  const participants = parts.length > 1 ? await findParticipants(videoId, totalSeconds) : [];
+  return {
+    parts,
+    totalSeconds,
+    models: YOUTUBE_MODELS,
+    isAnyModelFine: true,
+    isIncomplete: (units, { durationSeconds }) => hasGap(units, durationSeconds),
+    maxSecondLooks: 2,
+    transcribe: (part, model, apiKey, abort) => transcribeYouTubeSection(videoId, part, model, { dictionary, participants }, apiKey, abort),
+  };
 }
 
 async function requestTranscription(
   model: (typeof SPEECH_MODELS)[number],
-  chunk: SpeechChunk,
+  audio: Buffer,
   dictionary: string[],
   apiKey: string,
   signal: AbortSignal
@@ -85,7 +132,7 @@ async function requestTranscription(
     `${API_BASE}/interactions`,
     {
       model: model.name,
-      input: [{ type: "audio", data: chunk.buffer.toString("base64"), mime_type: "audio/mp3" }],
+      input: [{ type: "audio", data: audio.toString("base64"), mime_type: "audio/mp3" }],
       generation_config: {
         transcription_config: {
           mode: {
@@ -115,6 +162,8 @@ async function requestTranscription(
   return speechSeconds < MIN_SPEECH_SECONDS ? [] : units;
 }
 
+const countCharacters = (units: SpeechUnit[]) => units.reduce((total, { text }) => total + text.length, 0);
+
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
@@ -131,25 +180,30 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /**
- * Transcribes one chunk. Every retry moves on to another key, and both the number of
+ * Transcribes one part. Every retry moves on to another key, and both the number of
  * failures and the time spent waiting for rate limits are capped.
  */
-async function transcribeChunk(
-  chunk: SpeechChunk,
-  dictionary: string[],
+async function transcribePart(
+  source: SpeechSource,
+  part: SpeechPart,
   label: string,
   signal: AbortSignal,
   meetingId: string
 ): Promise<SpeechUnit[]> {
   let failures = 0;
   let waitedMs = 0;
-  let partial: SpeechUnit[] | null = null;
+  let secondLooks = 0;
+  let fullest: SpeechUnit[] | null = null;
 
-  const pickKey = async (): Promise<ApiKey> => {
+  const pickKey = async (): Promise<{ key: ApiKey; model: string }> => {
+    const preferred = source.models[(failures + (source.isAnyModelFine ? secondLooks : 0)) % source.models.length];
+    const models = source.isAnyModelFine ? [preferred, ...source.models.filter((model) => model !== preferred)] : [preferred];
     for (;;) {
       signal.throwIfAborted();
-      const key = takeKey();
-      if (key) return key;
+      for (const model of models) {
+        const key = takeKey([], model);
+        if (key) return { key, model };
+      }
       if (waitedMs >= MAX_KEY_WAIT_MS) {
         throw new Error("Google Gemini is too busy right now. Please try again in a few minutes.");
       }
@@ -162,27 +216,22 @@ async function transcribeChunk(
   };
 
   for (;;) {
-    const key = await pickKey();
-    const model = SPEECH_MODELS[failures % SPEECH_MODELS.length];
+    const { key, model } = await pickKey();
 
     try {
-      const units = await requestTranscription(model, chunk, dictionary, key.value, signal);
+      const units = await source.transcribe(part, model, key.value, signal);
 
-      const lastEnd = (list: SpeechUnit[]) => list[list.length - 1]?.end ?? 0;
-      const endsEarly = units.length > 0 && chunk.durationSeconds - lastEnd(units) > SUSPICIOUS_GAP_SECONDS;
-      if (endsEarly && partial === null) {
-        // Either a long silence or a cut-off response. Ask once more and keep the fuller one.
-        addMeetingLog(meetingId, "info", "GEMINI", `${label} -> Transcript ends early. Checking once more...`);
-        partial = units;
-        continue;
-      }
-      return partial && lastEnd(partial) > lastEnd(units) ? partial : units;
+      if (!fullest || countCharacters(units) > countCharacters(fullest)) fullest = units;
+      if (!source.isIncomplete(units, part) || secondLooks === source.maxSecondLooks) return fullest;
+      secondLooks++;
+      addMeetingLog(meetingId, "info", "GEMINI", `${label} -> Something seems to be missing. Checking once more...`);
     } catch (error: any) {
       signal.throwIfAborted();
+      if (error instanceof PermanentError) throw error;
       const status = error instanceof GeminiRequestError ? error.status : 0;
 
       if (status === 429) {
-        restKey(key, parseGoogleRetryDelay(error.message));
+        restKey(key, parseGoogleRetryDelay(error.message), model);
         addMeetingLog(meetingId, "warning", "GEMINI", `${label} -> A Gemini key has reached its limit. Trying the next one...`);
         continue;
       }
@@ -192,22 +241,22 @@ async function transcribeChunk(
         continue;
       }
 
-      if (partial) return partial;
       failures++;
-      console.warn(`[GEMINI TRANSCRIBE] ${label} failed on ${model.name} (${failures}/${MAX_ATTEMPTS}): ${error.message}`);
+      console.warn(`[GEMINI TRANSCRIBE] ${label} failed on ${model} (${failures}/${MAX_ATTEMPTS}): ${error.message}`);
       if (failures >= MAX_ATTEMPTS) {
+        if (fullest) return fullest;
         throw new Error(`${label} could not be transcribed: ${error.message}`);
       }
-      addMeetingLog(meetingId, "warning", "GEMINI", `${label} -> ${model.name} is unavailable. Retrying...`);
-      // Growing, randomized pauses keep parallel chunks from retrying at the same moment.
+      addMeetingLog(meetingId, "warning", "GEMINI", `${label} -> ${model} is unavailable. Retrying...`);
+      // Growing, randomized pauses keep parallel parts from retrying at the same moment.
       await sleep(Math.min(8_000, 500 * 2 ** failures) * (0.5 + Math.random() / 2), signal);
     }
   }
 }
 
 /**
- * Transcribes a recording with Gemini: one FFmpeg pass splits it into overlapping chunks,
- * the chunks are transcribed in parallel, and the overlaps line up speakers between them.
+ * Transcribes a recording with Gemini. It is split into overlapping parts, which are
+ * transcribed in parallel, and the overlaps line up speakers between them.
  * The dictionary has names and special words whose spelling the AI should prefer.
  * Returns null when the user cancelled, and an empty list when nobody speaks.
  */
@@ -227,47 +276,43 @@ export async function transcribeMeetingWithGemini(
 
   try {
     requireApiKeys("Google Gemini is not set up yet, so it cannot transcribe anything.");
-    const media = await loadRecording(audioUrl, meetingId);
-    signal.throwIfAborted();
-    addMeetingLog(meetingId, "audio", "SLICER", `Download finished at ${elapsed()}. Preparing speech audio...`);
-    await setProgress("Preparing speech audio...");
-
-    const { chunks, totalSeconds } = await splitSpeechAudio(media, CHUNK_OPTIONS, signal);
-    const concurrency = Math.min(
-      chunks.length,
-      MAX_PARALLEL_CHUNKS,
-      Math.max(1, countReadyKeys()) * MAX_CHUNKS_PER_KEY
-    );
+    await setProgress("Preparing the recording...");
+    const videoId = getYouTubeVideoId(audioUrl);
+    const source = videoId
+      ? await openYouTubeVideo(videoId, meetingId, dictionary)
+      : await openRecording(audioUrl, meetingId, dictionary, signal);
+    const { parts, totalSeconds } = source;
+    const concurrency = Math.min(parts.length, MAX_PARALLEL_CHUNKS, Math.max(1, countReadyKeys()) * MAX_CHUNKS_PER_KEY);
     addMeetingLog(
       meetingId,
       "ai",
       "GEMINI",
-      `Audio ready at ${elapsed()}: ${Math.round(totalSeconds / 60)} min in ${chunks.length} chunk(s), ${concurrency} in parallel.`
+      `Ready at ${elapsed()}: ${Math.round(totalSeconds / 60)} min in ${parts.length} part(s), ${concurrency} in parallel.`
     );
     if (dictionary.length > 0) {
       addMeetingLog(meetingId, "info", "GEMINI", `Using ${dictionary.length} word(s) from your dictionary.`);
     }
-    await setProgress(`Transcribing audio (0/${chunks.length} parts complete)...`);
+    await setProgress(`Transcribing audio (0/${parts.length} parts complete)...`);
 
-    const results: SpeechUnit[][] = new Array(chunks.length);
+    const results: SpeechUnit[][] = new Array(parts.length);
     let nextIndex = 0;
     let completed = 0;
 
     const runWorker = async () => {
-      while (nextIndex < chunks.length) {
-        const chunk = chunks[nextIndex++];
-        const label = `Part ${chunk.index + 1}/${chunks.length}`;
-        results[chunk.index] = await transcribeChunk(chunk, dictionary, label, signal, meetingId);
+      while (nextIndex < parts.length) {
+        const part = parts[nextIndex++];
+        const label = `Part ${part.index + 1}/${parts.length}`;
+        results[part.index] = await transcribePart(source, part, label, signal, meetingId);
         completed++;
-        addMeetingLog(meetingId, "success", "GEMINI", `${label} -> Transcribed at ${elapsed()} (${completed}/${chunks.length}).`);
-        await setProgress(`Transcribing audio (${completed}/${chunks.length} parts complete)...`);
+        addMeetingLog(meetingId, "success", "GEMINI", `${label} -> Transcribed at ${elapsed()} (${completed}/${parts.length}).`);
+        await setProgress(`Transcribing audio (${completed}/${parts.length} parts complete)...`);
       }
     };
     await Promise.all(Array.from({ length: concurrency }, runWorker));
     signal.throwIfAborted();
 
     const units = stitchChunks(
-      chunks.map((chunk) => ({ ...chunk, units: results[chunk.index] })),
+      parts.map((part) => ({ ...part, units: results[part.index] })),
       numSpeakers
     );
     const entries = buildTranscriptEntries(units);
@@ -275,7 +320,7 @@ export async function transcribeMeetingWithGemini(
     return entries;
   } catch (error) {
     if (signal.aborted) return null;
-    // One lost chunk fails the job, so stop the others from using up more quota.
+    // One lost part fails the job, so stop the others from using up more quota.
     controller.abort();
     throw error;
   } finally {

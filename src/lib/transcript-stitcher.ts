@@ -8,6 +8,8 @@ export interface SpeechUnit {
   /** Includes any trailing space, so units can be joined directly. */
   text: string;
   speaker: string;
+  /** Set when the model recognized the person. Somebody with the same name in another chunk is the same person. */
+  speakerName?: string;
   start: number;
   end: number;
 }
@@ -117,9 +119,24 @@ function pairSpeakers(shared: Map<string, Map<string, number>>): Map<string, str
   return new Map([...best.values()].reduce((a, b) => (b.score > a.score ? b : a)).pairs);
 }
 
+/** Finds a person by name. "Asha" and "Asha Rao" are the same, unless there is another Asha. */
+function findByName(name: string, speakersByName: Map<string, string>): string | undefined {
+  const getWords = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  const words = getWords(name);
+  if (words.length === 0) return undefined;
+
+  const exact = [...speakersByName].filter(([known]) => getWords(known).join(" ") === words.join(" "));
+  const similar = [...speakersByName].filter(([known]) => {
+    const knownWords = getWords(known);
+    return words.every((word) => knownWords.includes(word)) || knownWords.every((word) => words.includes(word));
+  });
+  const speakers = new Set((exact.length > 0 ? exact : similar).map(([, speaker]) => speaker));
+  return speakers.size === 1 ? [...speakers][0] : undefined;
+}
+
 /**
  * Speaker labels restart in every chunk. Both chunks heard the same overlap, so whoever
- * talks at the same moment in both is the same person.
+ * talks at the same moment in both is the same person. Where the model knows names, they decide.
  */
 function matchSpeakers(
   previous: SpeechUnit[],
@@ -127,28 +144,41 @@ function matchSpeakers(
   overlapStart: number,
   overlapEnd: number,
   createSpeaker: () => string,
+  speakersByName: Map<string, string>,
   expectedSpeakers?: number
 ): Map<string, string> {
+  const names = new Map(next.flatMap((u) => (u.speakerName ? [[u.speaker, u.speakerName] as const] : [])));
+  const mapping = new Map<string, string>();
+  for (const [local, name] of names) {
+    const known = findByName(name, speakersByName);
+    if (known) mapping.set(local, known);
+  }
+  const foundByName = new Set(mapping.values());
+  const namedSpeakers = new Set(speakersByName.values());
+
   const inOverlap = (u: SpeechUnit) => u.end > overlapStart && u.start < overlapEnd;
   const before = previous.filter(inOverlap);
   const after = next.filter(inOverlap);
 
   const shared = new Map<string, Map<string, number>>();
   for (const b of after) {
+    if (mapping.has(b.speaker)) continue;
     const row = shared.get(b.speaker) ?? new Map<string, number>();
     shared.set(b.speaker, row);
     for (const a of before) {
+      // Already somebody else here, or somebody with another name
+      if (foundByName.has(a.speaker) || (names.has(b.speaker) && namedSpeakers.has(a.speaker))) continue;
       row.set(a.speaker, (row.get(a.speaker) ?? 0) + sharedSeconds(a, b));
     }
   }
-  const mapping = pairSpeakers(shared);
+  for (const [local, known] of pairSpeakers(shared)) mapping.set(local, known);
   const taken = new Set(mapping.values());
 
   // Speakers who were silent during the overlap cannot be matched by voice timing.
   const knownSpeakers = [...new Set(previous.map((u) => u.speaker))];
   const unmatched = [...new Set(next.map((u) => u.speaker))].filter((s) => !mapping.has(s));
   for (const local of unmatched) {
-    const free = knownSpeakers.filter((s) => !taken.has(s));
+    const free = knownSpeakers.filter((s) => !taken.has(s) && !(names.has(local) && namedSpeakers.has(s)));
     const isOnlyOption = unmatched.length === 1 && free.length === 1;
     const isFull = expectedSpeakers !== undefined && knownSpeakers.length >= expectedSpeakers;
     // A separate label is easy to merge by renaming; two people merged by mistake is not.
@@ -156,6 +186,7 @@ function matchSpeakers(
     mapping.set(local, speaker);
     taken.add(speaker);
   }
+  for (const [local, name] of names) speakersByName.set(name, mapping.get(local)!);
   return mapping;
 }
 
@@ -180,6 +211,7 @@ export function stitchChunks(chunks: TranscribedChunk[], expectedSpeakers?: numb
   let previousEnd = 0;
   let speakerCount = 0;
   const createSpeaker = () => `speaker-${++speakerCount}`;
+  const speakersByName = new Map<string, string>();
 
   for (const chunk of chunks) {
     const units = chunk.units.map((u) => ({
@@ -193,6 +225,7 @@ export function stitchChunks(chunks: TranscribedChunk[], expectedSpeakers?: numb
       chunk.startSeconds,
       previousEnd,
       createSpeaker,
+      speakersByName,
       expectedSpeakers
     );
     const relabelled = units.map((u) => ({ ...u, speaker: mapping.get(u.speaker)! }));

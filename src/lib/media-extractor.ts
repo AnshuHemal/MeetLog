@@ -9,7 +9,7 @@ import { existsSync } from "fs";
 const execFileAsync = promisify(execFile);
 
 // Resolve real filesystem path to ffmpeg binary (handling Next.js bundler /ROOT/ alias)
-export function getFfmpegBinary(): string {
+function getFfmpegBinary(): string {
   const binaryName = os.platform() === "win32" ? "ffmpeg.exe" : "ffmpeg";
 
   const directPath = join(process.cwd(), "node_modules", "ffmpeg-static", binaryName);

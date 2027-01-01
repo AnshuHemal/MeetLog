@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { getUser } from "@/lib/session";
 import { getGoogleDriveFileId } from "@/lib/gdrive";
 import { getStorageKey } from "@/lib/recording-url";
+import { getYouTubeVideoId, toYouTubeUrl } from "@/lib/youtube";
 import type { AccessDenied } from "@/lib/access";
 
 /**
@@ -50,6 +51,9 @@ export const canPlayDriveFile = async (fileId: string, shareToken: string | null
  * another workspace's file to their own meeting, then play it or delete it from there.
  */
 export function checkNewRecording(audioUrl: string, workspaceId: string): AccessDenied | null {
+  const videoId = getYouTubeVideoId(audioUrl);
+  if (videoId && audioUrl === toYouTubeUrl(videoId)) return null; // Open to everybody anyway
+
   const key = getStorageKey(audioUrl);
   if (!key) return { success: false, error: "The recording has to be uploaded before it can be used." };
   return /^[\w-]+\.\w+$/.test(key.slice(workspaceId.length + 1)) && key.startsWith(`${workspaceId}/`) ? null : NO_ACCESS;

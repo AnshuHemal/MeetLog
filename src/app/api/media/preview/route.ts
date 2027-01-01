@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getUser } from "@/lib/session";
 import { parsePublicUrl } from "@/lib/public-url";
+import { getYouTubeVideoId, toYouTubeUrl } from "@/lib/youtube";
 import axios from "axios";
 
 export const maxDuration = 30;
@@ -24,14 +25,11 @@ export async function POST(req: Request) {
     }
 
     // 1. YouTube Detection
-    const isYouTube =
-      parsedUrl.hostname.includes("youtube.com") ||
-      parsedUrl.hostname.includes("youtu.be");
-
-    if (isYouTube) {
+    const videoId = getYouTubeVideoId(parsedUrl.href);
+    if (videoId) {
       try {
         const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(
-          rawUrl
+          toYouTubeUrl(videoId)
         )}&format=json`;
         const res = await axios.get(oembedUrl, { timeout: 8000 });
         if (res.data) {

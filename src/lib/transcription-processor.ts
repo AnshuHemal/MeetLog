@@ -1,8 +1,9 @@
 import { prisma } from "@/lib/prisma";
-import { countReadyKeys, NotSetUpError } from "@/lib/api-keys";
+import { countReadyKeys } from "@/lib/api-keys";
 import { loadWords } from "@/lib/dictionary/server";
 import { transcribeMeetingWithGemini } from "@/lib/gemini-transcribe";
 import type { TranscriptEntry } from "@/lib/transcript-stitcher";
+import { PermanentError } from "@/lib/transcription-errors";
 import { loadSpeakerNames } from "@/lib/meeting-details/server";
 import { replaceTasksOfSummary } from "@/lib/tasks/server";
 import { generateMeetingInsights, generateMeetingChapters } from "@/lib/gemini";
@@ -134,7 +135,7 @@ export async function processTranscription(meetingId: string) {
     lease.stopRenewing();
     if (!(await lease.isCurrent())) return;
 
-    if (error instanceof NotSetUpError) {
+    if (error instanceof PermanentError) {
       await markAsFailed(meetingId, error.message);
       return;
     }
