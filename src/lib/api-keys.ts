@@ -1,5 +1,3 @@
-export type ApiProvider = "GEMINI" | "SARVAM";
-
 export interface ApiKey {
   /** Where it is set, such as "GEMINI_API_KEY_3", or "GEMINI_API_KEY (2)" for the second one in a list. Safe to log. */
   name: string;
@@ -20,16 +18,15 @@ const lastTurns = new Map<string, number>();
 let turn = 0;
 
 /**
- * The API keys of a service. They only come from the environment: the file .env on this computer,
+ * The API keys of Google Gemini. They only come from the environment: the file .env on this computer,
  * and the environment variables of the hosting service online. Any of these works, also together:
  *
  *   GEMINI_API_KEY=key            one key, or several with commas between them
  *   GEMINI_API_KEYS=key,key,key   the same
  *   GEMINI_API_KEY_1=key          one variable for each key, with any number
  */
-export function getApiKeys(provider: ApiProvider): ApiKey[] {
-  const isKeyName = new RegExp(`^${provider}_API_KEYS?(_\\d+)?$`);
-  const names = Object.keys(process.env).filter((name) => isKeyName.test(name));
+export function getApiKeys(): ApiKey[] {
+  const names = Object.keys(process.env).filter((name) => /^GEMINI_API_KEYS?(_\d+)?$/.test(name));
 
   const keys = new Map<string, ApiKey>(); // By value, so that a key that is set twice counts once
   for (const name of names) {
@@ -41,19 +38,19 @@ export function getApiKeys(provider: ApiProvider): ApiKey[] {
   return [...keys.values()];
 }
 
-/** Nobody has set a key for this service. Trying again does not help. The message is for the user; the log has the details. */
+/** Nobody has set a key. Trying again does not help. The message is for the user; the log has the details. */
 export class NotSetUpError extends Error {}
 
-export function requireApiKeys(provider: ApiProvider, message: string) {
-  if (getApiKeys(provider).length > 0) return;
-  console.error(`[API KEYS] ${provider}_API_KEY is not set in the environment.`);
+export function requireApiKeys(message: string) {
+  if (getApiKeys().length > 0) return;
+  console.error(`[API KEYS] GEMINI_API_KEY is not set in the environment.`);
   throw new NotSetUpError(message);
 }
 
 /** The keys that may be used right now, beginning with the one that was not used for the longest time. */
-function getReadyKeys(provider: ApiProvider, triedKeys: ApiKey[]): ApiKey[] {
+function getReadyKeys(triedKeys: ApiKey[]): ApiKey[] {
   const now = Date.now();
-  return getApiKeys(provider)
+  return getApiKeys()
     .filter(({ value }) => (restsUntil.get(value) ?? 0) <= now && !triedKeys.some((tried) => tried.value === value))
     .sort((a, b) => getLastTurn(a) - getLastTurn(b));
 }
@@ -64,27 +61,26 @@ function getLastTurn({ value }: ApiKey): number {
   return lastTurns.get(value)!;
 }
 
-export const countReadyKeys = (provider: ApiProvider, triedKeys: ApiKey[] = []) => getReadyKeys(provider, triedKeys).length;
+export const countReadyKeys = (triedKeys: ApiKey[] = []) => getReadyKeys(triedKeys).length;
 
 /** The next key in turn. Null when all of them were tried or have to rest. */
-export function takeKey(provider: ApiProvider, triedKeys: ApiKey[] = []): ApiKey | null {
-  const key = getReadyKeys(provider, triedKeys)[0] ?? null;
+export function takeKey(triedKeys: ApiKey[] = []): ApiKey | null {
+  const key = getReadyKeys(triedKeys)[0] ?? null;
   if (key) lastTurns.set(key.value, ++turn);
   return key;
 }
 
 /** Like takeKey, but if there is none it waits for the first key that can be used again. */
 export async function waitForKey(
-  provider: ApiProvider,
   triedKeys: ApiKey[],
   maxWaitMs: number,
   onWait: (seconds: number) => void,
 ): Promise<ApiKey | null> {
-  const readyKey = takeKey(provider, triedKeys);
+  const readyKey = takeKey(triedKeys);
   if (readyKey) return readyKey;
 
   const now = Date.now();
-  const [next] = getApiKeys(provider)
+  const [next] = getApiKeys()
     .map((key) => ({ key, waitMs: Math.max((restsUntil.get(key.value) ?? 0) - now, RETRY_PAUSE_MS) }))
     .sort((a, b) => a.waitMs - b.waitMs);
   if (!next || next.waitMs > maxWaitMs) return null;

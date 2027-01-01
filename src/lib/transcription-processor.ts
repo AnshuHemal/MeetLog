@@ -1,15 +1,8 @@
 import { prisma } from "@/lib/prisma";
-import {
-  getSarvamJobStatus,
-  downloadSarvamJobTranscript,
-  startSarvamTranscriptionJob,
-  isMultiPartSarvamJob,
-  parseMultiPartSarvamJob,
-  SarvamTranscriptSegment,
-} from "@/lib/sarvam";
 import { countReadyKeys, NotSetUpError } from "@/lib/api-keys";
 import { loadWords } from "@/lib/dictionary/server";
 import { transcribeMeetingWithGemini } from "@/lib/gemini-transcribe";
+import type { TranscriptEntry } from "@/lib/transcript-stitcher";
 import { loadSpeakerNames } from "@/lib/meeting-details/server";
 import { replaceTasksOfSummary } from "@/lib/tasks/server";
 import { generateMeetingInsights, generateMeetingChapters } from "@/lib/gemini";
@@ -50,8 +43,8 @@ async function updateProgressMessage(meetingId: string, message: string) {
   }
 }
 
-export async function processCompletedTranscription(meetingId: string) {
-  log(`Processing completed transcription for meeting: ${meetingId}`);
+export async function processTranscription(meetingId: string) {
+  log(`Processing transcription for meeting: ${meetingId}`);
   addMeetingLog(meetingId, "info", "PIPELINE", `Beginning transcription processing pipeline for meeting ${meetingId}...`);
 
   const meeting = await prisma.meeting.findUnique({
@@ -68,13 +61,13 @@ export async function processCompletedTranscription(meetingId: string) {
     return;
   }
 
-  if (!meeting.sarvamJobId) {
+  if (!meeting.transcriptionJobId) {
     log(`Meeting ${meetingId} has no transcription jobId. Marking as FAILED.`);
     await markAsFailed(meetingId, "No transcription job ID found for this meeting.");
     return;
   }
 
-  const lease = await takeProcessingLease(meetingId, meeting.sarvamJobId);
+  const lease = await takeProcessingLease(meetingId, meeting.transcriptionJobId);
   if (!lease) {
     log(`Meeting ${meetingId} is already being processed, or waits for its retry time. Skipping.`);
     return;
@@ -82,102 +75,27 @@ export async function processCompletedTranscription(meetingId: string) {
 
   try {
     await updateProgressMessage(meetingId, "Initializing transcription processing pipeline...");
-    const combinedEntries: SarvamTranscriptSegment[] = [];
 
-    // 1. Handle Gemini jobs
-    if (meeting.sarvamJobId.startsWith("gemini_")) {
-      const words = await loadWords(meeting.workspaceId);
-      const geminiEntries = await transcribeMeetingWithGemini(meeting.id, meeting.audioUrl, {
-        numSpeakers: meeting.numSpeakers ?? undefined,
-        dictionary: words.map(({ text }) => text),
-      });
-
-      if (geminiEntries === null) {
-        addMeetingLog(meetingId, "warning", "CANCELLATION", "Transcription stopped because it was cancelled.");
-        return;
-      }
-      if (geminiEntries.length === 0) {
-        await markAsFailed(meetingId, "No speech was detected in this recording.");
-        return;
-      }
-
-      for (const entry of geminiEntries) {
-        combinedEntries.push({ ...entry, speaker_id: normalizeSpeakerId(entry.speaker_id) });
-      }
-
-    // 2. Handle Multi-Part (>2 Hours) Sarvam Jobs
-    } else if (isMultiPartSarvamJob(meeting.sarvamJobId)) {
-      const multiPart = parseMultiPartSarvamJob(meeting.sarvamJobId)!;
-      log(`Meeting has ${multiPart.parts.length} sliced sub-parts. Processing each in sequence...`);
-
-      for (const part of multiPart.parts) {
-        await updateProgressMessage(
-          meetingId,
-          `Retrieving Sarvam AI outputs for Part ${part.partIndex}/${part.totalParts}...`
-        );
-
-        const jsonOutput = await waitForOutputFiles(meetingId, part.jobId);
-
-        await updateProgressMessage(
-          meetingId,
-          `Downloading transcript for Part ${part.partIndex}/${part.totalParts}...`
-        );
-
-        const rawResult = await downloadSarvamJobTranscript(
-          part.jobId,
-          jsonOutput.file_name
-        );
-
-        if (rawResult.diarized_transcript?.entries) {
-          for (const entry of rawResult.diarized_transcript.entries) {
-            const rawStart = parseFloat(entry.start_time_seconds?.toString() || "0");
-            const rawEnd = parseFloat(entry.end_time_seconds?.toString() || "0");
-            const shiftedStart = (isNaN(rawStart) ? 0 : rawStart) + part.startOffsetSeconds;
-            const shiftedEnd = (isNaN(rawEnd) ? 0 : rawEnd) + part.startOffsetSeconds;
-
-            const speakerTag = `P${part.partIndex}-${normalizeSpeakerId(entry.speaker_id)}`;
-
-            combinedEntries.push({
-              speaker_id: speakerTag,
-              start_time_seconds: Math.round(shiftedStart * 100) / 100,
-              end_time_seconds: Math.round(shiftedEnd * 100) / 100,
-              transcript: entry.transcript,
-            });
-          }
-        }
-      }
-    } else {
-      // Single Part (<2 Hours) Job
-      const jsonOutput = await waitForOutputFiles(meetingId, meeting.sarvamJobId);
-
-      await updateProgressMessage(meetingId, "Downloading transcript outputs from Sarvam AI...");
-      const rawResult = await downloadSarvamJobTranscript(
-        meeting.sarvamJobId,
-        jsonOutput.file_name
-      );
-
-      if (!rawResult.diarized_transcript?.entries) {
-        throw new Error("Invalid transcript JSON format: missing entries.");
-      }
-
-      for (const entry of rawResult.diarized_transcript.entries) {
-        combinedEntries.push({
-          speaker_id: normalizeSpeakerId(entry.speaker_id),
-          start_time_seconds: entry.start_time_seconds,
-          end_time_seconds: entry.end_time_seconds,
-          transcript: entry.transcript,
-        });
-      }
-    }
-
-    // Sort chronologically across all merged slices
-    combinedEntries.sort((a, b) => {
-      const aStart = parseFloat(a.start_time_seconds?.toString() || "0");
-      const bStart = parseFloat(b.start_time_seconds?.toString() || "0");
-      return aStart - bStart;
+    const words = await loadWords(meeting.workspaceId);
+    const transcript = await transcribeMeetingWithGemini(meeting.id, meeting.audioUrl, {
+      numSpeakers: meeting.numSpeakers ?? undefined,
+      dictionary: words.map(({ text }) => text),
     });
 
-    addMeetingLog(meetingId, "success", "TRANSCRIPT", `Total combined transcript entries: ${combinedEntries.length}`);
+    if (transcript === null) {
+      addMeetingLog(meetingId, "warning", "CANCELLATION", "Transcription stopped because it was cancelled.");
+      return;
+    }
+    if (transcript.length === 0) {
+      await markAsFailed(meetingId, "No speech was detected in this recording.");
+      return;
+    }
+
+    const entries = transcript
+      .map((entry) => ({ ...entry, speaker_id: normalizeSpeakerId(entry.speaker_id) }))
+      .sort((a, b) => a.start_time_seconds - b.start_time_seconds);
+
+    addMeetingLog(meetingId, "success", "TRANSCRIPT", `Total transcript entries: ${entries.length}`);
 
     // The user may have cancelled, or started over, while this was running
     if (!(await lease.isCurrent())) {
@@ -187,32 +105,29 @@ export async function processCompletedTranscription(meetingId: string) {
     }
 
     await updateProgressMessage(meetingId, "Formatting and saving transcript entries to database...");
-    addMeetingLog(meetingId, "storage", "DATABASE", `Writing ${combinedEntries.length} transcript segments and speaker labels to database...`);
-    await writeTranscriptSegments(meetingId, combinedEntries);
+    addMeetingLog(meetingId, "storage", "DATABASE", `Writing ${entries.length} transcript segments and speaker labels to database...`);
+    await writeTranscriptSegments(meetingId, entries);
 
-    const maxSegmentDuration = combinedEntries.reduce((max, entry) => {
-      const end = parseFloat(entry.end_time_seconds?.toString() || "0");
-      return Math.max(max, isNaN(end) ? 0 : end);
-    }, 0);
+    const endSeconds = Math.max(...entries.map((entry) => entry.end_time_seconds));
 
     // Open the meeting now. The summary and chapters are filled in while the user reads.
     await prisma.meeting.update({
       where: { id: meetingId },
       data: {
         status: "COMPLETED",
-        durationSeconds: maxSegmentDuration > 0 ? Math.round(maxSegmentDuration) : meeting.durationSeconds,
+        durationSeconds: endSeconds > 0 ? Math.round(endSeconds) : meeting.durationSeconds,
         retryCount: 0,
         lastError: null,
         nextRetryAt: null,
         progressMessage: INSIGHTS_PENDING_MESSAGE,
       },
     });
-    log(`Meeting ${meetingId} transcript is ready. (Duration: ${maxSegmentDuration}s)`);
+    log(`Meeting ${meetingId} transcript is ready. (Duration: ${endSeconds}s)`);
 
     lease.stopRenewing();
     await Promise.all([
       notifyTranscriptReady(meetingId),
-      generateAIInsights(meetingId, combinedEntries, maxSegmentDuration),
+      generateAIInsights(meetingId, entries, endSeconds),
     ]);
   } catch (error: any) {
     log(`ERROR processing meeting ${meetingId}: ${error.message}`);
@@ -222,46 +137,6 @@ export async function processCompletedTranscription(meetingId: string) {
     if (error instanceof NotSetUpError) {
       await markAsFailed(meetingId, error.message);
       return;
-    }
-
-    // If audio is rejected for exceeding length or format validation, fail immediately without endless retrying
-    if (error.message.includes("exceeds the maximum limit") || error.message.includes("duration exceeds") || error.message.includes("limit of 7200 seconds")) {
-      await markAsFailed(meetingId, "Audio duration exceeds Sarvam's maximum limit of 2 hours (7200 seconds). Please upload audio under 2 hours.");
-      return;
-    }
-
-    const isFatalJobError =
-      error.message.includes("Job state is Failed") ||
-      error.message.includes("credit") ||
-      error.message.includes("quota") ||
-      error.message.includes("exhausted");
-
-    if (isFatalJobError && (meeting.retryCount ?? 0) < 3) {
-      try {
-        log(`[AUTO-FAILOVER] The Sarvam job failed. Starting it again...`);
-        await updateProgressMessage(meetingId, "Sarvam AI had a problem. Starting the transcription again...");
-
-        const newJobId = await startSarvamTranscriptionJob(
-          meeting.audioUrl,
-          meeting.numSpeakers ?? undefined
-        );
-
-        await prisma.meeting.update({
-          where: { id: meetingId },
-          data: {
-            sarvamJobId: newJobId,
-            retryCount: (meeting.retryCount ?? 0) + 1, // Counted, so that failing keys cannot restart it forever
-            lastError: null,
-            nextRetryAt: null,
-            progressMessage: "Started again. Sarvam AI is transcribing...",
-          },
-        });
-
-        log(`[AUTO-FAILOVER] Successfully restarted meeting ${meetingId} with new job ID: ${newJobId}`);
-        return;
-      } catch (restartErr: any) {
-        log(`[AUTO-FAILOVER ERROR] Could not start it again: ${restartErr.message}`);
-      }
     }
 
     const currentRetryCount = meeting.retryCount ?? 0;
@@ -277,7 +152,7 @@ export async function processCompletedTranscription(meetingId: string) {
           retryCount: nextRetry,
           lastError: error.message,
           nextRetryAt,
-          progressMessage: `Waiting for files to materialize (retrying ${nextRetry}/${MAX_RETRIES}). Error: ${error.message}`,
+          progressMessage: `Something went wrong. Waiting to try again (${nextRetry}/${MAX_RETRIES})...`,
         },
       });
 
@@ -292,71 +167,7 @@ export async function processCompletedTranscription(meetingId: string) {
   }
 }
 
-async function waitForOutputFiles(meetingId: string, jobId: string) {
-  const maxAttempts = 10;
-
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    await updateProgressMessage(
-      meetingId,
-      `Checking for Sarvam AI outputs (attempt ${attempt}/${maxAttempts})...`
-    );
-
-    const jobDetails = await getSarvamJobStatus(jobId);
-    const detail = jobDetails.job_details?.[0];
-    const outputs = detail?.outputs ?? [];
-    const state = jobDetails.job_state;
-    const itemState = detail?.state;
-    const itemError = detail?.error_message;
-
-    log(`Job state: ${state}, item state: ${itemState || "N/A"}, failed files: ${jobDetails.failed_files_count ?? 0}`);
-
-    if (state === "Failed") {
-      throw new Error(`Job state is Failed on Sarvam AI: ${jobDetails.error_message || "Unknown error"}`);
-    }
-
-    if (itemState === "API Error" || itemState === "Failed" || (jobDetails.failed_files_count && jobDetails.failed_files_count > 0 && outputs.length === 0)) {
-      const msg = itemError || jobDetails.error_message || "Sarvam AI rejected audio processing.";
-      throw new Error(`Sarvam AI audio processing error: ${msg}`);
-    }
-
-    // Check if output files actually succeeded
-    if (outputs.length > 0 && itemState !== "API Error") {
-      const jsonOutput = outputs.find((o: any) => o.file_name?.endsWith(".json"));
-      if (jsonOutput) {
-        log(`Found output file: ${jsonOutput.file_name} (file_id: ${jsonOutput.file_id})`);
-
-        const stabilizeMs = attempt <= 2 ? 6_000 : 3_000;
-        await updateProgressMessage(
-          meetingId,
-          `Sarvam AI transcript found! Stabilizing storage files (${stabilizeMs / 1000}s)...`
-        );
-        await new Promise((r) => setTimeout(r, stabilizeMs));
-
-        return jsonOutput;
-      }
-    }
-
-    if (attempt < maxAttempts) {
-      const waitMs = 3000;
-      log(`No outputs yet (state: ${state}). Waiting ${waitMs / 1000}s...`);
-      await new Promise((r) => setTimeout(r, waitMs));
-    }
-  }
-
-  throw new Error(
-    `No JSON output file found after ${maxAttempts} attempts for job ${jobId}.`,
-  );
-}
-
-async function writeTranscriptSegments(
-  meetingId: string,
-  rawEntries: Array<{
-    speaker_id: string;
-    start_time_seconds: string | number;
-    end_time_seconds: string | number;
-    transcript: string;
-  }>,
-) {
+async function writeTranscriptSegments(meetingId: string, rawEntries: TranscriptEntry[]) {
   const meetingMeta = await prisma.meeting.findUnique({
     where: { id: meetingId },
     select: { numSpeakers: true },
@@ -383,19 +194,14 @@ async function writeTranscriptSegments(
         where: { meetingId },
       });
 
-      const segmentsData = entries.map((entry, index) => {
-        const start = parseFloat(entry.start_time_seconds?.toString() || "0");
-        const end = parseFloat(entry.end_time_seconds?.toString() || "0");
-
-        return {
-          meetingId,
-          speakerId: normalizeSpeakerId(entry.speaker_id),
-          startTime: isNaN(start) ? 0 : start,
-          endTime: isNaN(end) ? 0 : end,
-          text: entry.transcript || "",
-          index,
-        };
-      });
+      const segmentsData = entries.map((entry, index) => ({
+        meetingId,
+        speakerId: normalizeSpeakerId(entry.speaker_id),
+        startTime: entry.start_time_seconds,
+        endTime: entry.end_time_seconds,
+        text: entry.transcript,
+        index,
+      }));
 
       // Insert segments in 500-item chunks for optimal database throughput
       const CHUNK_SIZE = 500;
@@ -447,13 +253,13 @@ const SUMMARY_SKIPPED_NOTE =
  */
 async function generateAIInsights(
   meetingId: string,
-  entries: SarvamTranscriptSegment[],
+  entries: TranscriptEntry[],
   durationSeconds: number
 ) {
   addMeetingLog(meetingId, "ai", "INSIGHTS", "Writing summary, action items and chapters...");
 
   try {
-    if (countReadyKeys("GEMINI") === 0) throw new Error("No Gemini API key can be used right now.");
+    if (countReadyKeys() === 0) throw new Error("No Gemini API key can be used right now.");
 
     await Promise.all([
       saveSummary(meetingId, entries),
@@ -479,7 +285,7 @@ async function generateAIInsights(
   }
 }
 
-async function saveSummary(meetingId: string, entries: SarvamTranscriptSegment[]) {
+async function saveSummary(meetingId: string, entries: TranscriptEntry[]) {
   const getName = await loadSpeakerNames(meetingId);
   const fullTranscript = entries
     .map((e) => `[${getName(normalizeSpeakerId(e.speaker_id))}] ${e.transcript}`)
@@ -503,17 +309,16 @@ async function saveSummary(meetingId: string, entries: SarvamTranscriptSegment[]
 
 async function saveChapters(
   meetingId: string,
-  entries: SarvamTranscriptSegment[],
+  entries: TranscriptEntry[],
   durationSeconds: number
 ) {
-  const toSeconds = (value: string | number) => parseFloat(String(value)) || 0;
   const getName = await loadSpeakerNames(meetingId);
   const chapters = await generateMeetingChapters(
     entries.map((entry) => ({
-      startTime: toSeconds(entry.start_time_seconds),
-      endTime: toSeconds(entry.end_time_seconds),
+      startTime: entry.start_time_seconds,
+      endTime: entry.end_time_seconds,
       speakerId: getName(normalizeSpeakerId(entry.speaker_id)),
-      text: entry.transcript || "",
+      text: entry.transcript,
     })),
     durationSeconds
   );

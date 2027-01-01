@@ -10,7 +10,7 @@ import { replaceTasksOfSummary } from "@/lib/tasks/server";
 import { checkNewRecording } from "@/lib/recording-access";
 import { deleteRecording } from "@/lib/recording-files";
 import { watchTranscript } from "@/lib/push/transcript-alerts";
-import { continueInBackground } from "@/lib/transcription-runner";
+import { continueInBackground, createTranscriptionJobId } from "@/lib/transcription-runner";
 import crypto from "crypto";
 
 export async function editSegmentAction(
@@ -168,18 +168,6 @@ async function followTranscription(meetingId: string, userId: string) {
   continueInBackground(meetingId);
 }
 
-/** Starts a transcription with the service that was used for the meeting before. Returns the ID of the job. */
-async function startSameTranscription(
-  meeting: { id: string; sarvamJobId: string | null; numSpeakers: number | null },
-  audioUrl: string,
-): Promise<string> {
-  const usedSarvam = meeting.sarvamJobId !== null && !meeting.sarvamJobId.startsWith("gemini_");
-  if (!usedSarvam) return `gemini_${meeting.id}_${Date.now()}`; // Gemini starts in the background
-
-  const { startSarvamTranscriptionJob } = await import("@/lib/sarvam");
-  return startSarvamTranscriptionJob(audioUrl, meeting.numSpeakers ?? undefined);
-}
-
 export async function retryMeetingAction(meetingId: string, workspaceSlug: string) {
   const access = await authorizeMeeting(meetingId, "MEMBER");
   if (!access.success) return access;
@@ -193,13 +181,11 @@ export async function retryMeetingAction(meetingId: string, workspaceSlug: strin
   }
 
   try {
-    const jobId = await startSameTranscription(meeting, meeting.audioUrl);
-
     await prisma.meeting.update({
       where: { id: meetingId },
       data: {
         status: "TRANSCRIBING",
-        sarvamJobId: jobId,
+        transcriptionJobId: createTranscriptionJobId(meetingId),
         retryCount: 0,
         lastError: null,
         nextRetryAt: null,
@@ -215,7 +201,7 @@ export async function retryMeetingAction(meetingId: string, workspaceSlug: strin
   }
 }
 
-/** Transcribes the recording again, always with Gemini. */
+/** Transcribes the recording again. */
 export async function retranscribeMeetingAction(meetingId: string, workspaceSlug: string) {
   const access = await authorizeMeeting(meetingId, "MEMBER");
   if (!access.success) return access;
@@ -231,7 +217,7 @@ export async function retranscribeMeetingAction(meetingId: string, workspaceSlug
       where: { id: meetingId },
       data: {
         status: "TRANSCRIBING",
-        sarvamJobId: `gemini_${meetingId}_${Date.now()}`,
+        transcriptionJobId: createTranscriptionJobId(meetingId),
         retryCount: 0,
         lastError: null,
         nextRetryAt: null,
@@ -380,8 +366,6 @@ export async function replaceMeetingAudioAction(
   }
 
   try {
-    const jobId = await startSameTranscription(meeting, audioUrl);
-
     await prisma.transcriptSegment.deleteMany({ where: { meetingId } });
     await prisma.speakerLabel.deleteMany({ where: { meetingId } });
     await prisma.actionItem.deleteMany({ where: { meetingId, editedAt: null } });
@@ -392,7 +376,7 @@ export async function replaceMeetingAudioAction(
       where: { id: meetingId },
       data: {
         status: "TRANSCRIBING",
-        sarvamJobId: jobId,
+        transcriptionJobId: createTranscriptionJobId(meetingId),
         audioUrl,
         durationSeconds,
         retryCount: 0,

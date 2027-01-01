@@ -1,7 +1,7 @@
 /**
  * MeetLog In-Memory Cancellation Manager
  * Maintains active AbortControllers for background transcription tasks
- * allowing immediate cancellation of in-flight Gemini/Sarvam requests.
+ * allowing immediate cancellation of in-flight Gemini requests.
  */
 
 // Use globalThis, because each route can load its own copy of this module, and dev reloads it

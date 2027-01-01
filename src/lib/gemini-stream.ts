@@ -47,7 +47,7 @@ export async function* streamGeminiText(request: StreamRequest): AsyncGenerator<
   const onWait = (seconds: number) => request.onDelay(`The AI is busy. Trying again in ${seconds} seconds`);
 
   for (let attempts = 0; attempts < MAX_ATTEMPTS; ) {
-    const key = await waitForKey("GEMINI", triedKeys, MAX_KEY_WAIT_MS, onWait);
+    const key = await waitForKey(triedKeys, MAX_KEY_WAIT_MS, onWait);
     if (!key) break;
 
     let isRejected = false;
@@ -76,14 +76,14 @@ export async function* streamGeminiText(request: StreamRequest): AsyncGenerator<
         if (error.status === 429) {
           limit = error;
           // Limits are per model: with no other key left, the next model may still have room.
-          if (countReadyKeys("GEMINI", [...triedKeys, key]) > 0) break;
+          if (countReadyKeys([...triedKeys, key]) > 0) break;
         }
       }
     }
 
     if (limit) restKey(key, parseGoogleRetryDelay(limit.body));
     triedKeys.push(key);
-    if (!(limit || isRejected) || countReadyKeys("GEMINI", triedKeys) === 0) attempts++;
+    if (!(limit || isRejected) || countReadyKeys(triedKeys) === 0) attempts++;
   }
 
   throw new AiUnavailableError();

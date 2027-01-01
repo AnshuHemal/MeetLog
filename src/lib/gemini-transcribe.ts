@@ -148,7 +148,7 @@ async function transcribeChunk(
   const pickKey = async (): Promise<ApiKey> => {
     for (;;) {
       signal.throwIfAborted();
-      const key = takeKey("GEMINI");
+      const key = takeKey();
       if (key) return key;
       if (waitedMs >= MAX_KEY_WAIT_MS) {
         throw new Error("Google Gemini is too busy right now. Please try again in a few minutes.");
@@ -226,7 +226,7 @@ export async function transcribeMeetingWithGemini(
     prisma.meeting.update({ where: { id: meetingId }, data: { progressMessage } }).catch(() => {});
 
   try {
-    requireApiKeys("GEMINI", "Google Gemini is not set up yet, so it cannot transcribe anything.");
+    requireApiKeys("Google Gemini is not set up yet, so it cannot transcribe anything.");
     const media = await loadRecording(audioUrl, meetingId);
     signal.throwIfAborted();
     addMeetingLog(meetingId, "audio", "SLICER", `Download finished at ${elapsed()}. Preparing speech audio...`);
@@ -236,7 +236,7 @@ export async function transcribeMeetingWithGemini(
     const concurrency = Math.min(
       chunks.length,
       MAX_PARALLEL_CHUNKS,
-      Math.max(1, countReadyKeys("GEMINI")) * MAX_CHUNKS_PER_KEY
+      Math.max(1, countReadyKeys()) * MAX_CHUNKS_PER_KEY
     );
     addMeetingLog(
       meetingId,

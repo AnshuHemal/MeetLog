@@ -130,7 +130,7 @@ model Meeting {
   audioUrl       String
   durationSeconds Float
   status         MeetingStatus @default(UPLOADED)
-  sarvamJobId    String?       @unique
+  transcriptionJobId String?   @unique @map("sarvamJobId") // The column has its name from an earlier service
   languageCode   String        @default("en-IN")
   numSpeakers    Int?
   summaryMarkdown String?      @db.Text

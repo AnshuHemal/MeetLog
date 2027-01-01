@@ -75,7 +75,7 @@ async function askGemini(prompt: string, { isJson = false, temperature = 0.2, th
   const triedKeys: ApiKey[] = [];
   let failedKeys = 0;
 
-  for (let key = takeKey("GEMINI"); key && failedKeys < MAX_FAILED_KEYS; key = takeKey("GEMINI", triedKeys)) {
+  for (let key = takeKey(); key && failedKeys < MAX_FAILED_KEYS; key = takeKey(triedKeys)) {
     triedKeys.push(key);
     let isKeyAtFault = false;
 

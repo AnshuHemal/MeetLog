@@ -123,7 +123,7 @@ export function ProcessingPlaceholder({
       setPhaseIndex(0);
       level = "info";
       category = "stream";
-    } else if (lower.includes("transcrib") || lower.includes("sarvam ai") || lower.includes("gemini 3.5")) {
+    } else if (lower.includes("transcrib") || lower.includes("gemini 3.5")) {
       setPhaseIndex(1);
       level = "ai";
       category = "transcribe";
@@ -372,7 +372,7 @@ export function ProcessingPlaceholder({
           <PipelineTerminal
             logs={logs}
             title={`MeetLog Pipeline Engine • Live Execution Logs (${meetingId.slice(0, 8)})`}
-            engineName="Google Gemini 3.5 & Sarvam Speech"
+            engineName="Google Gemini 3.5"
             isLive={true}
             maxHeight="380px"
             onClear={() => setLogs([])}

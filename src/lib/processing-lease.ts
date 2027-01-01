@@ -19,7 +19,7 @@ export interface ProcessingLease {
 
 /** Returns null when the meeting is already being worked on, or must wait for its retry time. */
 export async function takeProcessingLease(meetingId: string, jobId: string): Promise<ProcessingLease | null> {
-  const thisJob = { id: meetingId, status: "TRANSCRIBING" as const, sarvamJobId: jobId };
+  const thisJob = { id: meetingId, status: "TRANSCRIBING" as const, transcriptionJobId: jobId };
   const leaseEnd = () => new Date(Date.now() + LEASE_MS);
 
   const taken = await prisma.meeting.updateMany({

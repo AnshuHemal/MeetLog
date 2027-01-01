@@ -43,7 +43,7 @@
 
 **MeetLog** is a production-grade AI meeting intelligence platform engineered for enterprise workflows. It converts raw audio recordings into high-fidelity transcripts, timestamped summaries, speaker segments, and automated action items.
 
-Built with **Next.js 16**, **React 19** and **Neon Serverless PostgreSQL**. It transcribes with **Google Gemini** or **Sarvam AI**, and shares the work between as many API keys as you give it.
+Built with **Next.js 16**, **React 19** and **Neon Serverless PostgreSQL**. It transcribes with **Google Gemini**, and shares the work between as many API keys as you give it.
 
 ---
 
@@ -54,7 +54,7 @@ Built with **Next.js 16**, **React 19** and **Neon Serverless PostgreSQL**. It t
 │                               MEETLOG CORE SUITE                            │
 ├──────────────────────────────┬──────────────────────────────────────────────┤
 │ 🎙️ Meeting Intelligence      │ 🔑 API Keys from the Environment             │
-│ • High-accuracy ASR          │ • Google Gemini and Sarvam AI                │
+│ • High-accuracy ASR          │ • Google Gemini for everything               │
 │ • Speaker diarization        │ • Work is shared between all keys            │
 │ • Automated action items     │ • Moves on when a key reaches its limit      │
 │ • Interactive audio player   │ • One command checks every key               │
@@ -62,19 +62,18 @@ Built with **Next.js 16**, **React 19** and **Neon Serverless PostgreSQL**. It t
 ```
 
 ### 1. 🎯 Precision Transcription & AI Intelligence
-- **Multi-Lingual Audio Processing**: Native speech-to-text recognition optimized for Indian languages, Hinglish, and global dialects powered by Google Gemini & Sarvam AI.
+- **Multi-Lingual Audio Processing**: Native speech-to-text recognition optimized for Indian languages, Hinglish, and global dialects powered by Google Gemini.
 - **Interactive Audio Workspace**: Custom waveform audio player with synced playback, speed toggles, and volume boosts.
 - **Executive Summaries & Tasks**: Instant AI extraction of key discussion points, decisions made, and automated action items.
 - **Minutes of Meeting (MOM)**: An AI draft with date, attendees, decisions, open points and tasks with owners. Every point plays the moment it comes from, and can be corrected in place. A final version is locked, kept, and can be downloaded as Word or PDF.
-- **Custom Dictionary**: Names and special words that new Gemini transcripts should spell your way.
+- **Custom Dictionary**: Names and special words that new transcripts should spell your way.
 
 ### 2. 🔑 API Keys from the Environment
 Keys are only read from `.env`, and online from the environment variables of your hosting. There is no screen for them.
 
-- **Names:** `GEMINI_API_KEY` is needed. `SARVAM_API_KEY` is only for recordings that should be transcribed by Sarvam AI.
-- **Several keys:** Separate them with commas, or number them: `GEMINI_API_KEY_1`, `GEMINI_API_KEY_2` and so on.
+- **Name:** `GEMINI_API_KEYS`, with commas between several keys. `GEMINI_API_KEY`, `GEMINI_API_KEY_1`, `GEMINI_API_KEY_2` and so on work too.
 - **Limits:** A key that has reached its limit rests for as long as Google asks. A wrong or blocked key is left out, and the log names its variable.
-- **Check them:** `npm run keys:check` asks both services about every key, without showing the keys.
+- **Check them:** `npm run keys:check` asks Google about every key, without showing the keys.
 
 ### 3. 📱 Installable Mobile App (PWA)
 - **Install:** On Android, tap *Install* when MeetLog suggests it. On iPhone, tap *Share* → *Add to Home Screen*. The *More* menu has an *Install app* button too.
@@ -107,9 +106,7 @@ graph TD
     B -->|Recordings| D[(Backblaze B2)]
     B -->|Next free key| E{API Keys from the Environment}
     E -->|Transcripts, Summaries, Minutes & Chat| F[Google Gemini]
-    E -->|Transcripts, when chosen| G[Sarvam AI]
     F --> B
-    G --> B
 ```
 
 ---
@@ -145,37 +142,12 @@ npm install
 ```
 
 ### 2. Configure Environment Variables
-Create a `.env` file in the root directory:
-```env
-# Public URL
-NEXT_PUBLIC_APP_URL="http://localhost:3000"
-
-# Database (Neon PostgreSQL)
-DATABASE_URL="postgresql://user:password@host/neondb?sslmode=require"
-
-# Authentication (Better Auth)
-BETTER_AUTH_SECRET="your-better-auth-secret"
-BETTER_AUTH_URL="http://localhost:3000"
-
-# Phone notifications (create with: npm run push:key)
-VAPID_PRIVATE_KEY=""
-
-# OAuth Providers
-GOOGLE_CLIENT_ID="your-google-client-id"
-GOOGLE_CLIENT_SECRET="your-google-client-secret"
-GITHUB_CLIENT_ID="your-github-client-id"
-GITHUB_CLIENT_SECRET="your-github-client-secret"
-
-# AI services (several keys: separate them with commas)
-GEMINI_API_KEY="your-gemini-api-key"
-SARVAM_API_KEY=""
-
-# Backblaze B2, which keeps the recordings (the last two come from: npm run storage:setup)
-B2_KEY_ID=""
-B2_APPLICATION_KEY=""
-B2_BUCKET=""
-B2_ENDPOINT=""
+Copy the template and fill it in. It explains every setting and where to get it:
+```bash
+cp .env.example .env
 ```
+
+Online, add the same names to the environment variables of your hosting, with the public address in `NEXT_PUBLIC_APP_URL` and `BETTER_AUTH_URL`.
 
 ### 3. Run Database Migrations
 ```bash

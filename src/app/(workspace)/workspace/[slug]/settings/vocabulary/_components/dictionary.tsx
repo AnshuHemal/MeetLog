@@ -155,7 +155,7 @@ function WordForm({ slug, onSaved }: { slug: string; onSaved: (word: Word) => vo
       canSave={cleanWord(text) !== ""}
       isSaving={isSaving}
       onSave={save}
-      hint="Used when Google Gemini writes the transcript. Sarvam AI cannot read it."
+      hint="Used when Google Gemini writes the transcript."
     >
       <FieldGrid>
         <div className="min-w-0 space-y-2">

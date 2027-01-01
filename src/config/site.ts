@@ -27,7 +27,6 @@ export const siteConfig = {
     "meeting summary",
     "action items tracker",
     "speech to text",
-    "sarvam ai",
     "business analyst tools",
     "meeting assistant",
     "audio transcriber",

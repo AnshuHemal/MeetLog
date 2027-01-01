@@ -35,7 +35,7 @@ export default function HomePage() {
       <section className="px-6 pt-24 pb-20 md:pt-32 md:pb-28 text-center max-w-5xl mx-auto flex flex-col items-center">
         <FadeIn direction="down" className="mb-4">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-semibold text-primary">
-            <Sparkles className="size-3" /> Powered by Sarvam AI & Gemini
+            <Sparkles className="size-3" /> Powered by Google Gemini
           </span>
         </FadeIn>
 
@@ -153,7 +153,7 @@ export default function HomePage() {
               </div>
               <h3 className="text-base font-semibold text-foreground">Speaker Diarization</h3>
               <p className="mt-2 text-sm text-muted-foreground leading-relaxed flex-1">
-                Sarvam AI's speech engines isolate up to 20 different speakers. Give each one a name, and it appears in the whole meeting.
+                Google Gemini tells different speakers apart. Give each one a name, and it appears in the whole meeting.
               </p>
             </div>
 
@@ -203,9 +203,9 @@ export default function HomePage() {
 
             <div className="flex flex-col items-center text-center">
               <div className="flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground font-bold text-sm mb-4">2</div>
-              <h3 className="font-semibold text-base text-foreground">Sarvam AI Transcription</h3>
+              <h3 className="font-semibold text-base text-foreground">AI Transcription</h3>
               <p className="text-sm text-muted-foreground mt-2 leading-relaxed">
-                Asynchronous batch processing transcribes long audios and groups them under chronological speaker labels.
+                Google Gemini transcribes even long recordings in minutes and labels who said what.
               </p>
             </div>
 

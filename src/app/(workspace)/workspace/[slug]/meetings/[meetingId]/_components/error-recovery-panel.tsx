@@ -196,7 +196,7 @@ export function ErrorRecoveryPanel({
           <div className="flex items-start gap-2">
             <Info className="size-4 text-muted-foreground shrink-0 mt-0.5" />
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Retry will re-submit your audio to Sarvam AI. If the issue
+              Retry transcribes your recording again. If the issue
               persists, try uploading a different audio file or contact{" "}
               <a
                 href={`mailto:${siteConfig.contactEmail}`}

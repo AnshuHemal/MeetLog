@@ -10,11 +10,10 @@ export const metadata: Metadata = {
 };
 
 /** Change this date together with the text. */
-const UPDATED_ON = "December 31, 2026";
+const UPDATED_ON = "January 1, 2027";
 
 const SERVICES = [
   { name: "Google Gemini", purpose: "Writes transcripts, summaries, minutes, chapters and tasks, and answers your questions", data: "Recordings, transcripts, questions, the words in your dictionary" },
-  { name: "Sarvam AI", purpose: "Writes the transcript when it is chosen for a recording", data: "Recordings" },
   { name: "Backblaze B2", purpose: "Stores recordings", data: "Recordings" },
   { name: "Google Drive", purpose: "Stores older recordings", data: "Recordings" },
   { name: "Neon", purpose: "Database", data: "Account details, transcripts, summaries, tasks" },
@@ -145,7 +144,7 @@ export default function PrivacyPage() {
       updatedOn={UPDATED_ON}
       highlights={[
         { icon: Users, title: "Visible to your workspace", text: "Only members can open a meeting, unless one of them shares a link." },
-        { icon: Cpu, title: "Processed by AI services", text: "Google or Sarvam AI listens to the recording to write it down. Do not upload secrets." },
+        { icon: Cpu, title: "Processed by AI", text: "Google Gemini listens to the recording to write it down. Do not upload secrets." },
         { icon: Ban, title: "No ads, no selling", text: "Your data is used to run MeetLog, not to advertise to you." },
         { icon: Trash2, title: "Yours to delete", text: "Delete a meeting, a workspace or your whole account, recordings included." },
       ]}

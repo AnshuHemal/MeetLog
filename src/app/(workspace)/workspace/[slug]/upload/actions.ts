@@ -2,13 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { startSarvamTranscriptionJob } from "@/lib/sarvam";
 import { authorizeWorkspace } from "@/lib/access";
 import { checkDriveLink, checkNewRecording } from "@/lib/recording-access";
 import { HELD_AT_ERROR, readHeldAt } from "@/lib/meeting-details/server";
 import { parsePublicUrl } from "@/lib/public-url";
 import { watchTranscript } from "@/lib/push/transcript-alerts";
-import { continueInBackground } from "@/lib/transcription-runner";
+import { continueInBackground, createTranscriptionJobId } from "@/lib/transcription-runner";
 
 export type CreateMeetingResult =
   | { success: true; meetingId: string; error?: never }
@@ -24,7 +23,6 @@ export async function createMeetingAction(payload: {
   durationSeconds: number;
   languageCode: string;
   numSpeakers?: number;
-  provider?: "GEMINI" | "SARVAM";
 }): Promise<CreateMeetingResult> {
   try {
     const access = await authorizeWorkspace(payload.workspaceSlug, "MEMBER");
@@ -44,8 +42,6 @@ export async function createMeetingAction(payload: {
     const heldAt = readHeldAt(payload.heldAt);
     if (heldAt === undefined) return { success: false, error: HELD_AT_ERROR };
 
-    const selectedProvider = payload.provider || "GEMINI";
-
     const meeting = await prisma.meeting.create({
       data: {
         workspaceId: access.workspaceId,
@@ -61,27 +57,12 @@ export async function createMeetingAction(payload: {
     });
 
     try {
-      let transcriptionJobId: string;
-
-      if (selectedProvider === "GEMINI") {
-        // Fast async job initializer: return immediately to prevent Vercel Server Action timeouts
-        transcriptionJobId = `gemini_${meeting.id}_${Date.now()}`;
-      } else {
-        transcriptionJobId = await startSarvamTranscriptionJob(
-          audioUrl,
-          payload.numSpeakers
-        );
-      }
-
       await prisma.meeting.update({
         where: { id: meeting.id },
         data: {
           status: "TRANSCRIBING",
-          sarvamJobId: transcriptionJobId,
-          progressMessage:
-            selectedProvider === "GEMINI"
-              ? "Queued for Google Gemini 3.5 audio intelligence pipeline..."
-              : "Job submitted to Sarvam AI cluster...",
+          transcriptionJobId: createTranscriptionJobId(meeting.id),
+          progressMessage: "Queued for Google Gemini 3.5 audio intelligence pipeline...",
         },
       });
 
@@ -92,7 +73,7 @@ export async function createMeetingAction(payload: {
       return { success: true, meetingId: meeting.id };
 
     } catch (error: any) {
-      console.error(`Failed to initialize ${selectedProvider} job for meeting:`, meeting.id, error);
+      console.error("Failed to start the transcription of meeting:", meeting.id, error);
 
       const friendlyError = error.message || "Failed to initialize transcription job.";
       await prisma.meeting.update({
@@ -122,7 +103,6 @@ export async function importMeetingFromLinkAction(payload: {
   title: string;
   description?: string;
   numSpeakers?: number;
-  provider?: "GEMINI" | "SARVAM";
 }): Promise<CreateMeetingResult> {
   try {
     const access = await authorizeWorkspace(payload.workspaceSlug, "MEMBER");
@@ -153,7 +133,6 @@ export async function importMeetingFromLinkAction(payload: {
       durationSeconds: ingested.durationSeconds,
       languageCode: "unknown",
       numSpeakers: payload.numSpeakers,
-      provider: payload.provider || "GEMINI",
     });
   } catch (error: any) {
     console.error("[IMPORT MEETING FROM LINK ACTION ERROR]", error);
