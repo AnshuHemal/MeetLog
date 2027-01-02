@@ -1,10 +1,11 @@
 import type { ActionItem, Prisma } from "@/generated/prisma/client";
 import { ActionItemPriority, ActionItemStatus } from "@/generated/prisma/enums";
+import { loadMemberFinder, ofMeeting } from "@/lib/tasks/members";
 import { MAX_ASSIGNEE_LENGTH, MAX_DUE_TEXT_LENGTH, MAX_TASK_LENGTH, type Task } from "@/lib/tasks/types";
 
 /** A database row in the form the screens use, with plain text instead of dates. */
 export function toTask(row: Omit<ActionItem, "updatedAt">): Task {
-  const { id, meetingId, taskDescription, assigneeName, dueDate, dueText, priority, status, saidAt, editedAt, createdAt } = row;
+  const { id, meetingId, taskDescription, assigneeName, assigneeMemberId, dueDate, dueText, priority, status, saidAt, editedAt, createdAt } = row;
   return {
     id,
     meetingId,
@@ -15,6 +16,7 @@ export function toTask(row: Omit<ActionItem, "updatedAt">): Task {
     priority,
     status,
     saidAt,
+    isForMember: assigneeMemberId !== null,
     isFromAi: editedAt === null,
     createdAt: createdAt.toISOString(),
   };
@@ -93,11 +95,12 @@ export async function replaceAiTasks(
 ): Promise<void> {
   await tx.actionItem.deleteMany({ where: { meetingId, editedAt: null } });
   const kept = await tx.actionItem.findMany({ where: { meetingId }, select: { taskDescription: true } });
+  const findMember = await loadMemberFinder(tx, ofMeeting(meetingId));
 
   await tx.actionItem.createMany({
     data: suggestions
       .filter(({ task }) => !kept.some(({ taskDescription }) => isSameTask(task, taskDescription)))
-      .map(({ task, assignee, dueDate, dueText, saidAt }) => ({ meetingId, taskDescription: task, assigneeName: assignee || null, dueDate, dueText, saidAt })),
+      .map(({ task, assignee, dueDate, dueText, saidAt }) => ({ meetingId, taskDescription: task, assigneeName: assignee || null, assigneeMemberId: findMember(assignee), dueDate, dueText, saidAt })),
   });
 }
 

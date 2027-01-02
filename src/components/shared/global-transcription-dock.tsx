@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { toast } from "sonner";
+import { EditorsOnly } from "@/components/shared/editors-only";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useTextFieldFocused } from "@/hooks/use-text-field-focused";
@@ -188,15 +189,17 @@ export function GlobalTranscriptionDock({ workspaceSlug }: GlobalTranscriptionDo
 
                 {/* Actions */}
                 <div className="flex items-center justify-between gap-2 pt-1">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setSelectedJobToCancel(primaryJob)}
-                    className="h-8 px-3 rounded-lg border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive text-xs font-bold gap-1.5 cursor-pointer transition-all"
-                  >
-                    <Ban className="size-3.5" />
-                    <span>Cancel Job</span>
-                  </Button>
+                  <EditorsOnly>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSelectedJobToCancel(primaryJob)}
+                      className="h-8 px-3 rounded-lg border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive text-xs font-bold gap-1.5 cursor-pointer transition-all"
+                    >
+                      <Ban className="size-3.5" />
+                      <span>Cancel Job</span>
+                    </Button>
+                  </EditorsOnly>
 
                   <Button
                     size="sm"

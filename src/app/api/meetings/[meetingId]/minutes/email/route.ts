@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { authorizeMeeting } from "@/lib/access";
 import { cleanName } from "@/lib/meeting-details/server";
 import { sendMinutes } from "@/lib/minutes/email/server";
-import { isEmailAddress, MAX_MESSAGE_LENGTH, MAX_PDF_BYTES, MAX_RECIPIENTS, MAX_SUBJECT_LENGTH, type MinutesEmailInput, type Recipient } from "@/lib/minutes/email/types";
+import { isEmailAddress } from "@/lib/email-address";
+import { MAX_MESSAGE_LENGTH, MAX_PDF_BYTES, MAX_RECIPIENTS, MAX_SUBJECT_LENGTH, type MinutesEmailInput, type Recipient } from "@/lib/minutes/email/types";
 import { readRecord } from "@/lib/minutes/record";
 import { prisma } from "@/lib/prisma";
 

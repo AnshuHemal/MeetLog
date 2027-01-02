@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Loader2, Trash2, X } from "lucide-react";
+import { Loader2, Trash2, UserRound, X } from "lucide-react";
 import { Segments } from "@/components/shared/segments";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToday } from "@/hooks/use-today";
 import { addDays, getNextMonday } from "@/lib/due-date";
+import { cn } from "@/lib/utils";
 import { createTaskAction, updateTaskAction } from "@/lib/tasks/actions";
 import { MAX_ASSIGNEE_LENGTH, MAX_DUE_TEXT_LENGTH, MAX_TASK_LENGTH, NEW_TASK, type Task, type TaskDetails } from "@/lib/tasks/types";
 
@@ -35,6 +36,8 @@ interface TaskDialogProps {
   meetingId: string;
   /** Names to choose from, the most useful first. */
   people: string[];
+  /** Who of them has an account in the workspace. */
+  memberNames: string[];
   onSaved: (task: Task) => void;
   onDelete: (task: Task) => void;
 }
@@ -63,7 +66,7 @@ export function TaskDialog({ isOpen, onOpenChange, ...form }: TaskDialogProps) {
   );
 }
 
-function TaskForm({ task, meetingId, people, onSaved, onDelete, onClose }: Omit<TaskDialogProps, "isOpen" | "onOpenChange"> & { onClose: () => void }) {
+function TaskForm({ task, meetingId, people, memberNames, onSaved, onDelete, onClose }: Omit<TaskDialogProps, "isOpen" | "onOpenChange"> & { onClose: () => void }) {
   const [details, setDetails] = useState<TaskDetails>(task ?? NEW_TASK);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -109,7 +112,7 @@ function TaskForm({ task, meetingId, people, onSaved, onDelete, onClose }: Omit<
         />
       </Field>
 
-      <PersonField id={`${id}-person`} value={details.assigneeName ?? ""} people={people} onChange={(assigneeName) => change({ assigneeName })} />
+      <PersonField id={`${id}-person`} value={details.assigneeName ?? ""} people={people} memberNames={memberNames} onChange={(assigneeName) => change({ assigneeName })} />
       <DueDateField id={`${id}-due`} value={details.dueDate} onChange={(dueDate) => change({ dueDate })} />
       <Field label="Due, in words (optional)" htmlFor={`${id}-due-text`}>
         <Input id={`${id}-due-text`} value={details.dueText ?? ""} onChange={(event) => change({ dueText: event.target.value || null })} maxLength={MAX_DUE_TEXT_LENGTH} autoComplete="off" placeholder="Such as Before the launch" className="h-11 text-base md:h-9 md:text-sm" />
@@ -166,9 +169,10 @@ const CHIP_CLASS =
   "min-h-9 max-w-full truncate rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 md:min-h-7";
 
 /** Free text, because most people of a meeting have no account. Known names are one tap away. */
-function PersonField({ id, value, people, onChange }: { id: string; value: string; people: string[]; onChange: (name: string | null) => void }) {
+function PersonField({ id, value, people, memberNames, onChange }: { id: string; value: string; people: string[]; memberNames: string[]; onChange: (name: string | null) => void }) {
   const typed = value.trim().toLowerCase();
   const isKnown = people.some((name) => name.toLowerCase() === typed);
+  const isMember = (name: string) => memberNames.some((member) => member.trim().toLowerCase() === name.trim().toLowerCase());
   const suggestions = isKnown ? [] : people.filter((name) => name.toLowerCase().includes(typed)).slice(0, MAX_SUGGESTIONS);
 
   return (
@@ -185,10 +189,16 @@ function PersonField({ id, value, people, onChange }: { id: string; value: strin
         />
         {value && <ClearButton label="Remove the person" onClick={() => onChange(null)} />}
       </div>
+      {value && isMember(value) && (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><UserRound aria-hidden className="size-3.5 text-primary" /> Member of this workspace</p>
+      )}
       {suggestions.length > 0 && (
         <div role="group" aria-label="Suggested people" className="flex flex-wrap gap-1.5">
           {suggestions.map((name) => (
-            <button key={name} type="button" onClick={() => onChange(name)} className={CHIP_CLASS}>{name}</button>
+            <button key={name} type="button" onClick={() => onChange(name)} title={isMember(name) ? "Member of this workspace" : undefined} className={cn(CHIP_CLASS, "inline-flex items-center gap-1")}>
+              {isMember(name) && <UserRound aria-hidden className="size-3 shrink-0 text-primary" />}
+              <span className="truncate">{name}</span>
+            </button>
           ))}
         </div>
       )}

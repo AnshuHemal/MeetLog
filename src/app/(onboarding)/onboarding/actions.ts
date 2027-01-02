@@ -3,7 +3,6 @@
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/lib/session";
-import { sendWorkspaceInvite } from "@/lib/invite-actions";
 import { findWorkspaceNameProblem } from "@/lib/workspace-name";
 
 export interface ActionResult<T = void> {
@@ -32,7 +31,7 @@ export interface CreateWorkspaceInput {
 }
 
 export interface CreateWorkspaceResult {
-  workspaceId: string;
+  name: string;
   slug: string;
 }
 
@@ -89,7 +88,7 @@ export async function createWorkspace(
 
     return {
       success: true,
-      data: { workspaceId: workspace.id, slug: workspace.slug },
+      data: { name: workspace.name, slug: workspace.slug },
     };
   } catch {
     return {
@@ -97,37 +96,6 @@ export async function createWorkspace(
       error: "Failed to create workspace. Please try again.",
     };
   }
-}
-
-export interface SendInvitesInput {
-  workspaceId: string;
-  emails: string[];
-}
-
-export async function sendInvites(
-  input: SendInvitesInput,
-): Promise<ActionResult> {
-  const validEmails = input.emails
-    .map((e) => e.trim().toLowerCase())
-    .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
-
-  if (validEmails.length === 0) {
-    return { success: false, error: "No valid email addresses provided." };
-  }
-
-  const results = await Promise.allSettled(
-    validEmails.map((email) => sendWorkspaceInvite(input.workspaceId, email)),
-  );
-
-  const failed = results.filter(
-    (r) => r.status === "rejected" || (r.status === "fulfilled" && !r.value.success),
-  );
-
-  if (failed.length === validEmails.length) {
-    return { success: false, error: "Failed to send invitations. Please try again." };
-  }
-
-  return { success: true };
 }
 
 export async function completeOnboarding(slug: string): Promise<never> {

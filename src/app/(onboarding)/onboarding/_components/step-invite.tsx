@@ -6,21 +6,21 @@ import { Users, Plus, X, Loader2, XCircle, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FadeIn } from "@/components/motion/fade-in";
+import { isEmailAddress } from "@/lib/email-address";
 import { cn } from "@/lib/utils";
-import { sendInvites } from "../actions";
+import { inviteAction } from "@/lib/team/actions";
+import { MAX_INVITES_AT_ONCE } from "@/lib/team/types";
 
-function isValidEmail(email: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-}
+const isValidEmail = (email: string) => isEmailAddress(email.trim());
 
 interface StepInviteProps {
-  workspaceId: string;
+  workspaceSlug: string;
   workspaceName: string;
   onComplete: () => void;
   onSkip: () => void;
 }
 
-export function StepInvite({ workspaceId, workspaceName, onComplete, onSkip }: StepInviteProps) {
+export function StepInvite({ workspaceSlug, workspaceName, onComplete, onSkip }: StepInviteProps) {
   const [emails, setEmails]           = useState<string[]>([""]);
   const [touched, setTouched]         = useState<boolean[]>([false]);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -38,9 +38,13 @@ export function StepInvite({ workspaceId, workspaceName, onComplete, onSkip }: S
     const valid = emails.filter((e) => isValidEmail(e));
     if (valid.length === 0) { setServerError("Please enter at least one valid email address."); return; }
     startTransition(async () => {
-      const result = await sendInvites({ workspaceId, emails: valid });
-      if (!result.success) { setServerError(result.error ?? "Failed to send invitations."); return; }
-      onComplete();
+      const result = await inviteAction(workspaceSlug, valid, "MEMBER").catch(() => null);
+      if (!result?.success) { setServerError(result?.error ?? "The invitations could not be sent. Please check your connection and try again."); return; }
+      if (result.problems.length === 0) return onComplete();
+      // Only those who were not invited stay, to be corrected or skipped
+      setEmails(result.problems.map(({ email }) => email));
+      setTouched(result.problems.map(() => true));
+      setServerError(result.problems.map(({ email, problem }) => `${email}: ${problem}`).join(" "));
     });
   }
 
@@ -114,7 +118,7 @@ export function StepInvite({ workspaceId, workspaceName, onComplete, onSkip }: S
             })}
           </AnimatePresence>
 
-          {emails.length < 10 && (
+          {emails.length < MAX_INVITES_AT_ONCE && (
             <button type="button" onClick={addEmail} disabled={isPending}
               className="flex items-center gap-1.5 self-start text-sm font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50">
               <Plus className="size-4" />Add another

@@ -7,6 +7,7 @@ import { MinutesSection } from "@/generated/prisma/enums";
 import { authorizeMeeting, type AccessDenied } from "@/lib/access";
 import { cleanName, detailsInclude, toMeetingDetails } from "@/lib/meeting-details/server";
 import { prisma } from "@/lib/prisma";
+import { loadMemberFinder } from "@/lib/tasks/members";
 import { taskOrder, toTask } from "@/lib/tasks/server";
 import { readTimeZone } from "@/lib/time-utils";
 import { writeDraft } from "./draft";
@@ -210,7 +211,8 @@ export async function movePointAction(meetingId: string, from: { place: MinutesP
 
       if (to === "ACTION") {
         const { text: taskDescription, ownerName: assigneeName, saidAt } = source;
-        await tx.actionItem.create({ data: { meetingId: String(meetingId), taskDescription, assigneeName, saidAt, editedAt: new Date() } });
+        const assigneeMemberId = (await loadMemberFinder(tx, { id: workspaceId }))(assigneeName);
+        await tx.actionItem.create({ data: { meetingId: String(meetingId), taskDescription, assigneeName, assigneeMemberId, saidAt, editedAt: new Date() } });
       } else await addPoint(minutesId, { ...NO_EXTRAS, ...source, section: to }, tx);
     });
     if (from.place === "ACTION" || to === "ACTION") await refreshWorkspace(workspaceId);

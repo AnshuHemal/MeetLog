@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Search, FileAudio, PlayCircle, Plus, AlertCircle, List, LayoutGrid, Loader2, Ban } from "lucide-react";
 import { toast } from "sonner";
 import { LocalTime } from "@/components/shared/local-time";
+import { EditorsOnly } from "@/components/shared/editors-only";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FadeIn } from "@/components/motion/fade-in";
@@ -119,11 +120,13 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
             Browse, search, and manage all the recorded sessions in this workspace.
           </p>
         </div>
-        <Button asChild>
-          <Link href={`/workspace/${slug}/upload`}>
-            <Plus className="mr-2 size-4" /> Upload Recording
-          </Link>
-        </Button>
+        <EditorsOnly>
+          <Button asChild>
+            <Link href={`/workspace/${slug}/upload`}>
+              <Plus className="mr-2 size-4" /> Upload Recording
+            </Link>
+          </Button>
+        </EditorsOnly>
       </FadeIn>
 
       <FadeIn delay={0.05} className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border border-border bg-card p-3 rounded-xl shadow-xs sm:p-4">
@@ -190,11 +193,13 @@ export function MeetingsListClient({ meetings: initialMeetings, slug }: Meetings
                 : "Get started by uploading your first meeting audio file. We'll transcribe it with speaker labels."}
             </p>
             {!(search || statusFilter !== "ALL") && (
-              <Button asChild className="mt-6">
-                <Link href={`/workspace/${slug}/upload`}>
-                  <Plus className="mr-2 size-4" /> Upload Meeting
-                </Link>
-              </Button>
+              <EditorsOnly>
+                <Button asChild className="mt-6">
+                  <Link href={`/workspace/${slug}/upload`}>
+                    <Plus className="mr-2 size-4" /> Upload Meeting
+                  </Link>
+                </Button>
+              </EditorsOnly>
             )}
           </div>
         ) : viewMode === "list" ? (

@@ -3,8 +3,11 @@ import Link from "next/link";
 import { Separator } from "@/components/ui/separator";
 import { siteConfig } from "@/config/site";
 import { SignupForm } from "./_components/signup-form";
+import { InvitationNotice } from "../_components/invitation-notice";
 import { OAuthButtons } from "../_components/oauth-buttons";
 import { FadeIn } from "@/components/motion/fade-in";
+import { readNextPath, withNextPath } from "@/lib/next-path";
+import { findInvitationAt } from "@/lib/team/invitations";
 
 export const metadata: Metadata = {
   title: "Sign up free",
@@ -18,7 +21,10 @@ export const metadata: Metadata = {
   },
 };
 
-export default function SignupPage() {
+export default async function SignupPage({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
+  const next = readNextPath((await searchParams).next);
+  const invitation = await findInvitationAt(next);
+
   return (
     <FadeIn className="flex flex-col gap-6">
 
@@ -33,8 +39,10 @@ export default function SignupPage() {
           </p>
         </FadeIn>
 
+        {invitation && <InvitationNotice invitation={invitation} />}
+
         <FadeIn delay={0.1}>
-          <OAuthButtons />
+          <OAuthButtons next={next} />
         </FadeIn>
 
         <FadeIn direction="none" delay={0.15} className="my-6 flex items-center gap-3">
@@ -44,7 +52,7 @@ export default function SignupPage() {
         </FadeIn>
 
         <FadeIn delay={0.2}>
-          <SignupForm />
+          <SignupForm next={next} email={invitation?.email} />
         </FadeIn>
 
         <FadeIn direction="none" delay={0.25}>
@@ -66,7 +74,7 @@ export default function SignupPage() {
       <FadeIn direction="none" delay={0.3}>
         <p className="text-center text-sm text-muted-foreground">
           Already have an account?{" "}
-          <Link href="/login" className="font-medium text-foreground underline-offset-4 hover:underline">
+          <Link href={withNextPath("/login", next)} className="font-medium text-foreground underline-offset-4 hover:underline">
             Log in
           </Link>
         </p>

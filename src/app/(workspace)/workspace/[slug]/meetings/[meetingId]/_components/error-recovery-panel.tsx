@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   Info,
 } from "lucide-react";
+import { EditorsOnly } from "@/components/shared/editors-only";
 import { Button } from "@/components/ui/button";
 import { siteConfig } from "@/config/site";
 import { motion, AnimatePresence } from "motion/react";
@@ -121,40 +122,42 @@ export function ErrorRecoveryPanel({
           </div>
 
           <div className="px-6 py-5 space-y-3 @4xl/page:py-6">
-            <Button
-              onClick={handleRetry}
-              disabled={isRetrying}
-              className="w-full gap-2"
-              size="lg"
-            >
-              {isRetrying ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" />
-                  Restarting Transcription...
-                </>
-              ) : (
-                <>
-                  <RotateCcw className="size-4" />
-                  Retry Transcription
-                </>
-              )}
-            </Button>
+            <EditorsOnly>
+              <Button
+                onClick={handleRetry}
+                disabled={isRetrying}
+                className="w-full gap-2"
+                size="lg"
+              >
+                {isRetrying ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" />
+                    Restarting Transcription...
+                  </>
+                ) : (
+                  <>
+                    <RotateCcw className="size-4" />
+                    Retry Transcription
+                  </>
+                )}
+              </Button>
 
-            <Button
-              variant="outline"
-              className="w-full gap-2"
-              size="lg"
-              onClick={() => {
-                window.dispatchEvent(
-                  new CustomEvent("open-upload-replacement", {
-                    detail: { meetingId },
-                  }),
-                );
-              }}
-            >
-              <Upload className="size-4" />
-              Upload Different Audio
-            </Button>
+              <Button
+                variant="outline"
+                className="w-full gap-2"
+                size="lg"
+                onClick={() => {
+                  window.dispatchEvent(
+                    new CustomEvent("open-upload-replacement", {
+                      detail: { meetingId },
+                    }),
+                  );
+                }}
+              >
+                <Upload className="size-4" />
+                Upload Different Audio
+              </Button>
+            </EditorsOnly>
 
             <AnimatePresence>
               {retryResult && (

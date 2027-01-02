@@ -6,8 +6,16 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { signUp } from "@/lib/auth-client";
+import { DEFAULT_PATH } from "@/lib/next-path";
 
-export function SignupForm() {
+interface SignupFormProps {
+  /** The page to open once the email address is confirmed. */
+  next: string;
+  /** Already known from an invitation. */
+  email?: string;
+}
+
+export function SignupForm({ next, email: knownEmail }: SignupFormProps) {
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,7 +35,7 @@ export function SignupForm() {
       password,
       name: `${firstName} ${lastName}`.trim(),
 
-      callbackURL: "/dashboard",
+      callbackURL: next,
     });
 
     if (authError) {
@@ -36,7 +44,7 @@ export function SignupForm() {
       return;
     }
 
-    window.location.href = `/verify-email?${new URLSearchParams({ email })}`;
+    window.location.href = `/verify-email?${new URLSearchParams({ email, ...(next !== DEFAULT_PATH && { next }) })}`;
   }
 
   return (
@@ -76,6 +84,7 @@ export function SignupForm() {
           type="email"
           placeholder="you@company.com"
           autoComplete="email"
+          defaultValue={knownEmail}
           required
           disabled={isPending}
         />

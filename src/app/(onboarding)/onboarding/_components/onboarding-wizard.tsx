@@ -144,8 +144,8 @@ export function OnboardingWizard() {
               )}
               {currentStep === "invite" && workspace && (
                 <StepInvite
-                  workspaceId={workspace.workspaceId}
-                  workspaceName={workspace.slug}
+                  workspaceSlug={workspace.slug}
+                  workspaceName={workspace.name}
                   onComplete={handleInviteComplete}
                   onSkip={handleInviteSkip}
                 />

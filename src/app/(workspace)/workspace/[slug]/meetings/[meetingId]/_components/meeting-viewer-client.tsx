@@ -231,7 +231,7 @@ export function MeetingViewerClient({
   }, [localChaptersJson]);
 
   const handleRegenerateChapters = async () => {
-    if (isRegeneratingChapters || isReadOnly) return;
+    if (isRegeneratingChapters || !canEdit) return;
     setIsRegeneratingChapters(true);
     try {
       const res = await regenerateMeetingChaptersAction(meeting.id, workspaceSlug);
@@ -630,7 +630,7 @@ export function MeetingViewerClient({
       const browserDuration = audioRef.current.duration;
       if (browserDuration && !isNaN(browserDuration) && browserDuration !== Infinity && browserDuration > 0) {
         setAudioDuration(browserDuration);
-        if (Math.abs((meeting.durationSeconds || 0) - browserDuration) > 15 && !isReadOnly) {
+        if (Math.abs((meeting.durationSeconds || 0) - browserDuration) > 15 && canEdit) {
           syncMeetingDurationAction(meeting.id, browserDuration, workspaceSlug).catch(console.error);
         }
       } else if (maxSegmentDuration > 0) {
@@ -861,7 +861,7 @@ export function MeetingViewerClient({
                   : "Topic navigation & breakdown across recording"}
               </p>
             </div>
-            {!isReadOnly && (
+            {canEdit && (
               <Button
                 variant="outline"
                 size="sm"
@@ -896,7 +896,7 @@ export function MeetingViewerClient({
               <p className="text-xs text-muted-foreground mt-1 max-w-xs leading-relaxed">
                 Generate AI chapters to navigate topic switches and jump directly to key discussions across the full timeline.
               </p>
-              {!isReadOnly && (
+              {canEdit && (
                 <Button
                   onClick={handleRegenerateChapters}
                   disabled={isRegeneratingChapters}
@@ -991,7 +991,7 @@ export function MeetingViewerClient({
           {!isReadOnly && (canEdit || minutesStatus !== "none") && (
             <MinutesLink href={`/workspace/${workspaceSlug}/meetings/${meeting.id}/mom`} status={minutesStatus} />
           )}
-          {!isReadOnly && (
+          {canEdit && (
             <div className="flex items-center gap-2">
               {meeting.summaryMarkdown && !meeting.summaryMarkdown.includes("Note") && (
                 <Button
@@ -1187,7 +1187,7 @@ export function MeetingViewerClient({
                 </div>
               )}
 
-              {!isReadOnly && (
+              {canEdit && (
                 <Button
                   onClick={handleRetranscribe}
                   disabled={isRetranscribing}
@@ -1206,7 +1206,7 @@ export function MeetingViewerClient({
                 </Button>
               )}
 
-              {!isReadOnly && (
+              {canEdit && (
                 <div className="relative order-2 lg:order-none">
                   <Button
                     onClick={() => setShowShareMenu(!showShareMenu)}
@@ -1528,7 +1528,7 @@ export function MeetingViewerClient({
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border/40 pb-1.5 mb-1.5">
                       <div className="flex min-w-0 items-center gap-2">
-                        {!isReadOnly && editingSpeakerId === seg.speakerId ? (
+                        {canEdit && editingSpeakerId === seg.speakerId ? (
                           <div className="flex items-center gap-1.5 mt-0.5">
                             <Input
                               className="h-7 text-xs bg-card px-2 py-1 max-w-[120px]"
@@ -1552,7 +1552,7 @@ export function MeetingViewerClient({
                         ) : (
                           <button
                             onDoubleClick={() => {
-                              if (!isReadOnly) {
+                              if (canEdit) {
                                 setEditingSpeakerId(seg.speakerId);
                                 setEditingSpeakerName(displayName);
                               }
@@ -1574,7 +1574,7 @@ export function MeetingViewerClient({
 
                       </div>
 
-                      {!isReadOnly && (
+                      {canEdit && (
                         <div
                           className={`items-center gap-1.5 transition-opacity max-lg:w-full max-lg:flex-wrap ${
                             tappedSegmentId === seg.id
@@ -1674,7 +1674,7 @@ export function MeetingViewerClient({
                     </div>
 
                     <div className="mt-1.5 text-sm text-foreground/90 leading-relaxed">
-                      {!isReadOnly && editingSegmentId === seg.id ? (
+                      {canEdit && editingSegmentId === seg.id ? (
                         <div className="flex flex-col gap-2 mt-2">
                           <textarea
                             className="text-sm bg-card p-3 resize-none w-full border border-input rounded-md"
@@ -1711,7 +1711,7 @@ export function MeetingViewerClient({
                       ) : (
                         <p
                           onDoubleClick={() => {
-                            if (!isReadOnly) {
+                            if (canEdit) {
                               setEditingSegmentId(seg.id);
                               setEditingSegmentText(seg.text);
                             }
@@ -1736,7 +1736,7 @@ export function MeetingViewerClient({
                             <span className="font-bold text-[10px] uppercase tracking-wider text-yellow-600 block mb-0.5">Sticky Note</span>
                             <p className="leading-relaxed select-text">{seg.noteText}</p>
                           </div>
-                          {!isReadOnly && (
+                          {canEdit && (
                             <div className="flex items-center gap-0.5 shrink-0 ml-1 opacity-0 group-hover/note:opacity-100 pointer-coarse:opacity-100 transition-opacity duration-150">
                               <button
                                 onClick={() => {
@@ -1760,7 +1760,7 @@ export function MeetingViewerClient({
                         </div>
                       )}
 
-                      {!isReadOnly && editingNoteSegmentId === seg.id && (
+                      {canEdit && editingNoteSegmentId === seg.id && (
                         <div className="mt-2.5 border border-border bg-card rounded-lg p-3 space-y-2">
                           <Label className="text-[10px] font-bold text-muted-foreground">Add annotation comment</Label>
                           <textarea

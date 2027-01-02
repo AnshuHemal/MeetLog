@@ -6,6 +6,7 @@ import { motion } from "motion/react";
 import { Menu } from "lucide-react";
 import { useMobileMenu } from "@/components/providers/mobile-menu-provider";
 import { useTextFieldFocused } from "@/hooks/use-text-field-focused";
+import { EditorsOnly } from "@/components/shared/editors-only";
 import { cn } from "@/lib/utils";
 import { getWorkspaceNav, isNavItemActive, type NavItem } from "./workspace-nav";
 
@@ -61,23 +62,25 @@ export function MobileTabBar({ workspaceSlug }: { workspaceSlug: string }) {
         {renderTab(nav.home)}
         {renderTab(nav.meetings)}
 
-        <Link
-          href={nav.upload.href}
-          aria-label="New recording"
-          aria-current={isNewActive ? "page" : undefined}
-          className="flex h-full flex-1 items-center justify-center"
-        >
-          <motion.span
-            whileTap={{ scale: 0.88 }}
-            transition={{ type: "spring", stiffness: 500, damping: 22 }}
-            className={cn(
-              "flex size-12 items-center justify-center rounded-2xl bg-linear-to-br from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-lg shadow-blue-600/30",
-              isNewActive && "ring-2 ring-primary/40 ring-offset-2 ring-offset-background",
-            )}
+        <EditorsOnly>
+          <Link
+            href={nav.upload.href}
+            aria-label="New recording"
+            aria-current={isNewActive ? "page" : undefined}
+            className="flex h-full flex-1 items-center justify-center"
           >
-            <nav.upload.icon className="size-6" />
-          </motion.span>
-        </Link>
+            <motion.span
+              whileTap={{ scale: 0.88 }}
+              transition={{ type: "spring", stiffness: 500, damping: 22 }}
+              className={cn(
+                "flex size-12 items-center justify-center rounded-2xl bg-linear-to-br from-indigo-600 via-blue-600 to-cyan-500 text-white shadow-lg shadow-blue-600/30",
+                isNewActive && "ring-2 ring-primary/40 ring-offset-2 ring-offset-background",
+              )}
+            >
+              <nav.upload.icon className="size-6" />
+            </motion.span>
+          </Link>
+        </EditorsOnly>
 
         {renderTab(nav.askAi)}
         <button

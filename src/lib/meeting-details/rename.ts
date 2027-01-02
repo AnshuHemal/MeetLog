@@ -1,5 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { isDefaultSpeakerName } from "@/lib/speaker-id";
+import { loadMemberFinder } from "@/lib/tasks/members";
 
 export interface NamedSpeaker {
   speakerId: string;
@@ -41,7 +42,7 @@ export function createNameFiller(speakers: { speakerId: string; oldName: string;
 export async function renameSpeakers(tx: Prisma.TransactionClient, meetingId: string, changes: NamedSpeaker[]): Promise<void> {
   const meeting = await tx.meeting.findUniqueOrThrow({
     where: { id: meetingId },
-    select: { summaryMarkdown: true, chaptersJson: true, speakerLabels: true, actionItems: true, minutes: { select: { points: true } } },
+    select: { workspaceId: true, summaryMarkdown: true, chaptersJson: true, speakerLabels: true, actionItems: true, minutes: { select: { points: true } } },
   });
   const newNames = new Map(changes.map(({ speakerId, name }) => [speakerId, name]));
   const speakers = meeting.speakerLabels.map(({ speakerId, displayName }) => ({
@@ -68,9 +69,11 @@ export async function renameSpeakers(tx: Prisma.TransactionClient, meetingId: st
   const renamed = new Map(speakers.filter(({ oldName, newName }) => oldName !== newName).map(({ oldName, newName }) => [oldName.toLowerCase(), newName]));
   for (const { newName } of speakers) renamed.delete(newName.toLowerCase()); // Somebody is still called that
   const fillName = (name: string | null) => name && (renamed.get(name.toLowerCase()) ?? fill(name));
+  const findMember = await loadMemberFinder(tx, { id: meeting.workspaceId });
   for (const { id, assigneeName, taskDescription } of meeting.actionItems) {
-    const data = { assigneeName: fillName(assigneeName), taskDescription: fill(taskDescription) };
-    if (data.assigneeName !== assigneeName || data.taskDescription !== taskDescription) await tx.actionItem.update({ where: { id }, data });
+    const newName = fillName(assigneeName);
+    const data = { assigneeName: newName, taskDescription: fill(taskDescription), ...(newName !== assigneeName && { assigneeMemberId: findMember(newName) }) };
+    if (newName !== assigneeName || data.taskDescription !== taskDescription) await tx.actionItem.update({ where: { id }, data });
   }
   for (const { id, ownerName, text } of meeting.minutes?.points ?? []) {
     const data = { ownerName: fillName(ownerName), text: fill(text) };

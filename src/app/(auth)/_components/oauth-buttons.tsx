@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { signIn } from "@/lib/auth-client";
 
-export function OAuthButtons() {
+export function OAuthButtons({ next }: { next: string }) {
   const [loadingProvider, setLoadingProvider] = useState<
     "google" | "github" | null
   >(null);
@@ -16,7 +16,7 @@ export function OAuthButtons() {
 
     const { data, error: authError } = await signIn.social({
       provider,
-      callbackURL: "/dashboard",
+      callbackURL: next,
     });
 
     if (authError) {

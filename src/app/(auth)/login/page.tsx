@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Suspense } from "react";
 import { Separator } from "@/components/ui/separator";
 import { siteConfig } from "@/config/site";
 import { LoginForm } from "./_components/login-form";
+import { InvitationNotice } from "../_components/invitation-notice";
 import { OAuthButtons } from "../_components/oauth-buttons";
 import { FadeIn } from "@/components/motion/fade-in";
+import { readNextPath, withNextPath } from "@/lib/next-path";
+import { findInvitationAt } from "@/lib/team/invitations";
 
 export const metadata: Metadata = {
   title: "Log in",
@@ -19,7 +21,10 @@ export const metadata: Metadata = {
   },
 };
 
-export default function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
+  const next = readNextPath((await searchParams).next);
+  const invitation = await findInvitationAt(next);
+
   return (
     <FadeIn className="flex flex-col gap-6">
 
@@ -34,8 +39,10 @@ export default function LoginPage() {
           </p>
         </FadeIn>
 
+        {invitation && <InvitationNotice invitation={invitation} />}
+
         <FadeIn delay={0.1}>
-          <OAuthButtons />
+          <OAuthButtons next={next} />
         </FadeIn>
 
         <FadeIn direction="none" delay={0.15} className="my-6 flex items-center gap-3">
@@ -45,9 +52,7 @@ export default function LoginPage() {
         </FadeIn>
 
         <FadeIn delay={0.2}>
-          <Suspense>
-            <LoginForm />
-          </Suspense>
+          <LoginForm next={next} email={invitation?.email} />
         </FadeIn>
 
       </div>
@@ -55,7 +60,7 @@ export default function LoginPage() {
       <FadeIn direction="none" delay={0.25}>
         <p className="text-center text-sm text-muted-foreground">
           Don&apos;t have an account?{" "}
-          <Link href="/signup" className="font-medium text-foreground underline-offset-4 hover:underline">
+          <Link href={withNextPath("/signup", next)} className="font-medium text-foreground underline-offset-4 hover:underline">
             Sign up free
           </Link>
         </p>

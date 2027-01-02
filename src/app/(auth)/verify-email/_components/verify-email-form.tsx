@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { Mail, RotateCcw, ShieldCheck, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { emailOtp } from "@/lib/auth-client";
+import { readNextPath, withNextPath } from "@/lib/next-path";
 import { FadeIn } from "@/components/motion/fade-in";
 import { cn } from "@/lib/utils";
 
@@ -16,6 +17,7 @@ const RESEND_COOLDOWN = 60;
 export function VerifyEmailForm() {
   const searchParams = useSearchParams();
   const email = searchParams.get("email") ?? "";
+  const next = readNextPath(searchParams.get("next"));
 
   const [otp, setOtp]               = useState<string[]>(Array(OTP_LENGTH).fill(""));
   const [status, setStatus]         = useState<"idle" | "loading" | "success" | "error">("idle");
@@ -108,8 +110,8 @@ export function VerifyEmailForm() {
 
     // The right code also signs the person in (autoSignInAfterVerification in lib/auth.ts).
     setStatus("success");
-    setTimeout(() => { window.location.href = "/dashboard"; }, 1000);
-  }, [email, status]);
+    setTimeout(() => { window.location.href = next; }, 1000);
+  }, [email, next, status]);
 
   async function handleResend() {
     if (resendCooldown > 0 || isResending) return;
@@ -322,7 +324,7 @@ export function VerifyEmailForm() {
         <p className="text-center text-sm text-muted-foreground">
           Wrong email?{" "}
           <Link
-            href="/signup"
+            href={withNextPath("/signup", next)}
             className="font-medium text-foreground underline-offset-4 hover:underline"
           >
             Go back

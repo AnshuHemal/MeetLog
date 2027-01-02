@@ -13,7 +13,7 @@ export default async function AuthLayout({
   if (session) redirect("/dashboard");
 
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center px-4 py-12">
+    <div className="relative flex min-h-screen flex-col items-center justify-center px-4 pb-12 pt-20 sm:py-12">
 
       <div
         aria-hidden

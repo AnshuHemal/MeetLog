@@ -7,7 +7,7 @@ export const MAX_DUE_TEXT_LENGTH = 60;
 /** What a person can change. */
 export interface TaskDetails {
   taskDescription: string;
-  /** A name, not an account: most people in a meeting have none. */
+  /** A name, because most people in a meeting have no account. The name of a member is connected to theirs. */
   assigneeName: string | null;
   /** A calendar day such as "2027-01-05". It is the same day everywhere in the world. */
   dueDate: string | null;
@@ -22,6 +22,8 @@ export interface Task extends TaskDetails {
   meetingId: string;
   /** The moment in the recording where it was said, in seconds. */
   saidAt: number | null;
+  /** The person has an account in the workspace. */
+  isForMember: boolean;
   /** Nobody has changed it since the AI wrote it. */
   isFromAi: boolean;
   createdAt: string;

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { FileAudio, PlayCircle, AlertCircle, Loader2, List, LayoutGrid, Plus } from "lucide-react";
 import axios from "axios";
 import { LocalTime } from "@/components/shared/local-time";
+import { EditorsOnly } from "@/components/shared/editors-only";
 import { Button } from "@/components/ui/button";
 import { useViewMode } from "@/hooks/use-view-mode";
 
@@ -92,11 +93,13 @@ export function MeetingsList({ initialMeetings, workspaceSlug }: MeetingsListPro
         
         {meetings.length > 0 && (
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="sm" asChild className="sm:hidden h-8 text-xs">
-              <Link href={`/workspace/${workspaceSlug}/upload`}>
-                <Plus className="mr-1 size-3.5" /> Upload
-              </Link>
-            </Button>
+            <EditorsOnly>
+              <Button variant="ghost" size="sm" asChild className="sm:hidden h-8 text-xs">
+                <Link href={`/workspace/${workspaceSlug}/upload`}>
+                  <Plus className="mr-1 size-3.5" /> Upload
+                </Link>
+              </Button>
+            </EditorsOnly>
 
             <div className="flex items-center gap-1 border-l border-border pl-2 sm:border-0 sm:pl-0">
               <Button
@@ -131,11 +134,13 @@ export function MeetingsList({ initialMeetings, workspaceSlug }: MeetingsListPro
           <p className="mt-1 text-sm text-muted-foreground max-w-sm">
             Get started by uploading your first meeting audio file. We'll transcribe it with speaker labels and summarize it.
           </p>
-          <Button asChild className="mt-6">
-            <Link href={`/workspace/${workspaceSlug}/upload`}>
-              <Plus className="mr-2 size-4" /> Upload Meeting
-            </Link>
-          </Button>
+          <EditorsOnly>
+            <Button asChild className="mt-6">
+              <Link href={`/workspace/${workspaceSlug}/upload`}>
+                <Plus className="mr-2 size-4" /> Upload Meeting
+              </Link>
+            </Button>
+          </EditorsOnly>
         </div>
       ) : viewMode === "list" ? (
         <div className="grid gap-4">

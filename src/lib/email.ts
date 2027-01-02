@@ -63,19 +63,18 @@ interface SendInviteEmailOptions {
   to: string;
   inviterName: string;
   workspaceName: string;
+  /** What the person will be able to do, such as "Can add and edit meetings and tasks". It follows the word "You". */
+  roleAbout: string;
   inviteUrl: string;
+  /** How long the link works. */
+  days: number;
 }
 
-export async function sendInviteEmail({
-  to,
-  inviterName,
-  workspaceName,
-  inviteUrl,
-}: SendInviteEmailOptions) {
+export async function sendInviteEmail({ to, inviterName, workspaceName, ...details }: SendInviteEmailOptions) {
   await sendEmail({
     to,
     subject: `${inviterName} invited you to ${workspaceName} on ${siteConfig.name}`,
-    html: buildInviteEmailHTML({ inviterName: escapeHtml(inviterName), workspaceName: escapeHtml(workspaceName), inviteUrl }),
+    html: buildInviteEmailHTML({ to: escapeHtml(to), inviterName: escapeHtml(inviterName), workspaceName: escapeHtml(workspaceName), ...details }),
   });
 }
 
@@ -149,34 +148,26 @@ function buildOTPEmailHTML({
   });
 }
 
-function buildInviteEmailHTML({
-  inviterName,
-  workspaceName,
-  inviteUrl,
-}: {
-  inviterName: string;
-  workspaceName: string;
-  inviteUrl: string;
-}): string {
+function buildInviteEmailHTML({ to, inviterName, workspaceName, roleAbout, inviteUrl, days }: SendInviteEmailOptions): string {
   return buildEmail({
     title: `You're invited to ${workspaceName}`,
     body: `
-            <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#18181b;">You've been invited!</h1>
+            <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#18181b;">You're invited to ${workspaceName}</h1>
             <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:#71717a;">
               <strong style="color:#18181b;">${inviterName}</strong> has invited you to join
-              <strong style="color:#18181b;">${workspaceName}</strong> on ${siteConfig.name}.
+              <strong style="color:#18181b;">${workspaceName}</strong> on ${siteConfig.name}, where the team keeps its meetings with transcripts, minutes and tasks. You ${roleAbout.charAt(0).toLowerCase() + roleAbout.slice(1)}.
             </p>
             <table cellpadding="0" cellspacing="0" style="margin:0 0 28px;">
               <tr>
                 <td style="border-radius:10px;background:#18181b;">
                   <a href="${inviteUrl}"
                      style="display:inline-block;padding:14px 28px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:10px;">
-                    Accept invitation →
+                    Open invitation
                   </a>
                 </td>
               </tr>
             </table>
-            <p style="margin:0 0 8px;font-size:13px;color:#a1a1aa;">This invitation expires in <strong style="color:#71717a;">7 days</strong>.</p>
+            <p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#a1a1aa;">It works for <strong style="color:#71717a;">${to}</strong> only, and for <strong style="color:#71717a;">${days} days</strong>.</p>
             <p style="margin:0;font-size:13px;color:#a1a1aa;">If you weren't expecting this, you can safely ignore it.</p>
     `,
   });

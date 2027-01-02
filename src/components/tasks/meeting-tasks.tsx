@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Pencil, Plus } from "lucide-react";
+import { Pencil, Plus, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { useWorkspaceSafe } from "@/components/providers/workspace-provider";
 import { Button } from "@/components/ui/button";
@@ -84,7 +84,10 @@ export function MeetingTasks({ meetingId, tasks, onChange, attendeeNames, isRead
                   {(task.assigneeName || task.dueDate || task.dueText) && (
                     <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
                       {task.assigneeName && (
-                        <span className="max-w-full truncate rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-xs font-medium text-foreground">{task.assigneeName}</span>
+                        <span title={task.isForMember ? "Member of this workspace" : undefined} className="inline-flex max-w-full items-center gap-1 rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-xs font-medium text-foreground">
+                          {task.isForMember && <UserRound aria-label="Member:" className="size-3 shrink-0 text-primary" />}
+                          <span className="truncate">{task.assigneeName}</span>
+                        </span>
                       )}
                       <DueDate task={task} />
                     </p>
@@ -107,6 +110,7 @@ export function MeetingTasks({ meetingId, tasks, onChange, attendeeNames, isRead
         task={openTask}
         meetingId={meetingId}
         people={people}
+        memberNames={members.map(({ name }) => name)}
         onSaved={(task) => put(task)}
         onDelete={(task) =>
           deleteTaskWithUndo(task, {

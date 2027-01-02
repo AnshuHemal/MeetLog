@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { authorizeMeeting, type AccessDenied } from "@/lib/access";
 import { prisma } from "@/lib/prisma";
+import { loadMemberFinder } from "@/lib/tasks/members";
 import { readTaskDetails, toTask } from "@/lib/tasks/server";
 import type { Task, TaskDetails } from "@/lib/tasks/types";
 
@@ -33,8 +34,9 @@ async function addTask(meetingId: string, details: TaskDetails, origin: { create
   const { taskDescription, ...others } = result.data;
   if (!taskDescription) return fail("Please write what has to be done.");
 
+  const findMember = await loadMemberFinder(prisma, { id: access.workspaceId });
   const row = await prisma.actionItem.create({
-    data: { ...others, taskDescription, meetingId: String(meetingId), ...origin, editedAt: new Date() },
+    data: { ...others, assigneeMemberId: findMember(others.assigneeName), taskDescription, meetingId: String(meetingId), ...origin, editedAt: new Date() },
   });
   await refreshPages(access.workspaceId);
   return { success: true, task: toTask(row) };
@@ -48,7 +50,12 @@ export async function updateTaskAction(taskId: string, changes: Partial<TaskDeta
   const result = readTaskDetails(changes);
   if ("error" in result) return fail(result.error);
 
-  const row = await prisma.actionItem.update({ where: { id: String(taskId) }, data: { ...result.data, editedAt: new Date() } });
+  // The same name stays with the same member, even if that person has changed theirs since
+  const { assigneeName } = result.data;
+  const isForAnother = assigneeName !== undefined && assigneeName !== access.assigneeName;
+  const assigneeMemberId = isForAnother ? (await loadMemberFinder(prisma, { id: access.workspaceId }))(assigneeName) : undefined;
+
+  const row = await prisma.actionItem.update({ where: { id: String(taskId) }, data: { ...result.data, assigneeMemberId, editedAt: new Date() } });
   await refreshPages(access.workspaceId);
   return { success: true, task: toTask(row) };
 }
@@ -63,10 +70,11 @@ export async function deleteTaskAction(taskId: string): Promise<{ success: true 
 }
 
 async function authorizeTask(taskId: string) {
-  const task = await prisma.actionItem.findUnique({ where: { id: String(taskId) }, select: { meetingId: true } });
+  const task = await prisma.actionItem.findUnique({ where: { id: String(taskId) }, select: { meetingId: true, assigneeName: true } });
   const access = await authorizeMeeting(task?.meetingId ?? "", "MEMBER");
   // Whoever may not see the task learns nothing about it.
-  return task || access.success ? access : fail("This task was not found. It may have been deleted.");
+  if (access.success) return { ...access, assigneeName: task?.assigneeName ?? null };
+  return task ? access : fail("This task was not found. It may have been deleted.");
 }
 
 /** Tasks are in their meeting and in Analytics. */

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { FadeIn, StaggerChildren } from "@/components/motion/fade-in";
+import { ReceivedInvitations } from "@/components/team/received-invitations";
+import { loadReceivedInvitations } from "@/lib/team/invitations";
 import { NewWorkspaceCard, WorkspaceCard } from "./_components/workspace-card";
 import { LayoutGrid } from "lucide-react";
 
@@ -10,17 +12,20 @@ export const metadata: Metadata = { title: `Choose a workspace` };
 export default async function DashboardPage() {
   const user = await requireUser();
 
-  const memberships = await prisma.workspaceMember.findMany({
-    where: { userId: user.id },
-    include: {
-      workspace: {
-        include: {
-          _count: { select: { members: true, meetings: true } },
+  const [memberships, invitations] = await Promise.all([
+    prisma.workspaceMember.findMany({
+      where: { userId: user.id },
+      include: {
+        workspace: {
+          include: {
+            _count: { select: { members: true, meetings: true } },
+          },
         },
       },
-    },
-    orderBy: { createdAt: "asc" },
-  });
+      orderBy: { createdAt: "asc" },
+    }),
+    loadReceivedInvitations(user),
+  ]);
 
   const workspaces = memberships.map((m) => ({
     id: m.workspace.id,
@@ -45,6 +50,8 @@ export default async function DashboardPage() {
           <p className="mt-1 text-muted-foreground">Choose a workspace to continue, or create a new one.</p>
         </div>
       </FadeIn>
+
+      <ReceivedInvitations invitations={invitations} />
 
       {/* As many columns as fit. Together they always fill the row. */}
       <StaggerChildren className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] items-stretch gap-4 sm:gap-6">

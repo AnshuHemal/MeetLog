@@ -15,6 +15,7 @@ import { cn, getInitials } from "@/lib/utils";
 import { usePwa } from "@/components/pwa/pwa-provider";
 import { NotificationSwitch } from "@/components/notifications/notification-switch";
 import { LogoutConfirmationModal } from "@/components/shared/logout-confirmation-modal";
+import { useCanEdit } from "@/hooks/use-can-edit";
 import { useState } from "react";
 import { getWorkspaceNav, isNavItemActive, type NavItem, type ShellUser } from "./workspace-nav";
 
@@ -29,8 +30,9 @@ export function WorkspaceSidebar({ workspace, userWorkspaces, user }: WorkspaceS
   const { canInstall, install } = usePwa();
   const [showLogoutModal, setShowLogoutModal] = useState(false);
 
+  const canEdit = useCanEdit();
   const nav = getWorkspaceNav(workspace.slug);
-  const mainItems = [nav.home, nav.upload, nav.meetings, nav.askAi, nav.analytics];
+  const mainItems = [nav.home, ...(canEdit ? [nav.upload] : []), nav.meetings, nav.askAi, nav.analytics];
   const settingsItems = [nav.settings, nav.vocabulary];
 
   const renderItem = (item: NavItem) => (

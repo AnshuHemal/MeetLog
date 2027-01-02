@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 /** Change this date together with the text. */
-const UPDATED_ON = "January 1, 2027";
+const UPDATED_ON = "January 2, 2027";
 
 const SERVICES = [
   { name: "Google Gemini", purpose: "Writes transcripts, summaries, minutes, chapters and tasks, and answers your questions", data: "Recordings, transcripts, questions, the words in your dictionary" },
@@ -82,7 +82,8 @@ const SECTIONS: LegalSection[] = [
     title: "Who can see your meetings",
     content: (
       <ul>
-        <li><strong>Your workspace:</strong> every member can open all of its meetings.</li>
+        <li><strong>Your workspace:</strong> every member can open all of its meetings, and sees the names and email addresses of the other members.</li>
+        <li><strong>People you invite:</strong> they get an email with your name and the name of the workspace. We keep their address until you cancel the invitation or delete the workspace.</li>
         <li><strong>People with a share link:</strong> if a member turns on Public Access for a meeting, anyone with the link can read and play it without signing in. Turning it off stops the link.</li>
         <li><strong>People you email the minutes to:</strong> they get them as a document that they can keep and pass on. We save their names and addresses, so that members of your workspace can see who got which version and do not have to enter them again.</li>
         <li><strong>Us:</strong> the people who run MeetLog can reach stored data when that is needed to keep the service working or to help you.</li>

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { getUser } from "@/lib/session";
+import { ROLE_RANK } from "@/lib/team/roles";
 import type { User } from "@/lib/auth";
 import type { Prisma } from "@/generated/prisma/client";
 import type { WorkspaceRole } from "@/generated/prisma/enums";
@@ -27,9 +28,6 @@ export interface WorkspaceAccess {
   workspaceId: string;
   role: WorkspaceRole;
 }
-
-/** VIEWER reads, MEMBER edits meetings and tasks, ADMIN and OWNER manage the workspace. */
-const ROLE_RANK: Record<WorkspaceRole, number> = { VIEWER: 0, MEMBER: 1, ADMIN: 2, OWNER: 3 };
 
 const denied = (error: string): AccessDenied => ({ success: false, error });
 

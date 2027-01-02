@@ -4,6 +4,7 @@ import Link from "next/link";
 import { motion } from "motion/react";
 import { ArrowRight, Sparkles, UploadCloud } from "lucide-react";
 import { FadeIn, StaggerChildren, fadeUpVariants } from "@/components/motion/fade-in";
+import { EditorsOnly } from "@/components/shared/editors-only";
 import { Button } from "@/components/ui/button";
 
 interface ChatWelcomeProps {
@@ -54,11 +55,13 @@ export function ChatWelcome({ workspaceSlug, meetingCount, latestMeetingTitle, o
         </StaggerChildren>
       ) : (
         <FadeIn delay={0.12} className="mt-6">
-          <Button asChild>
-            <Link href={`/workspace/${workspaceSlug}/upload`}>
-              <UploadCloud className="size-4" /> Upload a meeting
-            </Link>
-          </Button>
+          <EditorsOnly>
+            <Button asChild>
+              <Link href={`/workspace/${workspaceSlug}/upload`}>
+                <UploadCloud className="size-4" /> Upload a meeting
+              </Link>
+            </Button>
+          </EditorsOnly>
         </FadeIn>
       )}
     </div>

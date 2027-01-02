@@ -12,6 +12,7 @@ import {
   Clock,
   AudioLines,
 } from "lucide-react";
+import { EditorsOnly } from "@/components/shared/editors-only";
 import { Button } from "@/components/ui/button";
 import { motion } from "motion/react";
 import { toast } from "sonner";
@@ -167,45 +168,47 @@ export function CancelledMeetingView({
             </div>
 
             {/* Action Buttons */}
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 @4xl/page:grid-cols-1">
-                {/* Primary: Restart with Gemini */}
-                <Button
-                  type="button"
-                  onClick={handleRestart}
-                  disabled={isRestarting || isDeleting}
-                  className="w-full h-11 rounded-xl bg-primary text-primary-foreground font-bold shadow-md shadow-primary/20 hover:bg-primary/90 gap-2 cursor-pointer transition-all"
-                >
-                  {isRestarting ? (
-                    <>
-                      <Loader2 className="size-4 animate-spin" />
-                      <span>Restarting Pipeline...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="size-4" />
-                      <span>Restart Transcription</span>
-                    </>
-                  )}
-                </Button>
+            <EditorsOnly>
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 @4xl/page:grid-cols-1">
+                  {/* Primary: Restart with Gemini */}
+                  <Button
+                    type="button"
+                    onClick={handleRestart}
+                    disabled={isRestarting || isDeleting}
+                    className="w-full h-11 rounded-xl bg-primary text-primary-foreground font-bold shadow-md shadow-primary/20 hover:bg-primary/90 gap-2 cursor-pointer transition-all"
+                  >
+                    {isRestarting ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" />
+                        <span>Restarting Pipeline...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="size-4" />
+                        <span>Restart Transcription</span>
+                      </>
+                    )}
+                  </Button>
 
-                {/* Secondary: Delete Meeting */}
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setDeleteDialogOpen(true)}
-                  disabled={isRestarting || isDeleting}
-                  className="w-full h-11 rounded-xl border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive font-semibold gap-2 cursor-pointer transition-all"
-                >
-                  <Trash2 className="size-4" />
-                  <span>Delete Meeting</span>
-                </Button>
+                  {/* Secondary: Delete Meeting */}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setDeleteDialogOpen(true)}
+                    disabled={isRestarting || isDeleting}
+                    className="w-full h-11 rounded-xl border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive font-semibold gap-2 cursor-pointer transition-all"
+                  >
+                    <Trash2 className="size-4" />
+                    <span>Delete Meeting</span>
+                  </Button>
+                </div>
+
+                <p className="text-center text-[11px] text-muted-foreground">
+                  You can restart anytime. The uploaded audio file is safely retained until you delete it.
+                </p>
               </div>
-
-              <p className="text-center text-[11px] text-muted-foreground">
-                You can restart anytime. The uploaded audio file is safely retained until you delete it.
-              </p>
-            </div>
+            </EditorsOnly>
           </div>
         </div>
       </motion.div>

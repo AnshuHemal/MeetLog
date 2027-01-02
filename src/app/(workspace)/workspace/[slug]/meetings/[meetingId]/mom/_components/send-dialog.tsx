@@ -11,15 +11,14 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useSession } from "@/lib/auth-client";
+import { isEmailAddress, readAddresses } from "@/lib/email-address";
 import { loadAddressBookAction } from "@/lib/minutes/email/actions";
 import { getMessage, getSubject } from "@/lib/minutes/email/text";
 import {
-  isEmailAddress,
   MAX_MESSAGE_LENGTH,
   MAX_PDF_BYTES,
   MAX_RECIPIENTS,
   MAX_SUBJECT_LENGTH,
-  readAddresses,
   type AddressBook,
   type MinutesEmailInput,
   type Recipient,

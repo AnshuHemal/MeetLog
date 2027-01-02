@@ -1,4 +1,5 @@
 import { Packer } from "docx";
+import { returnToDailyLimit, takeFromDailyLimit, type PersonalLimit } from "@/lib/daily-email-limit";
 import { sendEmail } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
 import { getContent } from "../export/content";
@@ -7,11 +8,6 @@ import type { MinutesRecord } from "../record";
 import type { MinutesVersionInfo } from "../types";
 import type { AddressBook, MinutesEmailInput, Recipient, SentEmail } from "./types";
 
-/**
- * Brevo's free plan has 300 emails a day, which sign-in codes need too. Each address counts as one.
- * The limit for a person also keeps somebody who just signed up from sending spam in our name.
- */
-const EMAILS_A_DAY = 200;
 const EMAILS_A_DAY_PER_PERSON = 50;
 
 const MAX_SUGGESTIONS = 12;
@@ -51,26 +47,11 @@ export async function loadAddressBook(workspaceId: string, { attendees }: Minute
   return { attendees: people, others };
 }
 
-/** Counts first and gives back what was too much, so that two requests at once cannot both get the last ones. */
-async function takeFromLimit(userId: string, amount: number): Promise<string | null> {
-  const day = new Date(new Date().toISOString().slice(0, 10));
-  const limits = [
-    { key: `user:${userId}`, max: EMAILS_A_DAY_PER_PERSON, problem: `You can send a MOM to ${EMAILS_A_DAY_PER_PERSON} addresses a day. Please try again tomorrow, or download it.` },
-    { key: "all", max: EMAILS_A_DAY, problem: "No more emails can be sent today. Please try again tomorrow, or download the MOM." },
-  ];
-  const counts = await prisma.$transaction([
-    ...limits.map(({ key }) => prisma.dailyEmailCount.upsert({ where: { key_day: { key, day } }, create: { key, day, count: amount }, update: { count: { increment: amount } } })),
-    prisma.dailyEmailCount.deleteMany({ where: { day: { lt: day } } }),
-  ]);
-  const exceeded = limits.find(({ max }, index) => (counts[index] as { count: number }).count > max);
-  if (!exceeded) return null;
-  await returnToLimit(userId, amount);
-  return exceeded.problem;
-}
-
-async function returnToLimit(userId: string, amount: number): Promise<void> {
-  await prisma.dailyEmailCount.updateMany({ where: { key: { in: [`user:${userId}`, "all"] } }, data: { count: { decrement: amount } } });
-}
+const getLimit = (userId: string): PersonalLimit => ({
+  key: `user:${userId}`,
+  max: EMAILS_A_DAY_PER_PERSON,
+  problem: `You can send a MOM to ${EMAILS_A_DAY_PER_PERSON} addresses a day. Please try again tomorrow, or download it.`,
+});
 
 interface EmailJob {
   input: MinutesEmailInput;
@@ -99,7 +80,7 @@ export async function sendMinutes({ input, pdf, versionId, version, record, send
     await prisma.minutesEmail.deleteMany({ where: { id } });
     return { problem };
   };
-  const limitProblem = await takeFromLimit(sender.id, amount);
+  const limitProblem = await takeFromDailyLimit(getLimit(sender.id), amount);
   if (limitProblem) return giveUp(limitProblem);
 
   let refused: string[];
@@ -118,7 +99,7 @@ export async function sendMinutes({ input, pdf, versionId, version, record, send
     });
   } catch (error) {
     console.error("[MINUTES EMAIL] Could not be sent:", error instanceof Error ? error.message : error);
-    await returnToLimit(sender.id, amount);
+    await returnToDailyLimit(getLimit(sender.id), amount);
     return giveUp("The email could not be sent. Please check the addresses and try again in a few minutes.");
   }
 

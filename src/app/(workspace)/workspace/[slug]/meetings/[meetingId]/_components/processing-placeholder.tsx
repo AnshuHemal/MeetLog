@@ -6,6 +6,7 @@ import { Loader2, RefreshCw, AudioLines, Clock, CheckCircle2, Terminal, ArrowRig
 import axios from "axios";
 import { toast } from "sonner";
 import { NotifyWhenReady } from "@/components/notifications/notify-when-ready";
+import { EditorsOnly } from "@/components/shared/editors-only";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -432,16 +433,18 @@ export function ProcessingPlaceholder({
         </p>
 
         <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto justify-end">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setCancelDialogOpen(true)}
-            disabled={isCompleted || isCancelling}
-            className="h-9 px-3.5 rounded-xl border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive text-xs font-bold gap-1.5 shadow-2xs cursor-pointer transition-all"
-          >
-            <Ban className="size-3.5" />
-            <span>Cancel Transcription</span>
-          </Button>
+          <EditorsOnly>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setCancelDialogOpen(true)}
+              disabled={isCompleted || isCancelling}
+              className="h-9 px-3.5 rounded-xl border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive text-xs font-bold gap-1.5 shadow-2xs cursor-pointer transition-all"
+            >
+              <Ban className="size-3.5" />
+              <span>Cancel Transcription</span>
+            </Button>
+          </EditorsOnly>
 
           <button
             onClick={() => router.push(`/workspace/${workspaceSlug}`)}

@@ -112,6 +112,8 @@ model WorkspaceMember {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  tasks     ActionItem[]
+
   @@unique([workspaceId, userId])
   @@map("workspace_members")
 }
@@ -221,6 +223,8 @@ model ActionItem {
   meetingId      String
   taskDescription String          @db.Text
   assigneeName   String?          // Dynamic name of the speaker assigned
+  /// The member with this name. Null for everybody who has no account in the workspace.
+  assigneeMemberId String?
   status         ActionItemStatus @default(PENDING)
   priority       ActionItemPriority @default(MEDIUM)
   dueDate        DateTime?        // A calendar day, saved as midnight UTC
@@ -235,7 +239,9 @@ model ActionItem {
   updatedAt      DateTime         @updatedAt
 
   meeting        Meeting          @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  assigneeMember WorkspaceMember? @relation(fields: [assigneeMemberId], references: [id], onDelete: SetNull)
 
+  @@index([assigneeMemberId])
   @@map("action_items")
 }
 

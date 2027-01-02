@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,10 +8,14 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { signIn } from "@/lib/auth-client";
 
-export function LoginForm() {
-  const searchParams = useSearchParams();
-  const next = searchParams.get("next") ?? "/dashboard";
+interface LoginFormProps {
+  /** The page to open afterwards. */
+  next: string;
+  /** Already known from an invitation. */
+  email?: string;
+}
 
+export function LoginForm({ next, email: knownEmail }: LoginFormProps) {
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,6 +53,7 @@ export function LoginForm() {
           type="email"
           placeholder="you@example.com"
           autoComplete="email"
+          defaultValue={knownEmail}
           required
           disabled={isPending}
         />

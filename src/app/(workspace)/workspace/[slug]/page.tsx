@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { FadeIn } from "@/components/motion/fade-in";
 import { WorkspaceTopbar } from "./_components/workspace-topbar";
+import { EditorsOnly } from "@/components/shared/editors-only";
 import { Button } from "@/components/ui/button";
 import { MeetingsList } from "./_components/meetings-list";
 import { InstallSuggestion } from "@/components/pwa/install-suggestion";
@@ -96,11 +97,13 @@ export default async function WorkspacePage({ params }: WorkspacePageProps) {
               <span className="font-medium text-foreground">{workspace.name}</span>.
             </p>
           </div>
-          <Button asChild className="hidden sm:flex">
-            <Link href={`/workspace/${slug}/upload`}>
-              <Plus className="mr-2 size-4" /> Upload Recording
-            </Link>
-          </Button>
+          <EditorsOnly>
+            <Button asChild className="hidden sm:flex">
+              <Link href={`/workspace/${slug}/upload`}>
+                <Plus className="mr-2 size-4" /> Upload Recording
+              </Link>
+            </Button>
+          </EditorsOnly>
         </FadeIn>
 
         <FadeIn delay={0.05} className="mb-6 sm:mb-8">
