@@ -15,6 +15,29 @@ export interface Speaker extends Person {
   speakerId: string;
 }
 
+/** Somebody the workspace already knows. */
+export interface KnownPerson extends Person {
+  isMember: boolean;
+}
+
+/** A moment at which somebody can be heard well. */
+export interface VoiceSample {
+  seconds: number;
+  text: string;
+  /** How many lines of the transcript are theirs. */
+  lines: number;
+}
+
+/** What the AI heard. Somebody still has to say that it is right. */
+export interface NameSuggestion {
+  speakerId: string;
+  name: string;
+  /** The line in which the name was said. */
+  seconds: number;
+  time: string;
+  text: string;
+}
+
 /** What a protocol says at the top: when it was and who was there. */
 export interface MeetingDetails {
   /** The start, as an ISO date. Null while nobody has said so. */

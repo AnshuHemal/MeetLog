@@ -1,22 +1,20 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { Loader2, Play, Plus, X } from "lucide-react";
+import { Loader2, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { loadKnownPeopleAction, saveMeetingDetailsAction } from "@/lib/meeting-details/actions";
 import { formatMeetingTime, fromLocalInput, toLocalInput } from "@/lib/meeting-details/format";
-import { MAX_MODE_LENGTH, MAX_OTHERS, MAX_PERSON_LENGTH, MODES, type MeetingDetails, type Person } from "@/lib/meeting-details/types";
-import { isDefaultSpeakerName } from "@/lib/speaker-id";
+import type { SpeakerMerge } from "@/lib/meeting-details/merge";
+import { MAX_MODE_LENGTH, MAX_OTHERS, MODES, type KnownPerson, type MeetingDetails, type VoiceSample } from "@/lib/meeting-details/types";
 import type { Task } from "@/lib/tasks/types";
+import { pluralize } from "@/lib/utils";
 import { HeldAtField } from "./held-at-field";
-
-/** A moment at which somebody can be heard well. */
-export interface VoiceSample {
-  seconds: number;
-  text: string;
-}
+import { PersonLine, toPerson, type PersonDraft } from "./person-line";
+import { toDrafts, toMerges, toSpeakers } from "./speaker-drafts";
+import { SpeakerFields } from "./speaker-fields";
 
 interface MeetingDetailsDialogProps {
   isOpen: boolean;
@@ -26,7 +24,8 @@ interface MeetingDetailsDialogProps {
   details: MeetingDetails;
   samples: Record<string, VoiceSample>;
   onPlay: (seconds: number) => void;
-  onSaved: (details: MeetingDetails, tasks: Task[]) => void;
+  /** With the voices that were put together. Their lines belong to the speaker who stays. */
+  onSaved: (details: MeetingDetails, tasks: Task[], merges: SpeakerMerge[]) => void;
 }
 
 /** When the meeting was and who was there. A voice can be played to find out whose it is. */
@@ -53,24 +52,13 @@ export function MeetingDetailsDialog({ isOpen, onOpenChange, ...form }: MeetingD
   );
 }
 
-interface Line {
-  key: string;
-  name: string;
-  company: string;
-}
-
-const toLine = (person: Person, key: string): Line => ({ key, name: person.name, company: person.company ?? "" });
-const toPerson = ({ name, company }: Line): Person => ({ name, company: company || null });
-
 function DetailsForm({ meetingId, durationSeconds, details, samples, onPlay, onSaved, onClose }: Omit<MeetingDetailsDialogProps, "isOpen" | "onOpenChange"> & { onClose: () => void }) {
   const id = useId();
   const [heldAt, setHeldAt] = useState(details.heldAt ? toLocalInput(details.heldAt) : "");
   const [mode, setMode] = useState(details.mode ?? "");
-  const [speakers, setSpeakers] = useState(() =>
-    details.speakers.map((speaker) => ({ ...toLine(speaker, speaker.speakerId), name: isDefaultSpeakerName(speaker.name) ? "" : speaker.name, oldName: speaker.name })),
-  );
-  const [others, setOthers] = useState(() => details.others.map((person, index) => toLine(person, `saved-${index}`)));
-  const [known, setKnown] = useState<Person[]>([]);
+  const [speakers, setSpeakers] = useState(() => toDrafts(details.speakers, samples));
+  const [others, setOthers] = useState(() => details.others.map(({ name, company }, index) => ({ key: `saved-${index}`, name, company: company ?? "" })));
+  const [known, setKnown] = useState<KnownPerson[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -83,11 +71,13 @@ function DetailsForm({ meetingId, durationSeconds, details, samples, onPlay, onS
   }, [meetingId]);
 
   /** Somebody the workspace already knows brings their company along. */
-  function change<T extends Line>(line: T, changes: Partial<Line>): T {
-    const changed = { ...line, ...changes };
-    const company = changes.name !== undefined && !line.company && known.find(({ name }) => name === changes.name)?.company;
+  function fillIn<T extends PersonDraft>(person: T, changes: Partial<PersonDraft>): T {
+    const changed = { ...person, ...changes };
+    const company = changes.name !== undefined && !person.company && known.find(({ name }) => name === changes.name)?.company;
     return company ? { ...changed, company } : changed;
   }
+
+  const merges = toMerges(speakers);
 
   async function save() {
     setIsSaving(true);
@@ -95,12 +85,13 @@ function DetailsForm({ meetingId, durationSeconds, details, samples, onPlay, onS
     const result = await saveMeetingDetailsAction(meetingId, {
       heldAt: fromLocalInput(heldAt),
       mode,
-      speakers: speakers.map((speaker) => ({ ...toPerson(speaker), speakerId: speaker.key })),
+      speakers: toSpeakers(speakers),
       others: others.map(toPerson),
+      merges,
     }).catch(() => null);
     setIsSaving(false);
     if (!result?.success) return setError(result?.error ?? "This could not be saved. Please check your connection and try again.");
-    onSaved(result.details, result.tasks);
+    onSaved(result.details, result.tasks, merges);
     onClose();
   }
 
@@ -116,7 +107,7 @@ function DetailsForm({ meetingId, durationSeconds, details, samples, onPlay, onS
       }}
       className="min-w-0 space-y-6"
     >
-      <datalist id={lists.people}>{known.map(({ name }) => <option key={name} value={name} />)}</datalist>
+      <datalist id={lists.people}>{known.map(({ name, isMember }) => <option key={name} value={name} label={isMember ? "Member of this workspace" : undefined} />)}</datalist>
       <datalist id={lists.companies}>{companies.map((company) => <option key={company} value={company} />)}</datalist>
 
       <HeldAtField
@@ -133,42 +124,19 @@ function DetailsForm({ meetingId, durationSeconds, details, samples, onPlay, onS
         <datalist id={`${id}-modes`}>{MODES.map((name) => <option key={name} value={name} />)}</datalist>
       </div>
 
-      {speakers.length > 0 && (
-        <fieldset className="min-w-0 space-y-3">
-          <legend className="text-sm font-semibold text-foreground">Who spoke</legend>
-          {speakers.map((speaker) => {
-            const sample = samples[speaker.key];
-            return (
-              <PersonLine
-                key={speaker.key}
-                line={speaker}
-                label={speaker.oldName}
-                placeholder={`${speaker.oldName}: who is this?`}
-                lists={lists}
-                note={sample && `“${sample.text}”`}
-                onChange={(changes) => setSpeakers((all) => all.map((other) => (other.key === speaker.key ? change(other, changes) : other)))}
-                before={
-                  <Button type="button" variant="outline" size="icon" aria-label={`Play the voice of ${speaker.name || speaker.oldName}`} title="Play this voice" disabled={!sample} onClick={() => onPlay(sample.seconds)} className="size-11 rounded-full md:size-9">
-                    <Play className="size-3.5 fill-current" />
-                  </Button>
-                }
-              />
-            );
-          })}
-        </fieldset>
-      )}
+      {speakers.length > 0 && <SpeakerFields meetingId={meetingId} drafts={speakers} onChange={setSpeakers} fillIn={fillIn} samples={samples} lists={lists} onPlay={onPlay} />}
 
       <fieldset className="min-w-0 space-y-3">
         <legend className="text-sm font-semibold text-foreground">Also there, without speaking</legend>
         {others.map((person, index) => (
           <PersonLine
             key={person.key}
-            line={person}
+            person={person}
             label={`Person ${index + 1}`}
             placeholder="Name"
             lists={lists}
             autoFocus={person.key.startsWith("new")}
-            onChange={(changes) => setOthers((all) => all.map((other) => (other.key === person.key ? change(other, changes) : other)))}
+            onChange={(changes) => setOthers((all) => all.map((other) => (other.key === person.key ? fillIn(other, changes) : other)))}
             after={
               <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${person.name || "this person"}`} onClick={() => setOthers((all) => all.filter(({ key }) => key !== person.key))} className="size-11 text-muted-foreground md:size-9">
                 <X className="size-4" />
@@ -183,6 +151,7 @@ function DetailsForm({ meetingId, durationSeconds, details, samples, onPlay, onS
         )}
       </fieldset>
 
+      {merges.length > 0 && <p className="text-sm text-muted-foreground">After saving, {pluralize(merges.length, "voice")} that you put together cannot be separated again.</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose} className="h-10 md:h-9">Cancel</Button>
@@ -191,36 +160,5 @@ function DetailsForm({ meetingId, durationSeconds, details, samples, onPlay, onS
         </Button>
       </DialogFooter>
     </form>
-  );
-}
-
-interface PersonLineProps {
-  line: Line;
-  /** For screen readers, which do not see the placeholder of a filled field. */
-  label: string;
-  placeholder: string;
-  lists: { people: string; companies: string };
-  note?: string;
-  autoFocus?: boolean;
-  onChange: (changes: Partial<Line>) => void;
-  before?: React.ReactNode;
-  after?: React.ReactNode;
-}
-
-/** Name and company of one person. On phones, one below the other. */
-function PersonLine({ line, label, placeholder, lists, note, autoFocus, onChange, before, after }: PersonLineProps) {
-  const field = "h-11 text-base md:h-9 md:text-sm";
-  return (
-    <div className="flex items-start gap-2.5">
-      {before}
-      <div className="min-w-0 flex-1 space-y-1.5">
-        <div className="grid gap-2 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <Input aria-label={`${label}: name`} value={line.name} placeholder={placeholder} list={lists.people} maxLength={MAX_PERSON_LENGTH} autoComplete="off" autoFocus={autoFocus} onChange={(event) => onChange({ name: event.target.value })} className={field} />
-          <Input aria-label={`${label}: company`} value={line.company} placeholder="Company (optional)" list={lists.companies} maxLength={MAX_PERSON_LENGTH} autoComplete="off" onChange={(event) => onChange({ company: event.target.value })} className={field} />
-        </div>
-        {note && <p className="truncate text-xs text-muted-foreground">{note}</p>}
-      </div>
-      {after}
-    </div>
   );
 }

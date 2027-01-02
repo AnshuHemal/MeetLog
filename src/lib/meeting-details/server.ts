@@ -1,6 +1,7 @@
 import type { Meeting, MeetingAttendee, SpeakerLabel } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { MAX_MODE_LENGTH, MAX_OTHERS, MAX_PERSON_LENGTH, type MeetingDetails, type Person } from "./types";
+import { isDefaultSpeakerName } from "@/lib/speaker-id";
+import { MAX_MODE_LENGTH, MAX_OTHERS, MAX_PERSON_LENGTH, type KnownPerson, type MeetingDetails, type Person, type VoiceSample } from "./types";
 
 export const HELD_AT_ERROR = "Please check the date. A meeting with a recording cannot be in the future.";
 
@@ -54,12 +55,12 @@ export function readOthers(value: unknown, speakerNames: string[]): Person[] {
 }
 
 /** The longest line of everybody, to recognize a voice by. */
-export async function loadVoiceSamples(meetingId: string): Promise<Record<string, { seconds: number; text: string }>> {
-  const lines = await prisma.$queryRaw<{ speakerId: string; seconds: number; text: string }[]>`
-    SELECT DISTINCT ON ("speakerId") "speakerId", "startTime" AS seconds, text
+export async function loadVoiceSamples(meetingId: string): Promise<Record<string, VoiceSample>> {
+  const samples = await prisma.$queryRaw<({ speakerId: string } & VoiceSample)[]>`
+    SELECT DISTINCT ON ("speakerId") "speakerId", "startTime" AS seconds, text, (COUNT(*) OVER (PARTITION BY "speakerId"))::int AS lines
     FROM transcript_segments WHERE "meetingId" = ${meetingId}
     ORDER BY "speakerId", LENGTH(text) DESC, index`;
-  return Object.fromEntries(lines.map(({ speakerId, seconds, text }) => [speakerId, { seconds, text }]));
+  return Object.fromEntries(samples.map(({ speakerId, ...sample }) => [speakerId, sample]));
 }
 
 /** Turns speaker IDs into the names the AI should read and write. */
@@ -67,4 +68,27 @@ export async function loadSpeakerNames(meetingId: string): Promise<(speakerId: s
   const labels = await prisma.speakerLabel.findMany({ where: { meetingId }, select: { speakerId: true, displayName: true } });
   const names = new Map(labels.map(({ speakerId, displayName }) => [speakerId, displayName]));
   return (speakerId) => names.get(speakerId) ?? speakerId;
+}
+
+/** Everybody the workspace already knows. Its members come first, then the most frequent. */
+export async function loadKnownPeople(workspaceId: string): Promise<KnownPerson[]> {
+  const inWorkspace = { meeting: { workspaceId } };
+  const [speakers, others, members] = await Promise.all([
+    prisma.speakerLabel.groupBy({ by: ["displayName", "company"], where: inWorkspace, _count: true }),
+    prisma.meetingAttendee.groupBy({ by: ["name", "company"], where: inWorkspace, _count: true }),
+    prisma.workspaceMember.findMany({ where: { workspaceId }, select: { user: { select: { name: true } } } }),
+  ]);
+
+  const people = new Map<string, KnownPerson & { count: number }>();
+  const add = (name: string, company: string | null, count: number, isMember = false) => {
+    if (isDefaultSpeakerName(name)) return;
+    const known = people.get(name.toLowerCase());
+    people.set(name.toLowerCase(), { name: known?.name ?? name, company: known?.company ?? company, count: (known?.count ?? 0) + count, isMember: known?.isMember || isMember });
+  };
+  for (const { user } of members) add(user.name, null, 0, true); // First, because tasks are linked by the exact name of a member
+  for (const { displayName, company, _count } of speakers) add(displayName, company, _count);
+  for (const { name, company, _count } of others) add(name, company, _count);
+  return [...people.values()]
+    .sort((a, b) => Number(b.isMember) - Number(a.isMember) || b.count - a.count || a.name.localeCompare(b.name))
+    .map(({ name, company, isMember }) => ({ name, company, isMember }));
 }

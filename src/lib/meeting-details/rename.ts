@@ -18,13 +18,13 @@ const getNumber = (text: string) => Number(text.match(/\d+/)?.[0] ?? NaN);
  * Returns a function that puts new names into a text. It only touches placeholders: replacing a
  * real name could hit an ordinary word, such as "mark".
  */
-export function createNameFiller(speakers: { speakerId: string; oldName: string; newName: string }[]): (text: string) => string {
+export function createNameFiller(speakers: { speakerId: string; oldName: string; newName: string; isMerged?: boolean }[]): (text: string) => string {
   const byId = new Map<number, string>();
   const byName = new Map<number, string>();
   const idNumbers = speakers.map(({ speakerId }) => getNumber(speakerId));
 
-  speakers.forEach(({ oldName, newName }, index) => {
-    if (isDefaultSpeakerName(newName)) return;
+  speakers.forEach(({ oldName, newName, isMerged }, index) => {
+    if (isDefaultSpeakerName(newName) && !isMerged) return; // Once "Speaker 9" is part of "Speaker 4", nobody has the old number
     byId.set(idNumbers[index], newName);
     if (!isDefaultSpeakerName(oldName)) return;
     // "Speaker 2" can be the name of SPEAKER_01. Then it is not clear who was meant.
@@ -38,18 +38,19 @@ export function createNameFiller(speakers: { speakerId: string; oldName: string;
 
 /**
  * Names speakers, and carries the names on to the tasks, the summary, the chapters and the MOM.
+ * `merges` are voices of the same person, see readMerges: their lines go to the one who stays.
  */
-export async function renameSpeakers(tx: Prisma.TransactionClient, meetingId: string, changes: NamedSpeaker[]): Promise<void> {
+export async function renameSpeakers(tx: Prisma.TransactionClient, meetingId: string, changes: NamedSpeaker[], merges: Map<string, string> = new Map()): Promise<void> {
   const meeting = await tx.meeting.findUniqueOrThrow({
     where: { id: meetingId },
     select: { workspaceId: true, summaryMarkdown: true, chaptersJson: true, speakerLabels: true, actionItems: true, minutes: { select: { points: true } } },
   });
   const newNames = new Map(changes.map(({ speakerId, name }) => [speakerId, name]));
-  const speakers = meeting.speakerLabels.map(({ speakerId, displayName }) => ({
-    speakerId,
-    oldName: displayName,
-    newName: newNames.get(speakerId) ?? displayName,
-  }));
+  const oldNames = new Map(meeting.speakerLabels.map(({ speakerId, displayName }) => [speakerId, displayName]));
+  const speakers = meeting.speakerLabels.map(({ speakerId, displayName }) => {
+    const personId = merges.get(speakerId) ?? speakerId;
+    return { speakerId, oldName: displayName, newName: newNames.get(personId) ?? oldNames.get(personId) ?? displayName, isMerged: personId !== speakerId };
+  });
 
   for (const { speakerId, name, company } of changes) {
     const label = meeting.speakerLabels.find((existing) => existing.speakerId === speakerId);
@@ -57,6 +58,15 @@ export async function renameSpeakers(tx: Prisma.TransactionClient, meetingId: st
     else if (label.displayName !== name || (company !== undefined && label.company !== company)) {
       await tx.speakerLabel.update({ where: { id: label.id }, data: { displayName: name, company } });
     }
+  }
+
+  if (merges.size > 0) {
+    const gone = [...merges.keys()];
+    for (const into of new Set(merges.values())) {
+      await tx.transcriptSegment.updateMany({ where: { meetingId, speakerId: { in: gone.filter((speakerId) => merges.get(speakerId) === into) } }, data: { speakerId: into } });
+    }
+    await tx.speakerLabel.deleteMany({ where: { meetingId, speakerId: { in: gone } } });
+    await tx.meeting.update({ where: { id: meetingId }, data: { numSpeakers: await tx.speakerLabel.count({ where: { meetingId } }) } });
   }
 
   const fill = createNameFiller(speakers);

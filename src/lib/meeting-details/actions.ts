@@ -2,22 +2,28 @@
 
 import { revalidatePath } from "next/cache";
 import { authorizeMeeting, type AccessDenied } from "@/lib/access";
+import { AiUnavailableError } from "@/lib/gemini-stream";
 import { prisma } from "@/lib/prisma";
 import { isDefaultSpeakerName } from "@/lib/speaker-id";
 import { taskOrder, toTask } from "@/lib/tasks/server";
 import type { Task } from "@/lib/tasks/types";
+import { readMerges, type SpeakerMerge } from "./merge";
 import { renameSpeakers } from "./rename";
-import { HELD_AT_ERROR, cleanName, detailsInclude, readHeldAt, readMode, readOthers, toMeetingDetails } from "./server";
-import type { MeetingDetails, Person } from "./types";
+import { HELD_AT_ERROR, cleanName, detailsInclude, loadKnownPeople, readHeldAt, readMode, readOthers, toMeetingDetails } from "./server";
+import { suggestNames } from "./suggest-names";
+import type { KnownPerson, MeetingDetails, NameSuggestion } from "./types";
 
 const TRANSACTION = { timeout: 20_000, maxWait: 10_000 };
 
 type SaveResult = { success: true; details: MeetingDetails; tasks: Task[] } | AccessDenied;
 
-/** Saves when the meeting was and who was there. A speaker without a name keeps the old one. */
+/**
+ * Saves when the meeting was and who was there. A speaker without a name keeps the old one.
+ * `merges` puts voices together that belong to one person, which cannot be undone.
+ */
 export async function saveMeetingDetailsAction(
   meetingId: string,
-  input: Pick<MeetingDetails, "heldAt" | "mode" | "speakers" | "others">,
+  input: Pick<MeetingDetails, "heldAt" | "mode" | "speakers" | "others"> & { merges?: SpeakerMerge[] },
 ): Promise<SaveResult> {
   const access = await authorizeMeeting(meetingId, "MEMBER");
   if (!access.success) return access;
@@ -27,9 +33,10 @@ export async function saveMeetingDetailsAction(
   if (heldAt === undefined) return { success: false, error: HELD_AT_ERROR };
 
   const labels = await prisma.speakerLabel.findMany({ where: { meetingId: id }, select: { speakerId: true, displayName: true } });
+  const merges = readMerges(input?.merges, labels.map(({ speakerId }) => speakerId));
   const entered = new Map((Array.isArray(input?.speakers) ? input.speakers : []).map((speaker) => [String(speaker?.speakerId), speaker]));
   const speakers = labels
-    .filter(({ speakerId }) => entered.has(speakerId))
+    .filter(({ speakerId }) => entered.has(speakerId) && !merges.has(speakerId))
     .map(({ speakerId, displayName }) => ({
       speakerId,
       name: cleanName(entered.get(speakerId)?.name) || displayName,
@@ -39,7 +46,7 @@ export async function saveMeetingDetailsAction(
 
   await prisma.$transaction(async (tx) => {
     await tx.meeting.update({ where: { id }, data: { heldAt, mode: readMode(input?.mode) } });
-    await renameSpeakers(tx, id, speakers);
+    await renameSpeakers(tx, id, speakers, merges);
     await tx.meetingAttendee.deleteMany({ where: { meetingId: id } });
     await tx.meetingAttendee.createMany({ data: others.map((person, position) => ({ ...person, meetingId: id, position })) });
   }, TRANSACTION);
@@ -73,26 +80,32 @@ async function finish(meetingId: string, workspaceId: string): Promise<SaveResul
   return { success: true, details: toMeetingDetails(meeting), tasks: meeting.actionItems.map(toTask) };
 }
 
-/** Everybody the workspace already knows, the most frequent first, to choose from while typing. */
-export async function loadKnownPeopleAction(meetingId: string): Promise<Person[]> {
+/** Everybody the workspace already knows, to choose from while typing. */
+export async function loadKnownPeopleAction(meetingId: string): Promise<KnownPerson[]> {
   const access = await authorizeMeeting(meetingId, "MEMBER");
-  if (!access.success) return [];
-  const inWorkspace = { meeting: { workspaceId: access.workspaceId } };
+  return access.success ? loadKnownPeople(access.workspaceId) : [];
+}
 
-  const [speakers, others, members] = await Promise.all([
-    prisma.speakerLabel.groupBy({ by: ["displayName", "company"], where: inWorkspace, _count: true }),
-    prisma.meetingAttendee.groupBy({ by: ["name", "company"], where: inWorkspace, _count: true }),
-    prisma.workspaceMember.findMany({ where: { workspaceId: access.workspaceId }, select: { user: { select: { name: true } } } }),
+/** Asks the AI who the speakers without a name are. Nothing is saved: a person has to agree first. */
+export async function suggestSpeakerNamesAction(meetingId: string): Promise<{ success: true; suggestions: NameSuggestion[] } | AccessDenied> {
+  const access = await authorizeMeeting(meetingId, "MEMBER");
+  if (!access.success) return access;
+
+  const [meeting, known] = await Promise.all([
+    prisma.meeting.findUniqueOrThrow({
+      where: { id: String(meetingId) },
+      select: { heldAt: true, mode: true, createdAt: true, ...detailsInclude, segments: { orderBy: { index: "asc" }, select: { speakerId: true, startTime: true, text: true } } },
+    }),
+    loadKnownPeople(access.workspaceId),
   ]);
+  const { speakers, others } = toMeetingDetails(meeting);
+  if (!speakers.some(({ name }) => isDefaultSpeakerName(name))) return { success: true, suggestions: [] };
 
-  const people = new Map<string, Person & { count: number }>();
-  const add = (name: string, company: string | null, count: number) => {
-    if (isDefaultSpeakerName(name)) return;
-    const known = people.get(name.toLowerCase());
-    people.set(name.toLowerCase(), { name: known?.name ?? name, company: known?.company ?? company, count: (known?.count ?? 0) + count });
-  };
-  for (const { displayName, company, _count } of speakers) add(displayName, company, _count);
-  for (const { name, company, _count } of others) add(name, company, _count);
-  for (const { user } of members) add(user.name, null, 0);
-  return [...people.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).map(({ name, company }) => ({ name, company }));
+  try {
+    const knownNames = [...new Set([...others, ...known].map(({ name }) => name))];
+    return { success: true, suggestions: await suggestNames({ speakers, lines: meeting.segments, knownNames }) };
+  } catch (error) {
+    console.error("[SPEAKERS] No suggestions:", error instanceof Error ? error.message : error);
+    return { success: false, error: error instanceof AiUnavailableError ? "The AI is very busy right now. Please try again in a minute." : "No names could be suggested. Please try again." };
+  }
 }

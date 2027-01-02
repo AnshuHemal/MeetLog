@@ -17,10 +17,11 @@ import { MeetingDetailsCard } from "@/components/meetings/meeting-details-card";
 import { MinutesLink, type MinutesStatus } from "@/components/meetings/minutes-link";
 import { getRecordingUrl } from "@/lib/recording-url";
 import { getYouTubeVideoId } from "@/lib/youtube";
-import { MeetingDetailsDialog, type VoiceSample } from "@/components/meetings/meeting-details-dialog";
+import { MeetingDetailsDialog } from "@/components/meetings/meeting-details-dialog";
 import { useCanEdit } from "@/hooks/use-can-edit";
 import { renameSpeakerAction } from "@/lib/meeting-details/actions";
-import { getAttendees, type MeetingDetails } from "@/lib/meeting-details/types";
+import type { SpeakerMerge } from "@/lib/meeting-details/merge";
+import { getAttendees, type MeetingDetails, type VoiceSample } from "@/lib/meeting-details/types";
 import type { Task } from "@/lib/tasks/types";
 import { RenameMeetingButton } from "@/components/meetings/rename-meeting-dialog";
 import { MeetingExportModal } from "@/components/meetings/meeting-export-modal";
@@ -30,6 +31,7 @@ import { VolumeControl, VolumeControlHandle } from "@/components/meetings/volume
 import { formatSecondsToTime, formatDurationHuman } from "@/lib/time-utils";
 import { INSIGHTS_PENDING_MESSAGE, INSIGHTS_TIMEOUT_MS } from "@/lib/insights-status";
 import { saveOrUndo } from "@/lib/save-or-undo";
+import { toast } from "sonner";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { useMediaSession } from "@/hooks/use-media-session";
 import ReactMarkdown from "react-markdown";
@@ -765,7 +767,9 @@ export function MeetingViewerClient({
   const voiceSamples = useMemo(() => {
     const samples: Record<string, VoiceSample> = {};
     for (const { speakerId, startTime, text } of segments) {
-      if (text.length > (samples[speakerId]?.text.length ?? 0)) samples[speakerId] = { seconds: startTime, text };
+      const sample = samples[speakerId];
+      const isLonger = text.length > (sample?.text.length ?? 0);
+      samples[speakerId] = { ...(sample && !isLonger ? sample : { seconds: startTime, text }), lines: (sample?.lines ?? 0) + 1 };
     }
     return samples;
   }, [segments]);
@@ -783,7 +787,11 @@ export function MeetingViewerClient({
     await saveOrUndo(
       async () => {
         const result = await renameSpeakerAction(meeting.id, speakerId, name);
-        if (result.success) showSavedDetails(result.details, result.tasks);
+        if (result.success) {
+          showSavedDetails(result.details, result.tasks);
+          const voices = result.details.speakers.filter((speaker) => speaker.name.toLowerCase() === name.toLowerCase()).length;
+          if (voices > 1) toast(`${voices} voices are called ${name} now.`, { action: { label: "Put together", onClick: () => setIsEditingDetails(true) } });
+        }
         return result;
       },
       () => setDetails(details)
@@ -791,9 +799,13 @@ export function MeetingViewerClient({
   };
 
   /** A new name is also in the tasks. */
-  const showSavedDetails = (savedDetails: MeetingDetails, tasks: Task[]) => {
+  const showSavedDetails = (savedDetails: MeetingDetails, tasks: Task[], merges: SpeakerMerge[] = []) => {
     setDetails(savedDetails);
     setActionItems(tasks);
+    if (merges.length === 0) return;
+    const owners = new Map(merges.map(({ speakerId, into }) => [speakerId, into]));
+    setSegments((prev) => prev.map((seg) => ({ ...seg, speakerId: owners.get(seg.speakerId) ?? seg.speakerId })));
+    setSelectedSpeakers((prev) => prev.filter((id) => !owners.has(id)));
   };
 
   const handleEditSegment = async (segmentId: string) => {

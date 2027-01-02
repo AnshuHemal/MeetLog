@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { MeetingDetailsDialog, type VoiceSample } from "@/components/meetings/meeting-details-dialog";
-import type { MeetingDetails } from "@/lib/meeting-details/types";
+import { MeetingDetailsDialog } from "@/components/meetings/meeting-details-dialog";
+import type { MeetingDetails, VoiceSample } from "@/lib/meeting-details/types";
 import { isDraftRunningAction } from "@/lib/minutes/actions";
 import type { SentEmail } from "@/lib/minutes/email/types";
 import type { MinutesRecord } from "@/lib/minutes/record";
