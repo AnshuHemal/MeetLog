@@ -1,6 +1,6 @@
 import { Packer } from "docx";
 import { returnToDailyLimit, takeFromDailyLimit, type PersonalLimit } from "@/lib/daily-email-limit";
-import { sendEmail } from "@/lib/email";
+import { EmailLimitError, sendEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { getContent } from "../export/content";
 import { createWord } from "../export/word";
@@ -80,13 +80,15 @@ export async function sendMinutes({ input, pdf, versionId, version, record, send
     await prisma.minutesEmail.deleteMany({ where: { id } });
     return { problem };
   };
-  const limitProblem = await takeFromDailyLimit(getLimit(sender.id), amount);
+  const emails = { share: "messages" as const, personal: [getLimit(sender.id)], amount };
+  const limitProblem = await takeFromDailyLimit(emails);
   if (limitProblem) return giveUp(limitProblem);
 
   let refused: string[];
   try {
     const content = getContent(record, version);
     refused = await sendEmail({
+      kind: "minutes",
       to: recipients.map(({ email }) => email),
       bcc,
       subject,
@@ -99,8 +101,8 @@ export async function sendMinutes({ input, pdf, versionId, version, record, send
     });
   } catch (error) {
     console.error("[MINUTES EMAIL] Could not be sent:", error instanceof Error ? error.message : error);
-    await returnToDailyLimit(getLimit(sender.id), amount);
-    return giveUp("The email could not be sent. Please check the addresses and try again in a few minutes.");
+    await returnToDailyLimit(emails);
+    return giveUp(error instanceof EmailLimitError ? error.message : "The email could not be sent. Please check the addresses and try again in a few minutes.");
   }
 
   // It is out now, whatever happens here

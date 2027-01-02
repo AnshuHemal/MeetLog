@@ -105,7 +105,7 @@ export function VerifyOtpForm() {
     setIsResending(false);
 
     if (error) {
-      setErrorMsg("Failed to resend code. Please try again.");
+      setErrorMsg(error.message ?? "Failed to resend code. Please try again.");
       return;
     }
 

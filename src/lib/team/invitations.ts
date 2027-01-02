@@ -3,6 +3,7 @@ import { siteConfig } from "@/config/site";
 import type { WorkspaceRole } from "@/generated/prisma/enums";
 import { returnToDailyLimit, takeFromDailyLimit } from "@/lib/daily-email-limit";
 import { sendInviteEmail } from "@/lib/email";
+import { EmailLimitError } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { linkTasksToMembers } from "@/lib/tasks/members";
 import { getRole } from "./roles";
@@ -33,7 +34,8 @@ interface InvitationEmail {
  */
 export async function sendInvitation({ email, role, workspace, inviter }: InvitationEmail): Promise<string | null> {
   const limit = { key: `invites:${inviter.id}`, max: INVITES_A_DAY_PER_PERSON, problem: `You can send ${INVITES_A_DAY_PER_PERSON} invitations a day. Please try again tomorrow.` };
-  const limitProblem = await takeFromDailyLimit(limit, 1);
+  const emails = { share: "messages" as const, personal: [limit], amount: 1 };
+  const limitProblem = await takeFromDailyLimit(emails);
   if (limitProblem) return limitProblem;
 
   const open = await prisma.invitation.findFirst({ where: { workspaceId: workspace.id, email, acceptedAt: null }, orderBy: { createdAt: "desc" }, select: { id: true } });
@@ -52,10 +54,10 @@ export async function sendInvitation({ email, role, workspace, inviter }: Invita
       days: INVITATION_DAYS,
     });
     return null;
-  } catch {
+  } catch (error) {
     // The invitation stays. Its link can still be copied, or the email sent again.
-    await returnToDailyLimit(limit, 1);
-    return "The email could not be sent. Please try again in a few minutes, or copy the link.";
+    await returnToDailyLimit(emails);
+    return error instanceof EmailLimitError ? `${error.message} You can also copy the link.` : "The email could not be sent. Please try again in a few minutes, or copy the link.";
   }
 }
 

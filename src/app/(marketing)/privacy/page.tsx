@@ -19,7 +19,7 @@ const SERVICES = [
   { name: "YouTube", purpose: "Plays the video of a meeting that was made from a YouTube link", data: "Your device connects to YouTube when you open that meeting" },
   { name: "Neon", purpose: "Database", data: "Account details, transcripts, summaries, tasks" },
   { name: "Vercel", purpose: "Runs the website and counts page visits", data: "Everything passes through it; visit statistics" },
-  { name: "Brevo", purpose: "Sends our emails", data: "Email addresses and the message, with the minutes you send" },
+  { name: "Gmail", purpose: "Sends our emails, and keeps a copy of them", data: "Email addresses and the message, with the minutes you send" },
   { name: "Google, Apple, Mozilla or Microsoft", purpose: "Deliver notifications, if you turn them on", data: "An address for your device; the message is encrypted" },
 ];
 

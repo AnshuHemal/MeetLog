@@ -4,7 +4,7 @@ import { fileURLToPath } from "url";
 import sharp from "sharp"; // Comes with Next.js
 
 /**
- * Draws every icon and launch screen the installed app needs into public/.
+ * Draws every icon and launch screen the installed app needs into public/, and the logo of the emails.
  * Run `npm run pwa:assets` after changing the logo, then commit the results.
  */
 
@@ -67,6 +67,10 @@ const shortcutIcon = (glyph) =>
   svg(`<rect width="512" height="512" rx="256" fill="url(#brand)" />
     <g transform="translate(136 136) scale(10)" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${glyph}</g>`);
 
+/** The logo next to our name, as in src/components/shared/logo.tsx. Most mail programs cannot show an SVG. */
+const emailLogo = svg(`<rect width="512" height="512" rx="110" fill="#3B82F6" />
+    <g transform="translate(109.7 109.7) scale(12.19)" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${SHORTCUT_GLYPHS.meetings}</g>`);
+
 async function save(file, image) {
   const target = path.join(publicDir, file);
   await fs.mkdir(path.dirname(target), { recursive: true });
@@ -93,6 +97,7 @@ const written = await Promise.all([
   save("icons/badge-96.png", draw(badgeIcon, 96)),
   save("icons/apple-touch-icon.png", draw(fullBleedIcon(0.88), 180)),
   save("icons/favicon-32.png", draw(roundedIcon, 32)),
+  save("email/logo.png", draw(emailLogo, 84)), // Three times its size, for sharp screens
   ...Object.entries(SHORTCUT_GLYPHS).map(([name, glyph]) => save(`icons/shortcut-${name}.png`, draw(shortcutIcon(glyph), 192))),
   ...splashScreens.map(launchScreen),
 ]);

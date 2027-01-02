@@ -1,62 +1,48 @@
-import nodemailer from "nodemailer";
+import { createHash } from "crypto";
 import { siteConfig } from "@/config/site";
+import { sendWithinDailyLimit, type PersonalLimit } from "@/lib/daily-email-limit";
 import { buildEmail } from "@/lib/email-layout";
-import { escapeHtml } from "@/lib/meeting-export/html";
+import { sendEmail } from "@/lib/mailer";
 
-const transporter = nodemailer.createTransport({
-  host: "smtp-relay.brevo.com",
-  port: 587,
-  secure: false,
-  // Shorter than the hosting service waits for us
-  connectionTimeout: 10_000,
-  greetingTimeout: 10_000,
-  socketTimeout: 30_000,
-  auth: {
-    user: process.env.BREVO_SMTP_USER,
-    pass: process.env.BREVO_SMTP_PASS,
-  },
-});
-
-const FROM =
-  process.env.EMAIL_FROM ?? `${siteConfig.name} <noreply@meetlog.app>`;
-
-interface Email {
-  to: string | string[];
-  subject: string;
-  /** With our frame around it. Left out for an email that should look like one a person has typed. */
-  html?: string;
-  text?: string;
-  /** Gets it too, without the others seeing it. */
-  bcc?: string;
-  /** Who gets the answers, when it is sent for a person. Their name is shown next to ours. */
-  sender?: { name: string; email: string };
-  attachments?: { filename: string; content: Buffer; contentType: string }[];
-}
-
-/** Returns the addresses that were refused, if others were accepted. Throws when nobody gets it. */
-export async function sendEmail({ sender, ...email }: Email): Promise<string[]> {
-  const from = sender ? { name: `${sender.name} via ${siteConfig.name}`, address: FROM.match(/<([^>]+)>/)?.[1] ?? FROM } : FROM;
-  try {
-    const { rejected } = await transporter.sendMail({ ...email, from, ...(sender && { replyTo: { name: sender.name, address: sender.email } }) });
-    return rejected;
-  } catch (error) {
-    console.error("[SMTP Error]", error);
-    throw error;
-  }
-}
+const CODES_A_DAY_PER_ADDRESS = 10;
+/** More, because everybody in an office can have the same one. */
+const CODES_A_DAY_PER_NETWORK = 40;
 
 interface SendOTPEmailOptions {
   to: string;
   otp: string;
   type: "email-verification" | "sign-in" | "forget-password" | "change-email" | "delete-account";
+  /** Where the request came from, if it is known. */
+  ip?: string | null;
 }
 
-export async function sendOTPEmail({ to, otp, type }: SendOTPEmailOptions) {
-  await sendEmail({
-    to,
-    subject: getSubject(type),
-    html: buildOTPEmailHTML({ otp, type }),
-  });
+/** Scrambled, because the address may belong to somebody who never signed up. */
+function getCodeLimit(kind: "address" | "network", value: string, max: number): PersonalLimit {
+  return {
+    key: `codes:${kind}:${createHash("sha256").update(value.toLowerCase()).digest("hex")}`,
+    max,
+    problem: "You have asked for too many codes today. Please try again tomorrow.",
+  };
+}
+
+/** Throws when it could not be sent, with an EmailLimitError when there were too many today. */
+export async function sendOTPEmail({ to, otp, type, ip }: SendOTPEmailOptions) {
+  const limits = [getCodeLimit("address", to, CODES_A_DAY_PER_ADDRESS), ...(ip ? [getCodeLimit("network", ip, CODES_A_DAY_PER_NETWORK)] : [])];
+  await sendWithinDailyLimit("codes", limits, () =>
+    sendEmail({
+      kind: "code",
+      to,
+      subject: getSubject(type),
+      ...buildEmail({
+        heading: getHeading(type),
+        blocks: [
+          { type: "paragraph", words: [getBody(type)] },
+          { type: "code", code: otp },
+        ],
+        notes: [["This code expires in ", { strong: "10 minutes" }, "."], [getWarning(type)]],
+      }),
+    }),
+  );
 }
 
 interface SendInviteEmailOptions {
@@ -70,12 +56,53 @@ interface SendInviteEmailOptions {
   days: number;
 }
 
-export async function sendInviteEmail({ to, inviterName, workspaceName, ...details }: SendInviteEmailOptions) {
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+export async function sendInviteEmail({ to, inviterName, workspaceName, roleAbout, inviteUrl, days }: SendInviteEmailOptions) {
   await sendEmail({
+    kind: "invitation",
     to,
     subject: `${inviterName} invited you to ${workspaceName} on ${siteConfig.name}`,
-    html: buildInviteEmailHTML({ to: escapeHtml(to), inviterName: escapeHtml(inviterName), workspaceName: escapeHtml(workspaceName), ...details }),
+    ...buildEmail({
+      heading: `Join ${workspaceName}`,
+      blocks: [
+        {
+          type: "paragraph",
+          words: [{ strong: inviterName }, " has invited you to ", { strong: workspaceName }, ` on ${siteConfig.name}, where the team keeps its meetings with transcripts, minutes and tasks. You ${lowerFirst(roleAbout)}.`],
+        },
+        { type: "button", label: "Open invitation", url: inviteUrl },
+      ],
+      notes: [["The invitation works for ", { strong: to }, " only, and for ", { strong: `${days} days` }, "."], ["If you weren't expecting this, you can safely ignore it."]],
+    }),
   });
+}
+
+interface SendFailureEmailOptions {
+  to: string;
+  meetingTitle: string;
+  workspaceName: string;
+  reason: string;
+  meetingUrl: string;
+}
+
+/** Tells the owner that a recording could not be transcribed. */
+export async function sendFailureEmail({ to, meetingTitle, workspaceName, reason, meetingUrl }: SendFailureEmailOptions) {
+  await sendWithinDailyLimit("messages", [], () =>
+    sendEmail({
+      kind: "notice",
+      to,
+      subject: `Transcription failed: "${meetingTitle}"`,
+      ...buildEmail({
+        heading: "Transcription failed",
+        blocks: [
+          { type: "paragraph", words: ["We could not transcribe ", { strong: meetingTitle }, " in ", { strong: workspaceName }, ", also after trying again."] },
+          { type: "box", text: reason },
+          { type: "button", label: "Open meeting", url: meetingUrl },
+        ],
+        notes: [["You can try again from the meeting, or upload the recording once more."]],
+      }),
+    }),
+  );
 }
 
 function getSubject(type: SendOTPEmailOptions["type"]): string {
@@ -118,57 +145,4 @@ function getWarning(type: SendOTPEmailOptions["type"]): string {
   return type === "delete-account"
     ? "If you didn't request this, someone else may be signed in to your account. Keep this code to yourself and change your password."
     : "If you didn't request this, you can safely ignore this email.";
-}
-
-function buildOTPEmailHTML({
-  otp,
-  type,
-}: {
-  otp: string;
-  type: SendOTPEmailOptions["type"];
-}): string {
-  const heading = getHeading(type);
-  const body    = getBody(type);
-
-  return buildEmail({
-    title: heading,
-    body: `
-            <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#18181b;">${heading}</h1>
-            <p style="margin:0 0 28px;font-size:14px;line-height:1.6;color:#71717a;">${body}</p>
-            <table cellpadding="0" cellspacing="0" style="margin:0 auto 28px;">
-              <tr>
-                <td style="background:#f4f4f5;border-radius:12px;padding:16px 24px;">
-                  <span style="font-size:28px;font-weight:800;letter-spacing:6px;color:#18181b;font-family:'Courier New',monospace;">${otp}</span>
-                </td>
-              </tr>
-            </table>
-            <p style="margin:0 0 8px;font-size:13px;color:#a1a1aa;">This code expires in <strong style="color:#71717a;">10 minutes</strong>.</p>
-            <p style="margin:0;font-size:13px;color:#a1a1aa;">${getWarning(type)}</p>
-    `,
-  });
-}
-
-function buildInviteEmailHTML({ to, inviterName, workspaceName, roleAbout, inviteUrl, days }: SendInviteEmailOptions): string {
-  return buildEmail({
-    title: `You're invited to ${workspaceName}`,
-    body: `
-            <h1 style="margin:0 0 12px;font-size:20px;font-weight:700;color:#18181b;">You're invited to ${workspaceName}</h1>
-            <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:#71717a;">
-              <strong style="color:#18181b;">${inviterName}</strong> has invited you to join
-              <strong style="color:#18181b;">${workspaceName}</strong> on ${siteConfig.name}, where the team keeps its meetings with transcripts, minutes and tasks. You ${roleAbout.charAt(0).toLowerCase() + roleAbout.slice(1)}.
-            </p>
-            <table cellpadding="0" cellspacing="0" style="margin:0 0 28px;">
-              <tr>
-                <td style="border-radius:10px;background:#18181b;">
-                  <a href="${inviteUrl}"
-                     style="display:inline-block;padding:14px 28px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:10px;">
-                    Open invitation
-                  </a>
-                </td>
-              </tr>
-            </table>
-            <p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#a1a1aa;">It works for <strong style="color:#71717a;">${to}</strong> only, and for <strong style="color:#71717a;">${days} days</strong>.</p>
-            <p style="margin:0;font-size:13px;color:#a1a1aa;">If you weren't expecting this, you can safely ignore it.</p>
-    `,
-  });
 }

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { authorizeWorkspace, type AccessDenied } from "@/lib/access";
 import { sendDeletionCode } from "@/lib/deletion/code";
+import { EmailLimitError } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { getUser } from "@/lib/session";
 import { findWorkspaceNameProblem } from "@/lib/workspace-name";
@@ -29,7 +30,7 @@ export async function sendDeletionCodeAction(): Promise<Result> {
   try {
     await sendDeletionCode(user);
     return { success: true };
-  } catch {
-    return { success: false, error: "The email could not be sent. Please try again in a few minutes." };
+  } catch (error) {
+    return { success: false, error: error instanceof EmailLimitError ? error.message : "The email could not be sent. Please try again in a few minutes." };
   }
 }
